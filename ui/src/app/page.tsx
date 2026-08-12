@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 
-const VrmViewer = dynamic(() => import('@/components/VrmViewer'), {
+const VrmViewer = dynamic(() => import('@/app/charlotte/components/VrmViewer'), {
   ssr: false,
 });
 
