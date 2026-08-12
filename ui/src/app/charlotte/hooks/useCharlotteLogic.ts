@@ -1,6 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
 
+export interface ChatMessage {
+  role: 'user' | 'charlotte';
+  content: string;
+}
+
 export function useCharlotteLogic() {
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [fullText, setFullText] = useState("");
   const [displayedText, setDisplayedText] = useState("");
@@ -11,6 +17,7 @@ export function useCharlotteLogic() {
   const [pitchDetune, setPitchDetune] = useState(150);
   const [selectedVoice, setSelectedVoice] = useState("af_heart");
   const [debugMode, setDebugMode] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
 
   const pitchDetuneRef = useRef(150);
   useEffect(() => { pitchDetuneRef.current = pitchDetune; }, [pitchDetune]);
@@ -19,6 +26,7 @@ export function useCharlotteLogic() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -35,8 +43,62 @@ export function useCharlotteLogic() {
       }
     };
     initTTS();
+
+    // Initialize Speech Recognition
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      let silenceTimer: NodeJS.Timeout;
+
+      recognition.onstart = () => setIsRecording(true);
+      recognition.onerror = (e: any) => {
+        console.error("Speech recognition error", e.error);
+        setIsRecording(false);
+      };
+      recognition.onend = () => {
+        clearTimeout(silenceTimer);
+        setIsRecording(false);
+      };
+      
+      recognition.onresult = (event: any) => {
+        let fullTranscript = '';
+        for (let i = 0; i < event.results.length; ++i) {
+          fullTranscript += event.results[i][0].transcript;
+        }
+        setInputText(fullTranscript);
+
+        clearTimeout(silenceTimer);
+        silenceTimer = setTimeout(() => {
+          recognition.stop();
+        }, 2500);
+      };
+
+      recognitionRef.current = recognition;
+    }
+
     return () => { mounted = false; };
   }, []);
+
+  const wasRecording = useRef(false);
+  useEffect(() => {
+    if (wasRecording.current && !isRecording && inputText.trim()) {
+      sendMessage(inputText);
+    }
+    wasRecording.current = isRecording;
+  }, [isRecording]);
+
+  const toggleRecording = () => {
+    if (isRecording) {
+      recognitionRef.current?.stop();
+    } else {
+      setInputText("");
+      recognitionRef.current?.start();
+    }
+  };
 
   const playAudio = async (text: string, overrideVoice?: string) => {
     if (!ttsRef.current) return;
@@ -85,6 +147,7 @@ export function useCharlotteLogic() {
   const sendMessage = async (text: string) => {
     if (!text.trim() || isLoading) return;
 
+    setChatHistory(prev => [...prev, { role: 'user', content: text }]);
     setIsLoading(true);
     setFullText("");
     setDisplayedText("");
@@ -96,7 +159,8 @@ export function useCharlotteLogic() {
         body: JSON.stringify({
           model: "gemma-4-E4B",
           messages: [
-            { role: "system", content: "You are Charlotte. Keep your answers conversational. Max character is 500 for each respond. Do NOT use emojis, asterisks, or special formatting, because your text will be sent directly to a speech synthesizer." },
+            { role: "system", content: "You are Charlotte. Keep your answers conversational. Max character is 200 for each respond. Do NOT use emojis, asterisks, or special formatting, because your text will be sent directly to a speech synthesizer." },
+            ...chatHistory.map(msg => ({ role: msg.role === 'charlotte' ? 'assistant' : 'user', content: msg.content })),
             { role: "user", content: text }
           ]
         })
@@ -108,6 +172,7 @@ export function useCharlotteLogic() {
       } else if (data.choices && data.choices.length > 0) {
         const reply = data.choices[0].message?.content || "...";
         setFullText(reply);
+        setChatHistory(prev => [...prev, { role: 'charlotte', content: reply }]);
         if (ttsEnabled) {
           playAudio(reply);
         }
@@ -134,7 +199,9 @@ export function useCharlotteLogic() {
       ttsEnabled,
       pitchDetune,
       selectedVoice,
-      debugMode
+      debugMode,
+      chatHistory,
+      isRecording
     },
     actions: {
       setInputText,
@@ -143,7 +210,8 @@ export function useCharlotteLogic() {
       setSelectedVoice,
       setDebugMode,
       sendMessage,
-      playAudio
+      playAudio,
+      toggleRecording
     },
     refs: {
       analyserRef

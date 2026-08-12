@@ -47,10 +47,10 @@ export default function VrmScene({ analyserRef, onLookStatusChange }: VrmScenePr
     const gridHelper = new THREE.GridHelper(50, 50, 0xEEEEEE, 0xEEEEEE);
     scene.add(gridHelper);
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.screenSpacePanning = true;
-    controls.target.set(0.0, 1.2, 0.0);
-    controls.update();
+    // const controls = new OrbitControls(camera, renderer.domElement);
+    // controls.screenSpacePanning = true;
+    // controls.target.set(0.0, 1.2, 0.0);
+    // controls.update();
 
     // Look At Idle
     const lookAtTarget = new THREE.Object3D();
