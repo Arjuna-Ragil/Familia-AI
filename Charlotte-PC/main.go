@@ -1,6 +1,8 @@
 package main
 
 import (
+	"Charlotte/internal/handlers"
+	"Charlotte/internal/services"
 	"embed"
 
 	"github.com/wailsapp/wails/v2"
@@ -18,6 +20,9 @@ func main() {
 	// Create an instance of the app structure
 	app := NewApp()
 
+	chatService := services.NewChatService()
+	chatHandler := handlers.NewChatHandler(chatService)
+
 	// Create application with options
 	err := wails.Run(&options.App{
 		Title:  "Charlotte",
@@ -33,6 +38,7 @@ func main() {
 			WebviewIsTransparent: true,
 			WindowIsTranslucent: true,
 			DisableFramelessWindowDecorations: true,
+			WebviewGpuIsDisabled: false,
 		},
 		Mac: &mac.Options{
 			WebviewIsTransparent: true,
@@ -48,6 +54,7 @@ func main() {
 		OnStartup:        app.startup,
 		Bind: []interface{}{
 			app,
+			chatHandler,
 		},
 	})
 

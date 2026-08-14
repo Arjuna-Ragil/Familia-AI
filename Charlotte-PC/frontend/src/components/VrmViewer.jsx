@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import VrmScene from './VrmScene';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
-import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X } from 'lucide-react';
+import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff } from 'lucide-react';
 
 export default function VrmViewer() {
   const { state, actions, refs } = useCharlotteLogic();
   const [showChatLog, setShowChatLog] = useState(false);
+  const [uiHidden, setUiHidden] = useState(false);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-transparent">
@@ -17,7 +18,7 @@ export default function VrmViewer() {
         </div>
       )}
 
-      {showChatLog && (
+      {showChatLog && !uiHidden && (
         <div className="absolute top-12 left-4 bottom-24 w-80 bg-white/90 backdrop-blur-md border border-gray-200 rounded-lg shadow-xl flex flex-col overflow-hidden z-30 pointer-events-auto">
           <div className="p-4 bg-gray-100 border-b border-gray-200 font-bold text-gray-700 flex justify-between items-center">
             <span>Chat History</span>
@@ -40,54 +41,68 @@ export default function VrmViewer() {
         </div>
       )}
 
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-7/8 max-w-xl flex gap-2 items-center z-30 pointer-events-auto">
-        <input
-          type="text"
-          value={state.inputText}
-          onChange={(e) => actions.setInputText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              actions.sendMessage(state.inputText);
-              actions.setInputText("");
-            }
-          }}
-          disabled={state.isLoading || state.isTyping}
-          placeholder={state.isLoading ? "Thinking..." : state.isTyping ? "Charlotte is talking..." : "Talk to Charlotte..."}
-          className="w-full p-2 rounded-md bg-white/50 backdrop-blur-md border/10 shadow-lg text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all text-lg disabled:opacity-50"
-        />
-        <button
-          onClick={actions.toggleRecording}
-          disabled={state.isLoading || state.isTyping}
-          className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all ${
-            state.isRecording 
-              ? 'bg-red-500 hover:bg-red-600 border-red-600 text-white animate-pulse' 
-              : 'bg-white/50 hover:bg-white backdrop-blur-md text-gray-700'
-          } disabled:opacity-50 text-xl`}
-          title={state.isRecording ? "Stop Recording" : "Start Recording"}
-        >
-          {state.isRecording ? <MicOff /> : <Mic />}
-        </button>
-      </div>
+      {!uiHidden && (
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-7/8 max-w-xl flex gap-2 items-center z-30 pointer-events-auto">
+          <input
+            type="text"
+            value={state.inputText}
+            onChange={(e) => actions.setInputText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                actions.sendMessage(state.inputText);
+                actions.setInputText("");
+              }
+            }}
+            disabled={state.isLoading || state.isTyping}
+            placeholder={state.isLoading ? "Thinking..." : state.isTyping ? "Charlotte is talking..." : "Talk to Charlotte..."}
+            className="w-full p-2 rounded-md bg-white/50 backdrop-blur-md border/10 shadow-lg text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all text-lg disabled:opacity-50"
+          />
+          <button
+            onClick={actions.toggleRecording}
+            disabled={state.isLoading || state.isTyping}
+            className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all ${
+              state.isRecording 
+                ? 'bg-red-500 hover:bg-red-600 border-red-600 text-white animate-pulse' 
+                : 'bg-white/50 hover:bg-white backdrop-blur-md text-gray-700'
+            } disabled:opacity-50 text-xl`}
+            title={state.isRecording ? "Stop Recording" : "Start Recording"}
+          >
+            {state.isRecording ? <MicOff /> : <Mic />}
+          </button>
+        </div>
+      )}
 
-      <div className="w-full flex flex-row items-center justify-between p-2 z-30 pointer-events-auto">
-        <button
-          onClick={() => setShowChatLog(!showChatLog)}
-          className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-        >
-          {showChatLog ? <X /> : <RotateCcwClock />}
-        </button>
+      <div className="absolute top-0 left-0 w-full flex flex-row items-center justify-between p-2 z-30 pointer-events-auto">
+        <div className="flex gap-2">
+          <button
+            onClick={() => setUiHidden(!uiHidden)}
+            className={`bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors ${uiHidden ? 'opacity-10 border-0' : 'opacity-100'}`}
+          >
+            {uiHidden ? <EyeOff /> : <Eye />}
+          </button>
+          {!uiHidden && (
+            <button
+              onClick={() => setShowChatLog(!showChatLog)}
+              className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
+            >
+              {showChatLog ? <X /> : <RotateCcwClock />}
+            </button>
+          )}
+        </div>
 
         <div 
           style={{ "--wails-draggable": "drag" }}
           className="w-full h-8 z-20 cursor-move"
         ></div>
     
-        <button
-          onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
-          className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-        >
-          {state.ttsEnabled ? <Volume2 /> : <VolumeX />}
-        </button>
+        {!uiHidden && (
+          <button
+            onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
+            className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
+          >
+            {state.ttsEnabled ? <Volume2 /> : <VolumeX />}
+          </button>
+        )}
       </div>
 
       <VrmScene 

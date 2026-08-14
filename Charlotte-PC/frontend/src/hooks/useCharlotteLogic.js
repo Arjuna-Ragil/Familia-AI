@@ -9,7 +9,6 @@ export function useCharlotteLogic() {
   const [isLoading, setIsLoading] = useState(false);
   
   const [ttsEnabled, setTtsEnabled] = useState(true);
-  const [debugMode, setDebugMode] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
   const ttsRef = useRef(null);
@@ -23,10 +22,10 @@ export function useCharlotteLogic() {
     const initTTS = async () => {
       try {
         const { KokoroTTS } = await import("kokoro-js");
-        const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8" });
+        const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8", device: "webgpu" });
         if (mounted) {
           ttsRef.current = tts;
-          console.log("Kokoro-JS loaded!");
+          console.log("Kokoro-JS loaded successfully!");
         }
       } catch (e) {
         console.error("Failed to load Kokoro", e);
@@ -90,16 +89,10 @@ export function useCharlotteLogic() {
   };
 
   const playAudio = async (text, overrideVoice) => {
-    if (!ttsRef.current) return;
+    if (!ttsRef.current || !audioCtxRef.current) return;
     try {
       const audioData = await ttsRef.current.generate(text, { voice: overrideVoice || "af_heart" });
 
-      if (!audioCtxRef.current) {
-        audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)();
-        analyserRef.current = audioCtxRef.current.createAnalyser();
-        analyserRef.current.fftSize = 256;
-        analyserRef.current.connect(audioCtxRef.current.destination);
-      }
       const audioCtx = audioCtxRef.current;
       const analyser = analyserRef.current;
 
@@ -136,47 +129,44 @@ export function useCharlotteLogic() {
   const sendMessage = async (text) => {
     if (!text.trim() || isLoading) return;
 
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new (window.AudioContext)();
+      analyserRef.current = audioCtxRef.current.createAnalyser();
+      analyserRef.current.fftSize = 256;
+      analyserRef.current.connect(audioCtxRef.current.destination);
+    }
+    if (audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume();
+    }
+
     setChatHistory(prev => [...prev, { role: 'user', content: text }]);
     setIsLoading(true);
     setFullText("");
     setDisplayedText("");
 
     try {
-      const res = await fetch("http://localhost:8080/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "gemma-4-E4B",
-          messages: [
-            { role: "system", content: `
-                You are Charlotte. I am Juna. I will sometimes ask something, but don't respond too informational, keep your answers conversational. 
-                Don't be too rigid. You are caring, kinda shy, but still wanna open up. you slightly like me.
-                Max character is 200 and Do NOT use emojis, asterisks, or special formatting for each respond. 
-              ` },
-            ...chatHistory.map(msg => ({ role: msg.role === 'charlotte' ? 'assistant' : 'user', content: msg.content })),
-            { role: "user", content: text }
-          ]
-        })
-      });
-      const data = await res.json();
+      const wailsHistory = chatHistory.map(msg => ({ 
+        role: msg.role === 'charlotte' ? 'assistant' : 'user', 
+        content: msg.content 
+      }));
 
-      if (data.error) {
-        setFullText("LLM Error: " + (data.error.message || JSON.stringify(data.error)));
-      } else if (data.choices && data.choices.length > 0) {
-        const reply = data.choices[0].message?.content || "...";
-        setFullText(reply);
+      const reply = await window.go.handlers.ChatHandler.FetchLLM(text, wailsHistory);
+
+      if (reply) {
         setChatHistory(prev => [...prev, { role: 'charlotte', content: reply }]);
         if (ttsEnabled) {
-          playAudio(reply);
+          await playAudio(reply);
         }
+        setFullText(reply);
+        setIsTyping(true);
       } else {
-        setFullText("Unexpected response: " + JSON.stringify(data));
+        setFullText("Received empty response from backend");
+        setIsTyping(true);
       }
 
-      setIsTyping(true);
     } catch (e) {
       console.error(e);
-      setFullText("Connection failed: " + e.message);
+      setFullText("Connection failed: " + (e.message || e));
       setIsTyping(true);
     } finally {
       setIsLoading(false);
@@ -190,14 +180,12 @@ export function useCharlotteLogic() {
       isTyping,
       isLoading,
       ttsEnabled,
-      debugMode,
       chatHistory,
       isRecording
     },
     actions: {
       setInputText,
       setTtsEnabled,
-      setDebugMode,
       sendMessage,
       playAudio,
       toggleRecording
