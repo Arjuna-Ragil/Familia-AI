@@ -22,7 +22,7 @@ export function useCharlotteLogic() {
     const initTTS = async () => {
       try {
         const { KokoroTTS } = await import("kokoro-js");
-        const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8", device: "webgpu" });
+        const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8" });
         if (mounted) {
           ttsRef.current = tts;
           console.log("Kokoro-JS loaded successfully!");
