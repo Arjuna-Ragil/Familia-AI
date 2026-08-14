@@ -6,6 +6,8 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
@@ -19,21 +21,30 @@ func main() {
 	// Create application with options
 	err := wails.Run(&options.App{
 		Title:  "Charlotte",
-		Width:  768,
-		Height: 1024,
-		MaxWidth: 768,
-		MaxHeight: 1024,
-		DisableResize: true,
+		Width:  500,
+		Height: 600,
+		MinWidth: 400,
+		MinHeight: 500, 
+		MaxWidth: 600,
+		MaxHeight: 700,
 		Frameless: true,
-		// AlwaysOnTop: true,
+		AlwaysOnTop: true,
 		Windows: &windows.Options{
 			WebviewIsTransparent: true,
+			WindowIsTranslucent: true,
+			DisableFramelessWindowDecorations: true,
+		},
+		Mac: &mac.Options{
+			WebviewIsTransparent: true,
+			WindowIsTranslucent: true,
+		},
+		Linux: &linux.Options{
 			WindowIsTranslucent: true,
 		},
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
+		BackgroundColour: &options.RGBA{A: 0},
 		OnStartup:        app.startup,
 		Bind: []interface{}{
 			app,
