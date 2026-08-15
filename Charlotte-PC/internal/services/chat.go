@@ -2,12 +2,14 @@ package services
 
 import (
 	"Charlotte/internal/dto"
+	"Charlotte/internal/helpers"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -65,8 +67,8 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 func (s *ChatService) FetchLLM(prompt string, chatHistory []dto.Message) (string, error) {
 	systemPrompt := `
 		You are Charlotte. I am Juna. I will sometimes ask something, but don't respond too informational, keep your answers conversational. 
-		Don't be too rigid. You are caring, kinda shy, but still wanna open up. you slightly like me.
-		Max character is 200 and Do NOT use emojis, asterisks, or special formatting for each respond. 
+		Don't be too rigid. You are caring, smart, kinda shy, but still wanna open up. you slightly like me.
+		Max character is 200 and DO NOT use emojis, asterisks, or special formatting for each respond. 
 	`
 
 	messages := []dto.Message{
@@ -75,24 +77,14 @@ func (s *ChatService) FetchLLM(prompt string, chatHistory []dto.Message) (string
 	messages = append(messages, chatHistory...)
 	messages = append(messages, dto.Message{Role: "user", Content: prompt})
 
-	tools := []dto.Tool{
-		{
-			Type: "function",
-			Function: &dto.ToolFunction{
-				Name:        "get_weather",
-				Description: "Get the current weather in a given location.",
-				Parameters: map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"location": map[string]any{
-							"type":        "string",
-							"description": "The city and country, e.g., Tokyo, Japan",
-						},
-					},
-					"required": []string{"location"},
-				},
-			},
-		},
+	fileBytes, err := os.ReadFile("tools/tools.json")
+	if err != nil {
+		return "", err
+	}
+
+	var tools []dto.Tool
+	if err := json.Unmarshal(fileBytes, &tools); err != nil {
+		return "", err
 	}
 
 	payload := dto.LLMRequest{
@@ -111,26 +103,13 @@ func (s *ChatService) FetchLLM(prompt string, chatHistory []dto.Message) (string
 	if len(responseMsg.ToolCalls) > 0 {
 		toolCall := responseMsg.ToolCalls[0]
 		
-		var weatherResult string
-		
-		if toolCall.Function.Name == "get_weather" {
-			var args map[string]string
-			if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
-				location := args["location"]
-				weatherResult = fmt.Sprintf("The weather in %s is currently 72°F and sunny.", location)
-				fmt.Println("EXECUTED TOOL: get_weather for", location)
-			} else {
-				weatherResult = "Error parsing location"
-			}
-		} else {
-			weatherResult = "Unknown tool called"
-		}
+		Result := helpers.ExecuteTool(toolCall)
 
 		payload.Messages = append(payload.Messages, responseMsg)
 		
 		toolMessage := dto.Message{
 			Role:       "tool",
-			Content:    weatherResult,
+			Content:    Result,
 			ToolCallID: toolCall.ID,
 		}
 		payload.Messages = append(payload.Messages, toolMessage)

@@ -1,0 +1,33 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "get_weather",
+      "description": "Get the current weather in a given location.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string",
+            "description": "The city and country, e.g., Tokyo, Japan"
+          }
+        },
+        "required": ["location"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "open_app",
+      "description": "Opens an application on the PC.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app_name": { "type": "string" }
+        },
+        "required": ["app_name"]
+      }
+    }
+  }
+]
