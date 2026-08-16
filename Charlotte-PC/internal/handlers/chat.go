@@ -15,6 +15,6 @@ func NewChatHandler(chatService *services.ChatService) *ChatHandler {
 	}
 }
 
-func (h *ChatHandler) FetchLLM(prompt string, chatHistory []dto.Message) (string, error) {
-	return h.ChatService.FetchLLM(prompt, chatHistory)
+func (h *ChatHandler) FetchLLM(prompt, imageBase64 string, chatHistory []dto.Message) (string, error) {
+	return h.ChatService.FetchLLM(prompt, imageBase64, chatHistory)
 }

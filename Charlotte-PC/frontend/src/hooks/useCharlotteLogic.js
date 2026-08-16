@@ -8,6 +8,8 @@ export function useCharlotteLogic() {
   const [isTyping, setIsTyping] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   
+  const [selectedImage, setSelectedImage] = useState(null);
+  
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
 
@@ -144,13 +146,16 @@ export function useCharlotteLogic() {
     setFullText("");
     setDisplayedText("");
 
+    const imageToSend = selectedImage || "";
+    setSelectedImage(null);
+
     try {
       const wailsHistory = chatHistory.map(msg => ({ 
         role: msg.role === 'charlotte' ? 'assistant' : 'user', 
         content: msg.content 
       }));
 
-      const reply = await window.go.handlers.ChatHandler.FetchLLM(text, wailsHistory);
+      const reply = await window.go.handlers.ChatHandler.FetchLLM(text, imageToSend, wailsHistory);
 
       if (reply) {
         setChatHistory(prev => [...prev, { role: 'charlotte', content: reply }]);
@@ -181,14 +186,16 @@ export function useCharlotteLogic() {
       isLoading,
       ttsEnabled,
       chatHistory,
-      isRecording
+      isRecording,
+      selectedImage
     },
     actions: {
       setInputText,
       setTtsEnabled,
       sendMessage,
       playAudio,
-      toggleRecording
+      toggleRecording,
+      setSelectedImage
     },
     refs: {
       analyserRef

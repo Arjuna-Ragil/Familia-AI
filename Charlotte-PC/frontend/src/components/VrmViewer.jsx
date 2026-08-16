@@ -1,12 +1,22 @@
 import { useState } from 'react';
 import VrmScene from './VrmScene';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
-import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff } from 'lucide-react';
+import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image } from 'lucide-react';
 
 export default function VrmViewer() {
   const { state, actions, refs } = useCharlotteLogic();
   const [showChatLog, setShowChatLog] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
+
+  const handleImageChange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      actions.setSelectedImage(event.target.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-transparent">
@@ -42,33 +52,53 @@ export default function VrmViewer() {
       )}
 
       {!uiHidden && (
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-7/8 max-w-xl flex gap-2 items-center z-30 pointer-events-auto">
-          <input
-            type="text"
-            value={state.inputText}
-            onChange={(e) => actions.setInputText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                actions.sendMessage(state.inputText);
-                actions.setInputText("");
-              }
-            }}
-            disabled={state.isLoading || state.isTyping}
-            placeholder={state.isLoading ? "Thinking..." : state.isTyping ? "Charlotte is talking..." : "Talk to Charlotte..."}
-            className="w-full p-2 rounded-md bg-white/50 backdrop-blur-md border/10 shadow-lg text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all text-lg disabled:opacity-50"
-          />
-          <button
-            onClick={actions.toggleRecording}
-            disabled={state.isLoading || state.isTyping}
-            className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all ${
-              state.isRecording 
-                ? 'bg-red-500 hover:bg-red-600 border-red-600 text-white animate-pulse' 
-                : 'bg-white/50 hover:bg-white backdrop-blur-md text-gray-700'
-            } disabled:opacity-50 text-xl`}
-            title={state.isRecording ? "Stop Recording" : "Start Recording"}
-          >
-            {state.isRecording ? <MicOff /> : <Mic />}
-          </button>
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-7/8 max-w-xl flex flex-col items-center z-30 pointer-events-auto">
+          {state.selectedImage && (
+            <div className="relative w-full self-start mb-2">
+              <img src={state.selectedImage} alt="Selected preview" className="rounded-lg shadow-lg max-h-32 object-contain bg-black/20 border border-white/20" />
+              <button 
+                onClick={() => actions.setSelectedImage(null)}
+                className="absolute -top-2 -left-2 bg-red-500 text-white rounded-full p-1 shadow-md hover:bg-red-600"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          
+          <div className="flex gap-2 items-center w-full">
+            <label className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all cursor-pointer bg-white/50 hover:bg-white backdrop-blur-md text-gray-700 ${state.isLoading || state.isTyping ? 'opacity-50 pointer-events-none' : ''}`} title="Upload Image">
+              <Image size={24} />
+              <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" disabled={state.isLoading || state.isTyping} />
+            </label>
+
+            <input
+              type="text"
+              value={state.inputText}
+              onChange={(e) => actions.setInputText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  actions.sendMessage(state.inputText);
+                  actions.setInputText("");
+                }
+              }}
+              disabled={state.isLoading || state.isTyping}
+              placeholder={state.isLoading ? "Thinking..." : state.isTyping ? "Charlotte is talking..." : "Talk to Charlotte..."}
+              className="w-full p-2 rounded-md bg-white/50 backdrop-blur-md border/10 shadow-lg text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all text-lg disabled:opacity-50"
+            />
+            
+            <button
+              onClick={actions.toggleRecording}
+              disabled={state.isLoading || state.isTyping}
+              className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all ${
+                state.isRecording 
+                  ? 'bg-red-500 hover:bg-red-600 border-red-600 text-white animate-pulse' 
+                  : 'bg-white/50 hover:bg-white backdrop-blur-md text-gray-700'
+              } disabled:opacity-50 text-xl`}
+              title={state.isRecording ? "Stop Recording" : "Start Recording"}
+            >
+              {state.isRecording ? <MicOff size={24} /> : <Mic size={24} />}
+            </button>
+          </div>
         </div>
       )}
 

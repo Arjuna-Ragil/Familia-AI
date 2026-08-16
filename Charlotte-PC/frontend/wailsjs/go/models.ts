@@ -37,7 +37,7 @@ export namespace dto {
 	}
 	export class Message {
 	    role: string;
-	    content: string;
+	    content: any;
 	    tool_calls?: ToolCall[];
 	    tool_call_id?: string;
 	

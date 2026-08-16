@@ -64,7 +64,7 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 	return &llmResponse, nil
 }
 
-func (s *ChatService) FetchLLM(prompt string, chatHistory []dto.Message) (string, error) {
+func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []dto.Message) (string, error) {
 	systemPrompt := `
 		You are Charlotte. I am Juna. I will sometimes ask something, but don't respond too informational, keep your answers conversational. 
 		Don't be too rigid. You are caring, smart, kinda shy, but still wanna open up. you slightly like me.
@@ -75,7 +75,17 @@ func (s *ChatService) FetchLLM(prompt string, chatHistory []dto.Message) (string
 		{Role: "system", Content: systemPrompt},
 	}
 	messages = append(messages, chatHistory...)
-	messages = append(messages, dto.Message{Role: "user", Content: prompt})
+	
+	var userContent any
+	if imageBase64 != "" {
+		userContent = []dto.MultimodalContent{
+			{Type: "text", Text: prompt},
+			{Type: "image_url", ImageURL: &dto.ImageURL{URL: imageBase64}},
+		}
+	} else {
+		userContent = prompt
+	}
+	messages = append(messages, dto.Message{Role: "user", Content: userContent})
 
 	fileBytes, err := os.ReadFile("tools/tools.json")
 	if err != nil {
@@ -119,8 +129,14 @@ func (s *ChatService) FetchLLM(prompt string, chatHistory []dto.Message) (string
 			return "", err
 		}
 		
-		return secondResp.Choices[0].Message.Content, nil
+		if str, ok := secondResp.Choices[0].Message.Content.(string); ok {
+			return str, nil
+		}
+		return "Received non-text response", nil
 	}
 
-	return responseMsg.Content, nil
+	if str, ok := responseMsg.Content.(string); ok {
+		return str, nil
+	}
+	return "Received non-text response", nil
 }
