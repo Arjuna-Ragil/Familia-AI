@@ -12,11 +12,11 @@ import okio.IOException
 
 val client = OkHttpClient()
 
-suspend fun fetchLLM(prompt: String): String{
+suspend fun fetchLLM(chatHistory: List<com.example.charlottemobile.data.model.Message>): String{
     return withContext(Dispatchers.IO){
         val reqMessage = LLMRequest(
             model = "gemma-4-E4B", 
-            messages = listOf(com.example.charlottemobile.data.model.Message(role = "user", content = prompt))
+            messages = chatHistory
         )
         val jsonBody = Json.encodeToString(reqMessage)
         val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())

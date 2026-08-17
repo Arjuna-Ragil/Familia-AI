@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun TopBar(modifier: Modifier){
+fun TopBar(modifier: Modifier, onChatHistoryClick: () -> Unit){
     var input by remember{ mutableStateOf("")}
 
     Row(
@@ -33,11 +33,11 @@ fun TopBar(modifier: Modifier){
             .padding(10.dp)
     ) {
         IconButton(
-            onClick = {println("Hello")}
+            onClick = onChatHistoryClick
         ) {
             Icon(
                 imageVector = Icons.Filled.ChatBubble,
-                contentDescription = "Home Screen",
+                contentDescription = "Chat History",
                 tint = LocalContentColor.current
             )
         }
