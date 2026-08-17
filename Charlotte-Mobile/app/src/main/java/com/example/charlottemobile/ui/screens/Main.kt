@@ -44,6 +44,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.charlottemobile.viewmodel.ChatViewModel
+import android.webkit.JavascriptInterface
+
+class WebAppInterface(private val chatViewModel: ChatViewModel) {
+    @JavascriptInterface
+    fun onAudioStarted(text: String) {
+        // Must run on main thread since it updates ViewModel StateFlow
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            chatViewModel.onTtsStarted(text)
+        }
+    }
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -59,8 +70,23 @@ fun MainScreen(
     }
     
     val chatResponse by chatViewModel.response.collectAsState()
+    val pendingTtsText by chatViewModel.pendingTtsText.collectAsState()
     val chatHistory by chatViewModel.chatHistory.collectAsState()
     var showChatOverlay by remember { mutableStateOf(false) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(pendingTtsText) {
+        pendingTtsText?.let { text ->
+            if (text.isNotBlank()) {
+                val escapedResponse = text
+                    .replace("\\", "\\\\")
+                    .replace("'", "\\'")
+                    .replace("\n", "\\n")
+                    .replace("\r", "")
+                webViewRef?.evaluateJavascript("window.speakText('$escapedResponse')", null)
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         // Background: 3D Model
@@ -82,6 +108,8 @@ fun MainScreen(
                     
                     WebView.setWebContentsDebuggingEnabled(true)
                     
+                    addJavascriptInterface(WebAppInterface(chatViewModel), "Android")
+                    
                     webChromeClient = android.webkit.WebChromeClient()
                     
                     webViewClient = object : WebViewClient() {
@@ -93,6 +121,7 @@ fun MainScreen(
                         }
                     }
                     loadUrl("https://appassets.androidplatform.net/assets/index.html")
+                    webViewRef = this
                 }
             }
         )
@@ -108,6 +137,8 @@ fun MainScreen(
         ) {
             TopBar(
                 modifier = Modifier,
+                ttsEnabled = chatViewModel.ttsEnabled,
+                onTtsToggle = { chatViewModel.ttsEnabled = !chatViewModel.ttsEnabled },
                 onChatHistoryClick = { showChatOverlay = true }
             )
             

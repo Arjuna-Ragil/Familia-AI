@@ -15,7 +15,8 @@
 				"imports": {
 					"three": "https://unpkg.com/three@^0.185.1/build/three.module.js",
 					"three/addons/": "https://unpkg.com/three@^0.185.1/examples/jsm/",
-					"@pixiv/three-vrm": "https://unpkg.com/@pixiv/three-vrm@^3.5.5/lib/three-vrm.module.js"
+					"@pixiv/three-vrm": "https://unpkg.com/@pixiv/three-vrm@^3.5.5/lib/three-vrm.module.js",
+					"kokoro-js": "https://cdn.jsdelivr.net/npm/kokoro-js/+esm"
 				}
 			}
 		</script>
@@ -23,6 +24,7 @@
 			import * as THREE from 'three';
 			import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 			import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+			import { KokoroTTS } from 'kokoro-js';
 
 			const scene = new THREE.Scene();
 
@@ -198,7 +200,16 @@
 					}
 					currentVrm.expressionManager?.setValue('blink', blinkValue);
 
-					currentVrm.expressionManager?.setValue('aa', 0);
+					if (typeof analyser !== 'undefined') {
+						analyser.getByteFrequencyData(dataArray);
+						let sum = 0;
+						for(let i=0; i<dataArray.length; i++) sum += dataArray[i];
+						const average = sum / dataArray.length; // 0 to 255
+						const mouthOpen = Math.min(1.0, average / 40.0); // Tweak divisor for sensitivity
+						currentVrm.expressionManager?.setValue('aa', mouthOpen);
+					} else {
+						currentVrm.expressionManager?.setValue('aa', 0);
+					}
 
 					currentVrm.update(deltaTime);
 				}
@@ -227,6 +238,62 @@
 			});
 
 			resizeObserver.observe(document.body);
+
+			let ttsInstance = null;
+			const ttsModelId = "onnx-community/Kokoro-82M-v1.0-ONNX";
+
+			KokoroTTS.from_pretrained(ttsModelId, {
+				dtype: "q4",
+				device: "wasm"
+			}).then(tts => {
+				ttsInstance = tts;
+				console.log("Kokoro TTS initialized!");
+			}).catch(e => {
+				console.error("Kokoro TTS failed to init:", e.message || e);
+			});
+
+			const globalAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+			const analyser = globalAudioCtx.createAnalyser();
+			analyser.fftSize = 256;
+			const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+			async function playAudioData(audioArray, sampleRate) {
+				if (globalAudioCtx.state === 'suspended') {
+					await globalAudioCtx.resume();
+				}
+				const buffer = globalAudioCtx.createBuffer(1, audioArray.length, sampleRate);
+				buffer.getChannelData(0).set(audioArray);
+				const source = globalAudioCtx.createBufferSource();
+				source.buffer = buffer;
+				source.detune.value = 150;
+				source.connect(analyser);
+				analyser.connect(globalAudioCtx.destination);
+				source.start();
+			}
+
+			window.speakText = async function(text) {
+				if (!ttsInstance) {
+					console.warn("Kokoro not ready yet");
+					return;
+				}
+				try {
+					console.log("Generating audio for:", text);
+					const audioData = await ttsInstance.generate(text, { voice: "af_heart" });
+					if (audioData && audioData.audio) {
+						playAudioData(audioData.audio, audioData.sampling_rate);
+					} else {
+						console.error("Returned audioData format unknown");
+					}
+					if (window.Android) {
+						window.Android.onAudioStarted(text);
+					}
+				} catch(e) {
+					console.error("TTS generation error:", e.message || e);
+					if (window.Android) {
+						window.Android.onAudioStarted(text); // Fallback so UI doesn't hang
+					}
+				}
+			}
 		</script>
 	</body>
 </html>

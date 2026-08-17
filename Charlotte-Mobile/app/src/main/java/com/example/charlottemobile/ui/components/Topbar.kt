@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -22,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun TopBar(modifier: Modifier, onChatHistoryClick: () -> Unit){
+fun TopBar(modifier: Modifier, ttsEnabled: Boolean, onTtsToggle: () -> Unit, onChatHistoryClick: () -> Unit){
     var input by remember{ mutableStateOf("")}
 
     Row(
@@ -42,11 +43,11 @@ fun TopBar(modifier: Modifier, onChatHistoryClick: () -> Unit){
             )
         }
         IconButton(
-            onClick = {println("Hello")}
+            onClick = onTtsToggle
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                contentDescription = "Home Screen",
+                imageVector = if (ttsEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                contentDescription = "Toggle TTS",
                 tint = LocalContentColor.current
             )
         }
