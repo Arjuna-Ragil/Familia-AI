@@ -22,24 +22,34 @@ import androidx.webkit.WebViewAssetLoader
 import com.example.charlottemobile.ui.components.BottomBar
 import com.example.charlottemobile.ui.components.TopBar
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.charlottemobile.viewmodel.ChatViewModel
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun MainScreen(modifier: Modifier){
+fun MainScreen(
+    modifier: Modifier = Modifier,
+    chatViewModel: ChatViewModel = viewModel()
+) {
     val context = LocalContext.current
     val assetLoader = remember {
         WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
             .build()
     }
+    
+    val chatResponse by chatViewModel.response.collectAsState()
 
     Column(
         verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        modifier = modifier
             .padding(5.dp)
             .fillMaxSize()
     ) {
-        TopBar(modifier = modifier)
+        TopBar(modifier = Modifier)
         
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -75,6 +85,16 @@ fun MainScreen(modifier: Modifier){
             }
         )
 
-        BottomBar(modifier = modifier)
+        Text(
+            text = chatResponse,
+            modifier = Modifier.padding(10.dp)
+        )
+
+        BottomBar(
+            modifier = Modifier,
+            onSendClick = { prompt ->
+                chatViewModel.sendMessage(prompt)
+            }
+        )
     }
 }

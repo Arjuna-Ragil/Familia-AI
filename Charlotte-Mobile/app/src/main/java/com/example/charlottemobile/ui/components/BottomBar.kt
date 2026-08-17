@@ -15,8 +15,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+
 @Composable
-fun BottomBar(modifier: Modifier){
+fun BottomBar(modifier: Modifier, onSendClick: (String) -> Unit){
     var textInput by remember{mutableStateOf("")}
 
     Row(
@@ -29,7 +34,21 @@ fun BottomBar(modifier: Modifier){
         OutlinedTextField(
             value = textInput,
             onValueChange = {textInput = it},
-            label = { Text("Talk to Charlotte...") }
+            label = { Text("Talk to Charlotte...") },
+            modifier = Modifier.weight(1f),
+            trailingIcon = {
+                IconButton(onClick = {
+                    if (textInput.isNotBlank()) {
+                        onSendClick(textInput)
+                        textInput = ""
+                    }
+                }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "Send message"
+                    )
+                }
+            }
         )
     }
 }
