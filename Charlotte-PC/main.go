@@ -1,9 +1,10 @@
 package main
 
 import (
+	"embed"
+
 	"Charlotte/internal/handlers"
 	"Charlotte/internal/services"
-	"embed"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -23,8 +24,14 @@ func main() {
 	chatService := services.NewChatService()
 	chatHandler := handlers.NewChatHandler(chatService)
 
+	ttsService, err := services.NewTtsService()
+	if err != nil {
+		println("Failed to initialize TTS Service:", err.Error())
+	}
+	ttsHandler := handlers.NewTtsHandler(ttsService)
+
 	// Create application with options
-	err := wails.Run(&options.App{
+	err = wails.Run(&options.App{
 		Title:  "Charlotte",
 		Width:  500,
 		Height: 600,
@@ -55,6 +62,7 @@ func main() {
 		Bind: []interface{}{
 			app,
 			chatHandler,
+			ttsHandler,
 		},
 	})
 

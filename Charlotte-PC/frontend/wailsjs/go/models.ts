@@ -71,6 +71,21 @@ export namespace dto {
 		    return a;
 		}
 	}
+	
+	export class TtsResponse {
+	    audio: number[];
+	    sampleRate: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TtsResponse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.audio = source["audio"];
+	        this.sampleRate = source["sampleRate"];
+	    }
+	}
 
 }
 

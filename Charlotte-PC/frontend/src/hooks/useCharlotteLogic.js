@@ -22,16 +22,8 @@ export function useCharlotteLogic() {
   useEffect(() => {
     let mounted = true;
     const initTTS = async () => {
-      try {
-        const { KokoroTTS } = await import("kokoro-js");
-        const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8" });
-        if (mounted) {
-          ttsRef.current = tts;
-          console.log("Kokoro-JS loaded successfully!");
-        }
-      } catch (e) {
-        console.error("Failed to load Kokoro", e);
-      }
+      console.log("Using backend TTS via sherpa-onnx...");
+      // Initialization is handled by the Go backend now.
     };
     initTTS();
 
@@ -91,15 +83,23 @@ export function useCharlotteLogic() {
   };
 
   const playAudio = async (text, overrideVoice) => {
-    if (!ttsRef.current || !audioCtxRef.current) return;
+    if (!audioCtxRef.current) return;
     try {
-      const audioData = await ttsRef.current.generate(text, { voice: overrideVoice || "af_heart" });
-
+      const result = await window.go.handlers.TtsHandler.GenerateAudio(text);
+      if (!result || !result.audio) {
+        console.error("No audio returned from backend");
+        return;
+      }
+      
       const audioCtx = audioCtxRef.current;
       const analyser = analyserRef.current;
+      
+      // result.audio is a float32 array mapped to JS number array
+      const floatArray = new Float32Array(result.audio);
+      const sampleRate = result.sampleRate || 24000;
 
-      const buffer = audioCtx.createBuffer(1, audioData.audio.length, audioData.sampling_rate);
-      buffer.getChannelData(0).set(audioData.audio);
+      const buffer = audioCtx.createBuffer(1, floatArray.length, sampleRate);
+      buffer.getChannelData(0).set(floatArray);
 
       if (audioSourceRef.current) {
         audioSourceRef.current.stop();
