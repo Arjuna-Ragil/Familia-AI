@@ -6,15 +6,21 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -42,17 +48,10 @@ fun MainScreen(
     
     val chatResponse by chatViewModel.response.collectAsState()
 
-    Column(
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .padding(5.dp)
-            .fillMaxSize()
-    ) {
-        TopBar(modifier = Modifier)
-        
+    Box(modifier = modifier.fillMaxSize()) {
+        // Background: 3D Model
         AndroidView(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
                     layoutParams = android.view.ViewGroup.LayoutParams(
@@ -72,7 +71,6 @@ fun MainScreen(
                     webChromeClient = android.webkit.WebChromeClient()
                     
                     webViewClient = object : WebViewClient() {
-                        // Keep the asset loader interceptor just in case
                         override fun shouldInterceptRequest(
                             view: WebView,
                             request: WebResourceRequest
@@ -85,16 +83,32 @@ fun MainScreen(
             }
         )
 
-        Text(
-            text = chatResponse,
-            modifier = Modifier.padding(10.dp)
-        )
+        // Foreground: UI Overlays
+        Column(
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .padding(5.dp)
+                .fillMaxSize()
+                .imePadding()
+        ) {
+            TopBar(modifier = Modifier)
+            
+            // This pushes the chat text and bottom bar to the bottom of the screen
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
 
-        BottomBar(
-            modifier = Modifier,
-            onSendClick = { prompt ->
-                chatViewModel.sendMessage(prompt)
-            }
-        )
+            Text(
+                text = chatResponse,
+                color = Color.Black,
+                modifier = Modifier.padding(10.dp)
+            )
+
+            BottomBar(
+                modifier = Modifier,
+                onSendClick = { prompt ->
+                    chatViewModel.sendMessage(prompt)
+                }
+            )
+        }
     }
 }

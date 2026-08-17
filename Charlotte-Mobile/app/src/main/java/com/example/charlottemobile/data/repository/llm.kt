@@ -22,7 +22,7 @@ suspend fun fetchLLM(prompt: String): String{
         val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
 
         val request = Request.Builder()
-            .url("http://[IP_ADDRESS]/v1/chat/completions")
+            .url("http://100.67.169.12:8080/v1/chat/completions") //Dont forget to change ip, DONT EXPOSE
             .post(body)
             .build()
 

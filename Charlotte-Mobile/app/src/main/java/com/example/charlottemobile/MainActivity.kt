@@ -11,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.graphics.Color
 import com.example.charlottemobile.ui.screens.MainScreen
 import com.example.charlottemobile.ui.theme.CharlotteMobileTheme
 
@@ -20,7 +22,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CharlotteMobileTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = Color.White
+                ) { innerPadding ->
                     MainScreen(
                         modifier = Modifier.padding(innerPadding)
                     )
