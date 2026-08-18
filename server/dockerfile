@@ -1,0 +1,41 @@
+FROM golang:1.25-bookworm AS builder
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+RUN CGO_ENABLED=1 GOOS=linux go build -o charlotte-server .
+
+RUN mkdir -p /app/lib && \
+    SHERPA_DIR=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux) && \
+    ARCH=$(uname -m) && \
+    if [ "$ARCH" = "x86_64" ]; then cp $SHERPA_DIR/lib/x86_64-unknown-linux-gnu/*.so /app/lib/ ; \
+    elif [ "$ARCH" = "aarch64" ]; then cp $SHERPA_DIR/lib/aarch64-unknown-linux-gnu/*.so /app/lib/ ; \
+    fi
+
+FROM debian:bookworm-slim
+
+LABEL org.opencontainers.image.source="https://github.com/Arjuna-Ragil/Charlotte"
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libstdc++6 \
+    libc6 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/charlotte-server .
+
+COPY --from=builder /app/lib /usr/lib/
+
+EXPOSE 8080
+
+CMD ["./charlotte-server"]

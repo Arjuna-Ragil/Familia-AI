@@ -39,7 +39,6 @@ func NewTtsService() (*TtsService, error) {
 }
 
 func (s *TtsService) Generate(text string) ([]float32, int, error) {
-	// Generate audio using default voice id 0 (or specify a voice)
 	audio := s.tts.Generate(text, 0, 1.0)
 	if audio == nil {
 		return nil, 0, fmt.Errorf("failed to generate audio")
