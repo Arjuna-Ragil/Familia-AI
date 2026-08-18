@@ -11,6 +11,9 @@ import com.example.charlottemobile.data.model.Message
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import java.net.URLEncoder
+
+data class TtsData(val text: String, val wavUri: String)
 
 class ChatViewModel : ViewModel() {
 
@@ -28,8 +31,8 @@ class ChatViewModel : ViewModel() {
 
     var ttsEnabled by mutableStateOf(true)
 
-    private val _pendingTtsText = MutableStateFlow<String?>(null)
-    val pendingTtsText: StateFlow<String?> = _pendingTtsText.asStateFlow()
+    private val _pendingTtsData = MutableStateFlow<TtsData?>(null)
+    val pendingTtsData: StateFlow<TtsData?> = _pendingTtsData.asStateFlow()
 
     fun sendMessage(prompt: String) {
         if (prompt.isBlank()) return
@@ -44,7 +47,12 @@ class ChatViewModel : ViewModel() {
                 val result = fetchLLM(_chatHistory.value)
                 
                 if (ttsEnabled) {
-                    _pendingTtsText.value = result // Tell UI to trigger TTS, don't show text yet
+                    _response.value = "Charlotte is speaking..."
+                    // TODO: Replace with your actual Go server TTS endpoint
+                    val encodedText = URLEncoder.encode(result, "UTF-8")
+                    val remoteAudioUrl = "http://100.67.169.12:8080/api/tts?text=$encodedText&t=${System.currentTimeMillis()}"
+                    
+                    _pendingTtsData.value = TtsData(text = result, wavUri = remoteAudioUrl)
                 } else {
                     _response.value = result
                     val assistantMessage = Message(role = "assistant", content = result)
@@ -60,6 +68,6 @@ class ChatViewModel : ViewModel() {
         _response.value = text
         val assistantMessage = Message(role = "assistant", content = text)
         _chatHistory.value = _chatHistory.value + assistantMessage
-        _pendingTtsText.value = null
+        _pendingTtsData.value = null
     }
 }

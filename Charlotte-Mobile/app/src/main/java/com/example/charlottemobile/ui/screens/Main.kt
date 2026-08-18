@@ -70,20 +70,20 @@ fun MainScreen(
     }
     
     val chatResponse by chatViewModel.response.collectAsState()
-    val pendingTtsText by chatViewModel.pendingTtsText.collectAsState()
+    val pendingTtsData by chatViewModel.pendingTtsData.collectAsState()
     val chatHistory by chatViewModel.chatHistory.collectAsState()
     var showChatOverlay by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    androidx.compose.runtime.LaunchedEffect(pendingTtsText) {
-        pendingTtsText?.let { text ->
-            if (text.isNotBlank()) {
-                val escapedResponse = text
+    LaunchedEffect(pendingTtsData) {
+        pendingTtsData?.let { data ->
+            if (data.text.isNotBlank()) {
+                val escapedResponse = data.text
                     .replace("\\", "\\\\")
                     .replace("'", "\\'")
                     .replace("\n", "\\n")
                     .replace("\r", "")
-                webViewRef?.evaluateJavascript("window.speakText('$escapedResponse')", null)
+                webViewRef?.evaluateJavascript("if (window.playNativeAudio) { window.playNativeAudio('${data.wavUri}', '$escapedResponse'); }", null)
             }
         }
     }
@@ -105,6 +105,9 @@ fun MainScreen(
                     
                     settings.allowFileAccessFromFileURLs = true
                     settings.allowUniversalAccessFromFileURLs = true
+                    
+                    // Allow mixed content so the WebView can fetch HTTP audio from the local backend
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                     
                     WebView.setWebContentsDebuggingEnabled(true)
                     
