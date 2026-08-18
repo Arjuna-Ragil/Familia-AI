@@ -1,47 +1,52 @@
-//go:build !bindings
-
 package services
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
-
-	sherpa_onnx "github.com/k2-fsa/sherpa-onnx-go/sherpa_onnx"
+	"io"
+	"net/http"
 )
 
 type TtsService struct {
-	tts *sherpa_onnx.OfflineTts
+	serverURL string
 }
 
 func NewTtsService() (*TtsService, error) {
-	config := sherpa_onnx.OfflineTtsConfig{
-		Model: sherpa_onnx.OfflineTtsModelConfig{
-			Kokoro: sherpa_onnx.OfflineTtsKokoroModelConfig{
-				Model:   "kokoro-en-v0_19/model.onnx",
-				Voices:  "kokoro-en-v0_19/voices.bin",
-				Tokens:  "kokoro-en-v0_19/tokens.txt",
-				DataDir: "kokoro-en-v0_19/espeak-ng-data",
-			},
-			NumThreads: 4,
-			Debug:      0,
-			Provider:   "cpu",
-		},
-		MaxNumSentences: 1,
-	}
-
-	tts := sherpa_onnx.NewOfflineTts(&config)
-	if tts == nil {
-		return nil, fmt.Errorf("failed to initialize sherpa-onnx tts")
-	}
-
 	return &TtsService{
-		tts: tts,
+		serverURL: "http://[IP_ADDRESS]:8089/api/tts",
 	}, nil
 }
 
-func (s *TtsService) Generate(text string) ([]float32, int, error) {
-	audio := s.tts.Generate(text, 0, 1.0)
-	if audio == nil {
-		return nil, 0, fmt.Errorf("failed to generate audio")
+func (s *TtsService) Generate(text string) ([]byte, error) {
+	payload := map[string]string{
+		"text": text,
 	}
-	return audio.Samples, audio.SampleRate, nil
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode request: %w", err)
+	}
+
+	resp, err := http.Post(s.serverURL, "application/json", bytes.NewBuffer(body))
+	if err != nil {
+		return nil, fmt.Errorf("fetch failed: %w", err)
+	}
+	defer func(){
+		err := resp.Body.Close()
+		if err != nil{
+			fmt.Println("Failed to close response body:", err)
+		}
+	}()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("server returned status: %d", resp.StatusCode)
+	}
+
+	// Read the raw WAV audio bytes returned by the server
+	wavBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read audio bytes: %w", err)
+	}
+
+	return wavBytes, nil
 }

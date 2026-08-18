@@ -1,7 +1,7 @@
 package handlers
 
 import (
-	"Charlotte/internal/dto"
+	"encoding/base64"
 	"Charlotte/internal/services"
 )
 
@@ -15,14 +15,12 @@ func NewTtsHandler(ttsService *services.TtsService) *TtsHandler {
 	}
 }
 
-func (h *TtsHandler) GenerateAudio(text string) (*dto.TtsResponse, error) {
-	samples, sampleRate, err := h.TtsService.Generate(text)
+func (h *TtsHandler) GenerateAudio(text string) (string, error) {
+	wavBytes, err := h.TtsService.Generate(text)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
-	return &dto.TtsResponse{
-		Audio:      samples,
-		SampleRate: sampleRate,
-	}, nil
+	// Encode to base64 so frontend can easily use it in an audio tag or fetch
+	return base64.StdEncoding.EncodeToString(wavBytes), nil
 }

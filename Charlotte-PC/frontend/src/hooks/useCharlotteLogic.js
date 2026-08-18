@@ -23,7 +23,6 @@ export function useCharlotteLogic() {
     let mounted = true;
     const initTTS = async () => {
       console.log("Using backend TTS via sherpa-onnx...");
-      // Initialization is handled by the Go backend now.
     };
     initTTS();
 
@@ -82,11 +81,12 @@ export function useCharlotteLogic() {
     }
   };
 
-  const playAudio = async (text, overrideVoice) => {
+  const playAudio = async (text) => {
     if (!audioCtxRef.current) return;
     try {
-      const result = await window.go.handlers.TtsHandler.GenerateAudio(text);
-      if (!result || !result.audio) {
+      // The backend now returns a Base64 encoded string of the raw WAV file
+      const base64Wav = await window.go.handlers.TtsHandler.GenerateAudio(text);
+      if (!base64Wav) {
         console.error("No audio returned from backend");
         return;
       }
@@ -94,12 +94,10 @@ export function useCharlotteLogic() {
       const audioCtx = audioCtxRef.current;
       const analyser = analyserRef.current;
       
-      // result.audio is a float32 array mapped to JS number array
-      const floatArray = new Float32Array(result.audio);
-      const sampleRate = result.sampleRate || 24000;
-
-      const buffer = audioCtx.createBuffer(1, floatArray.length, sampleRate);
-      buffer.getChannelData(0).set(floatArray);
+      // Convert the Base64 WAV into an AudioBuffer using fetch & decodeAudioData
+      const response = await fetch("data:audio/wav;base64," + base64Wav);
+      const arrayBuffer = await response.arrayBuffer();
+      const buffer = await audioCtx.decodeAudioData(arrayBuffer);
 
       if (audioSourceRef.current) {
         audioSourceRef.current.stop();
