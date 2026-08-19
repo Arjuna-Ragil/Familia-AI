@@ -53,10 +53,10 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
     scene.add(ambientLight);
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.screenSpacePanning = true;
-    controls.target.set(0.0, 1.2, 0.0);
-    controls.update();
+    // const controls = new OrbitControls(camera, renderer.domElement);
+    // controls.screenSpacePanning = true;
+    // controls.target.set(0.0, 1.2, 0.0);
+    // controls.update();
 
     const lookAtTarget = new THREE.Object3D();
     scene.add(lookAtTarget);

@@ -126,6 +126,15 @@ export function useCharlotteLogic() {
     }
   }, [displayedText, isTyping, fullText]);
 
+  useEffect(() => {
+    if (!isTyping && displayedText && !isLoading) {
+      const clearTimer = setTimeout(() => {
+        setDisplayedText("");
+      }, 60000); // 1 minute gap
+      return () => clearTimeout(clearTimer);
+    }
+  }, [isTyping, displayedText, isLoading]);
+
   const sendMessage = async (text) => {
     if (!text.trim() || isLoading) return;
 

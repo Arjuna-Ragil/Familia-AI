@@ -5,11 +5,13 @@ import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, S
 import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
 import charlotteHomeModelUrl from '../assets/model/Charlotte-Home.vrm?url';
 import charlotteFormalModelUrl from '../assets/model/Charlotte-formal.vrm?url';
+import charlotteWalkModelUrl from '../assets/model/Charlotte-walk.vrm?url';
 
 const MODELS = [
   { name: 'Default', url: charlotteModelUrl },
   { name: 'Home', url: charlotteHomeModelUrl },
   { name: 'Formal', url: charlotteFormalModelUrl },
+  { name: 'Walk', url: charlotteWalkModelUrl },
 ];
 
 export default function VrmViewer() {
@@ -35,10 +37,14 @@ export default function VrmViewer() {
   };
 
   const handleModelLoad = () => {
-    setLoadingState('exiting');
+    // Give the engine 2 extra seconds to compile shaders (which causes the hair lag spike)
+    // before sliding the loading screen away.
     setTimeout(() => {
-      setLoadingState('hidden');
-    }, 700);
+      setLoadingState('exiting');
+      setTimeout(() => {
+        setLoadingState('hidden');
+      }, 700);
+    }, 2000);
   };
 
   const handleImageChange = (e) => {
@@ -55,7 +61,7 @@ export default function VrmViewer() {
     <div className="relative w-screen h-screen overflow-hidden bg-transparent">
       <div className={`absolute inset-0 z-50 pointer-events-none flex flex-col justify-center overflow-hidden ${loadingState === 'hidden' ? 'hidden' : ''}`}>
         <div
-          className={`w-full h-40 bg-white/95 backdrop-blur-md shadow-[0_0_50px_rgba(255,255,255,0.3)] flex flex-row items-center justify-center gap-8
+          className={`w-full h-full bg-white/95 backdrop-blur-md flex flex-row items-center justify-center gap-8
             ${loadingState === 'entering' ? '-translate-x-full transition-none' : ''}
             ${loadingState === 'loading' ? 'translate-x-0 transition-transform duration-700 ease-out' : ''}
             ${loadingState === 'exiting' ? 'translate-x-full transition-transform duration-700 ease-in' : ''}
