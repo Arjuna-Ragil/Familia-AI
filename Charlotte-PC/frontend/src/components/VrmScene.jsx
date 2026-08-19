@@ -3,7 +3,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import idleAnimUrl from '../assets/model/animations/idle_1.fbx?url';
+import idleAnimUrl1 from '../assets/model/animations/idle_1.fbx?url';
+import idleAnimUrl2 from '../assets/model/animations/Idle_2.fbx?url';
+import idleAnimUrl3 from '../assets/model/animations/Idle_3.fbx?url';
+import idleAnimUrl4 from '../assets/model/animations/Idle_4.fbx?url';
+import idleAnimUrl5 from '../assets/model/animations/Idle_5.fbx?url';
+import idleAnimUrl6 from '../assets/model/animations/Idle_6.fbx?url';
+import idleAnimUrl7 from '../assets/model/animations/Idle_7.fbx?url';
+import idleAnimUrl8 from '../assets/model/animations/Idle_8.fbx?url';
+import idleAnimUrl9 from '../assets/model/animations/Idle_9.fbx?url';
 import { loadMixamoAnimation } from '../hooks/useLoadAnimation.js';
 
 export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, onModelLoad }) {
@@ -20,7 +28,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
       0.1,
       20.0
     );
-    camera.position.set(0, 1.3, -1.5);
+    camera.position.set(-0.3, 1.3, -1.5);
     camera.lookAt(0.0, 1.2, 0.0);
 
     const renderer = new THREE.WebGLRenderer({ 
@@ -39,7 +47,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
     containerRef.current.appendChild(renderer.domElement);
 
     const light = new THREE.DirectionalLight(0xffffff, Math.PI);
-    light.position.set(1.0, 1.0, 1.0).normalize();
+    light.position.set(-1.0, 0.5, 0).normalize();
     scene.add(light);
 
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
@@ -69,7 +77,8 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
     let currentVrmRestHipsPos = null;
     let currentVrmRestHipsQuat = null;
     let mixer = null;
-    let idleAction = null;
+    let idleActions = [];
+    let currentIdleAction = null;
     let isPlayingAnim = false;
     let nextAnimTime = Math.random() * 5 + 5;
 
@@ -97,12 +106,16 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
 
         if (onModelLoad) onModelLoad();
 
-        loadMixamoAnimation(idleAnimUrl, vrm).then((clip) => {
+        const animUrls = [
+          idleAnimUrl1, idleAnimUrl2, idleAnimUrl3, idleAnimUrl4,
+          idleAnimUrl5, idleAnimUrl6, idleAnimUrl7, idleAnimUrl8, idleAnimUrl9
+        ];
+
+        Promise.all(animUrls.map(url => loadMixamoAnimation(url, vrm)))
+        .then((clips) => {
           mixer = new THREE.AnimationMixer(vrm.scene);
-          idleAction = mixer.clipAction(clip);
-          idleAction.setLoop(THREE.LoopOnce);
-          idleAction.clampWhenFinished = true;
-        }).catch(err => console.error('Error loading FBX animation:', err));
+          idleActions = clips.map(clip => mixer.clipAction(clip));
+        }).catch(err => console.error('Error loading FBX animations:', err));
       },
       (progress) => console.log('Loading model...', 100.0 * (progress.loaded / progress.total), '%'),
       (error) => {
@@ -180,22 +193,26 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
         }
 
         let manualAnimWeight = 0.0;
-        if (mixer && idleAction) {
+        if (mixer && idleActions.length > 0) {
           nextAnimTime -= deltaTime;
           
           if (!isPlayingAnim && nextAnimTime <= 0) {
             isPlayingAnim = true;
-            idleAction.reset().play(); // Play at full weight always!
+            // Pick a random animation
+            currentIdleAction = idleActions[Math.floor(Math.random() * idleActions.length)];
+            currentIdleAction.setLoop(THREE.LoopOnce);
+            currentIdleAction.clampWhenFinished = true;
+            currentIdleAction.reset().play(); // Play at full weight always!
           }
           
-          if (isPlayingAnim) {
-            const timeRemaining = idleAction.getClip().duration - idleAction.time;
+          if (isPlayingAnim && currentIdleAction) {
+            const timeRemaining = currentIdleAction.getClip().duration - currentIdleAction.time;
             
             // Calculate flawless linear crossfades based purely on clip playback time
             if (timeRemaining <= 0.5) {
                 manualAnimWeight = Math.max(0.0, timeRemaining / 0.5);
-            } else if (idleAction.time < 0.5) {
-                manualAnimWeight = Math.min(1.0, idleAction.time / 0.5);
+            } else if (currentIdleAction.time < 0.5) {
+                manualAnimWeight = Math.min(1.0, currentIdleAction.time / 0.5);
             } else {
                 manualAnimWeight = 1.0;
             }
@@ -203,7 +220,8 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
             if (timeRemaining <= 0) {
               isPlayingAnim = false;
               nextAnimTime = Math.random() * 15 + 10;
-              idleAction.stop();
+              currentIdleAction.stop();
+              currentIdleAction = null;
             }
           }
           

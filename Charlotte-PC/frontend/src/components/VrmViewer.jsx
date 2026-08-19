@@ -54,7 +54,7 @@ export default function VrmViewer() {
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-transparent">
       <div className={`absolute inset-0 z-50 pointer-events-none flex flex-col justify-center overflow-hidden ${loadingState === 'hidden' ? 'hidden' : ''}`}>
-        <div 
+        <div
           className={`w-full h-40 bg-white/95 backdrop-blur-md shadow-[0_0_50px_rgba(255,255,255,0.3)] flex flex-row items-center justify-center gap-8
             ${loadingState === 'entering' ? '-translate-x-full transition-none' : ''}
             ${loadingState === 'loading' ? 'translate-x-0 transition-transform duration-700 ease-out' : ''}
@@ -101,7 +101,7 @@ export default function VrmViewer() {
           {state.selectedImage && (
             <div className="relative w-full self-start mb-2">
               <img src={state.selectedImage} alt="Selected preview" className="rounded-lg shadow-lg max-h-32 object-contain bg-black/20 border border-white/20" />
-              <button 
+              <button
                 onClick={() => actions.setSelectedImage(null)}
                 className="absolute -top-2 -left-2 bg-red-500 text-white rounded-full p-1 shadow-md hover:bg-red-600"
               >
@@ -109,7 +109,7 @@ export default function VrmViewer() {
               </button>
             </div>
           )}
-          
+
           <div className="flex gap-2 items-center w-full">
             <label className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all cursor-pointer bg-white/50 hover:bg-white backdrop-blur-md text-gray-700 ${state.isLoading || state.isTyping ? 'opacity-50 pointer-events-none' : ''}`} title="Upload Image">
               <Image size={24} />
@@ -130,15 +130,14 @@ export default function VrmViewer() {
               placeholder={state.isLoading ? "Thinking..." : state.isTyping ? "Charlotte is talking..." : "Talk to Charlotte..."}
               className="w-full p-2 rounded-md bg-white/50 backdrop-blur-md border/10 shadow-lg text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all text-lg disabled:opacity-50"
             />
-            
+
             <button
               onClick={actions.toggleRecording}
               disabled={state.isLoading || state.isTyping}
-              className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all ${
-                state.isRecording 
-                  ? 'bg-red-500 hover:bg-red-600 border-red-600 text-white animate-pulse' 
+              className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all ${state.isRecording
+                  ? 'bg-red-500 hover:bg-red-600 border-red-600 text-white animate-pulse'
                   : 'bg-white/50 hover:bg-white backdrop-blur-md text-gray-700'
-              } disabled:opacity-50 text-xl`}
+                } disabled:opacity-50 text-xl`}
               title={state.isRecording ? "Stop Recording" : "Start Recording"}
             >
               {state.isRecording ? <MicOff size={24} /> : <Mic size={24} />}
@@ -147,7 +146,7 @@ export default function VrmViewer() {
         </div>
       )}
 
-      <div className="absolute top-0 left-0 w-full flex flex-row items-center justify-between p-2 z-30 pointer-events-auto">
+      <div className="absolute top-0 left-0 w-full flex flex-row items-center justify-between p-2 px-6 z-30 pointer-events-auto">
         <div className="flex gap-2">
           <button
             onClick={() => setUiHidden(!uiHidden)}
@@ -164,35 +163,37 @@ export default function VrmViewer() {
               >
                 {showChatLog ? <X /> : <RotateCcwClock />}
               </button>
-              <button
-                onClick={handleModelChange}
-                className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-                title="Change Clothing"
-              >
-                <Shirt />
-              </button>
             </>
           )}
         </div>
 
-        <div 
+        <div
           style={{ "--wails-draggable": "drag" }}
           className="w-full h-8 z-20 cursor-move"
         ></div>
-    
+
         {!uiHidden && (
-          <button
-            onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
-            className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-          >
-            {state.ttsEnabled ? <Volume2 /> : <VolumeX />}
-          </button>
+          <div className='flex gap-2'>
+            <button
+              onClick={handleModelChange}
+              className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
+              title="Change Clothing"
+            >
+              <Shirt />
+            </button>
+            <button
+              onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
+              className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
+            >
+              {state.ttsEnabled ? <Volume2 /> : <VolumeX />}
+            </button>
+          </div>
         )}
       </div>
 
-      <VrmScene 
+      <VrmScene
         key={MODELS[currentModelIndex].url}
-        analyserRef={refs.analyserRef} 
+        analyserRef={refs.analyserRef}
         modelUrl={MODELS[currentModelIndex].url}
         onModelLoad={handleModelLoad}
       />
