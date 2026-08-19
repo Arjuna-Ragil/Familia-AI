@@ -1,12 +1,45 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import VrmScene from './VrmScene';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
-import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image } from 'lucide-react';
+import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt } from 'lucide-react';
+import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
+import charlotteHomeModelUrl from '../assets/model/Charlotte-Home.vrm?url';
+import charlotteFormalModelUrl from '../assets/model/Charlotte-formal.vrm?url';
+
+const MODELS = [
+  { name: 'Default', url: charlotteModelUrl },
+  { name: 'Home', url: charlotteHomeModelUrl },
+  { name: 'Formal', url: charlotteFormalModelUrl },
+];
 
 export default function VrmViewer() {
   const { state, actions, refs } = useCharlotteLogic();
   const [showChatLog, setShowChatLog] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
+  const [currentModelIndex, setCurrentModelIndex] = useState(0);
+  const [loadingState, setLoadingState] = useState('entering');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLoadingState('loading');
+    }, 50);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const handleModelChange = () => {
+    setLoadingState('entering');
+    setTimeout(() => {
+      setLoadingState('loading');
+    }, 50);
+    setCurrentModelIndex((prev) => (prev + 1) % MODELS.length);
+  };
+
+  const handleModelLoad = () => {
+    setLoadingState('exiting');
+    setTimeout(() => {
+      setLoadingState('hidden');
+    }, 700);
+  };
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
@@ -20,6 +53,18 @@ export default function VrmViewer() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-transparent">
+      <div className={`absolute inset-0 z-50 pointer-events-none flex flex-col justify-center overflow-hidden ${loadingState === 'hidden' ? 'hidden' : ''}`}>
+        <div 
+          className={`w-full h-40 bg-white/95 backdrop-blur-md shadow-[0_0_50px_rgba(255,255,255,0.3)] flex flex-row items-center justify-center gap-8
+            ${loadingState === 'entering' ? '-translate-x-full transition-none' : ''}
+            ${loadingState === 'loading' ? 'translate-x-0 transition-transform duration-700 ease-out' : ''}
+            ${loadingState === 'exiting' ? 'translate-x-full transition-transform duration-700 ease-in' : ''}
+          `}
+        >
+          <span className="text-gray-800 text-6xl font-black italic tracking-widest uppercase">Changing...</span>
+        </div>
+      </div>
+
       {(state.displayedText || state.isLoading) && (
         <div className="absolute bottom-28 left-1/2 -translate-x-1/2 w-7/8 max-w-3xl p-2 text-center pointer-events-none z-10">
           <p className="leading-relaxed min-h-24 font-sans font-bold text-white tracking-wide" style={{ textShadow: '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0px 2px 0 #000, 2px 0px 0 #000, 0px -2px 0 #000, -2px 0px 0 #000' }}>
@@ -111,12 +156,22 @@ export default function VrmViewer() {
             {uiHidden ? <EyeOff /> : <Eye />}
           </button>
           {!uiHidden && (
-            <button
-              onClick={() => setShowChatLog(!showChatLog)}
-              className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-            >
-              {showChatLog ? <X /> : <RotateCcwClock />}
-            </button>
+            <>
+              <button
+                onClick={() => setShowChatLog(!showChatLog)}
+                className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
+                title="Toggle Chat History"
+              >
+                {showChatLog ? <X /> : <RotateCcwClock />}
+              </button>
+              <button
+                onClick={handleModelChange}
+                className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
+                title="Change Clothing"
+              >
+                <Shirt />
+              </button>
+            </>
           )}
         </div>
 
@@ -136,7 +191,10 @@ export default function VrmViewer() {
       </div>
 
       <VrmScene 
+        key={MODELS[currentModelIndex].url}
         analyserRef={refs.analyserRef} 
+        modelUrl={MODELS[currentModelIndex].url}
+        onModelLoad={handleModelLoad}
       />
     </div>
   );

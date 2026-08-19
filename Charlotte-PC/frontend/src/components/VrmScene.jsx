@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-export default function VrmScene({ analyserRef, onLookStatusChange }) {
+export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, onModelLoad }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -43,6 +43,11 @@ export default function VrmScene({ analyserRef, onLookStatusChange }) {
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
     scene.add(ambientLight);
 
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.screenSpacePanning = true;
+    controls.target.set(0.0, 1.2, 0.0);
+    controls.update();
+
     const lookAtTarget = new THREE.Object3D();
     scene.add(lookAtTarget);
 
@@ -66,7 +71,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange }) {
     });
 
     loader.load(
-      charlotteModelUrl,
+      modelUrl,
       (gltf) => {
         const vrm = gltf.userData.vrm;
 
@@ -80,9 +85,14 @@ export default function VrmScene({ analyserRef, onLookStatusChange }) {
         }
 
         vrm.scene.rotation.y = Math.PI;
+
+        if (onModelLoad) onModelLoad();
       },
       (progress) => console.log('Loading model...', 100.0 * (progress.loaded / progress.total), '%'),
-      (error) => console.error('Error loading VRM:', error)
+      (error) => {
+        console.error('Error loading VRM:', error);
+        if (onModelLoad) onModelLoad();
+      }
     );
 
     let time = 0;
@@ -222,7 +232,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange }) {
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
-      resizeObserver.disconnect();
+      resizeObserver.disconnect(); 
       cancelAnimationFrame(animationFrameId);
       if (containerRef.current) {
         containerRef.current.removeChild(renderer.domElement);
@@ -231,5 +241,5 @@ export default function VrmScene({ analyserRef, onLookStatusChange }) {
     };
   }, [analyserRef, onLookStatusChange]);
 
-  return <div ref={containerRef} className="w-full h-full absolute pointer-events-none" />;
+  return <div ref={containerRef} className="w-full h-full absolute" />;
 }
