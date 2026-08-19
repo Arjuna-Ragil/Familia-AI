@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import idleAnimUrl from '../assets/model/animations/idle_1.fbx?url';
+import { loadMixamoAnimation } from '../hooks/useLoadAnimation.js';
 
 export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, onModelLoad }) {
   const containerRef = useRef(null);
@@ -64,6 +66,13 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
     window.addEventListener('mousemove', onMouseMove);
 
     let currentVrm = undefined;
+    let currentVrmRestHipsPos = null;
+    let currentVrmRestHipsQuat = null;
+    let mixer = null;
+    let idleAction = null;
+    let isPlayingAnim = false;
+    let nextAnimTime = Math.random() * 5 + 5;
+
     const loader = new GLTFLoader();
 
     loader.register((parser) => {
@@ -87,6 +96,13 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
         vrm.scene.rotation.y = Math.PI;
 
         if (onModelLoad) onModelLoad();
+
+        loadMixamoAnimation(idleAnimUrl, vrm).then((clip) => {
+          mixer = new THREE.AnimationMixer(vrm.scene);
+          idleAction = mixer.clipAction(clip);
+          idleAction.setLoop(THREE.LoopOnce);
+          idleAction.clampWhenFinished = true;
+        }).catch(err => console.error('Error loading FBX animation:', err));
       },
       (progress) => console.log('Loading model...', 100.0 * (progress.loaded / progress.total), '%'),
       (error) => {
@@ -131,53 +147,93 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
         currentLookPos.lerp(targetLookPos, 4 * deltaTime);
         lookAtTarget.position.copy(currentLookPos);
 
-        const chest = currentVrm.humanoid?.getNormalizedBoneNode('chest');
-        if (chest) {
-          chest.rotation.x = Math.sin(time * 2.0) * 0.02;
+        const procTargets = {
+          chest: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(time * 2.0) * 0.02, 0, 0)),
+          spine: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(time * 1.5) * 0.01, Math.sin(time * 0.8) * 0.01, 0)),
+          leftUpperArm: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, -0.2, -1.4 - Math.sin(time * 1.5) * 0.01)),
+          rightUpperArm: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0.2, 1.4 + Math.sin(time * 1.5) * 0.01)),
+          leftLowerArm: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, -0.3, -1.0)),
+          rightLowerArm: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, 0.3, 1.0)),
+          leftHand: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0, -0.2)),
+          rightHand: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0, 0.2))
+        };
+
+        // 1. Set base pose so un-animated tracks default to procedural pose, not T-pose.
+        // For hips, we need to save the rest position to blend properly.
+        if (!currentVrmRestHipsPos) {
+          const hips = currentVrm.humanoid?.getNormalizedBoneNode('hips');
+          if (hips) {
+            currentVrmRestHipsPos = hips.position.clone();
+            currentVrmRestHipsQuat = hips.quaternion.clone();
+          }
+        }
+        
+        for (const [boneName, targetQuat] of Object.entries(procTargets)) {
+          const node = currentVrm.humanoid?.getNormalizedBoneNode(boneName);
+          if (node) node.quaternion.copy(targetQuat);
+        }
+        
+        const hips = currentVrm.humanoid?.getNormalizedBoneNode('hips');
+        if (hips && currentVrmRestHipsPos) {
+           hips.position.copy(currentVrmRestHipsPos);
+           hips.quaternion.copy(currentVrmRestHipsQuat);
         }
 
-        const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
-        if (spine) {
-          spine.rotation.x = Math.sin(time * 1.5) * 0.01;
-          spine.rotation.y = Math.sin(time * 0.8) * 0.01;
+        let manualAnimWeight = 0.0;
+        if (mixer && idleAction) {
+          nextAnimTime -= deltaTime;
+          
+          if (!isPlayingAnim && nextAnimTime <= 0) {
+            isPlayingAnim = true;
+            idleAction.reset().play(); // Play at full weight always!
+          }
+          
+          if (isPlayingAnim) {
+            const timeRemaining = idleAction.getClip().duration - idleAction.time;
+            
+            // Calculate flawless linear crossfades based purely on clip playback time
+            if (timeRemaining <= 0.5) {
+                manualAnimWeight = Math.max(0.0, timeRemaining / 0.5);
+            } else if (idleAction.time < 0.5) {
+                manualAnimWeight = Math.min(1.0, idleAction.time / 0.5);
+            } else {
+                manualAnimWeight = 1.0;
+            }
+            
+            if (timeRemaining <= 0) {
+              isPlayingAnim = false;
+              nextAnimTime = Math.random() * 15 + 10;
+              idleAction.stop();
+            }
+          }
+          
+          mixer.update(deltaTime);
         }
 
-        const leftArm = currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm');
-        const rightArm = currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm');
-        const leftLowerArm = currentVrm.humanoid?.getNormalizedBoneNode('leftLowerArm');
-        const rightLowerArm = currentVrm.humanoid?.getNormalizedBoneNode('rightLowerArm');
-        const leftHand = currentVrm.humanoid?.getNormalizedBoneNode('leftHand');
-        const rightHand = currentVrm.humanoid?.getNormalizedBoneNode('rightHand');
-
-        if (leftArm) {
-          leftArm.rotation.z = -1.1 - Math.sin(time * 1.5) * 0.01;
-          leftArm.rotation.x = 0.2;
-          leftArm.rotation.y = -0.2;
-        }
-        if (rightArm) {
-          rightArm.rotation.z = 1.1 + Math.sin(time * 1.5) * 0.01;
-          rightArm.rotation.x = 0.2;
-          rightArm.rotation.y = 0.2;
+        // 2. Capture pure mixer output
+        const mixerQuats = {};
+        const mixerPoss = {};
+        const allBlendBones = [...Object.keys(procTargets), 'head', 'neck', 'hips'];
+        for (const b of allBlendBones) {
+          const node = currentVrm.humanoid?.getNormalizedBoneNode(b);
+          if (node) {
+             mixerQuats[b] = node.quaternion.clone();
+             if (b === 'hips') mixerPoss[b] = node.position.clone();
+          }
         }
 
-        if (leftLowerArm) {
-          leftLowerArm.rotation.x = -0.1;
-          leftLowerArm.rotation.z = -1.0;
-          leftLowerArm.rotation.y = -0.3;
+        // 3. Blend procedural body bones (LookAt doesn't affect these)
+        const procW = 1.0 - manualAnimWeight;
+        for (const [boneName, targetQuat] of Object.entries(procTargets)) {
+          const node = currentVrm.humanoid?.getNormalizedBoneNode(boneName);
+          if (node && mixerQuats[boneName]) {
+            node.quaternion.slerpQuaternions(mixerQuats[boneName], targetQuat, procW);
+          }
         }
-        if (rightLowerArm) {
-          rightLowerArm.rotation.x = -0.1;
-          rightLowerArm.rotation.z = 1.0;
-          rightLowerArm.rotation.y = 0.3;
-        }
-
-        if (leftHand) {
-          leftHand.rotation.x = -0.2;
-          leftHand.rotation.z = -0.2;
-        }
-        if (rightHand) {
-          rightHand.rotation.x = -0.2;
-          rightHand.rotation.z = 0.2;
+        
+        if (hips && mixerQuats['hips'] && currentVrmRestHipsPos) {
+           hips.quaternion.slerpQuaternions(mixerQuats['hips'], currentVrmRestHipsQuat, procW);
+           hips.position.lerpVectors(mixerPoss['hips'], currentVrmRestHipsPos, procW);
         }
 
         const blinkPhase = time % 4;
@@ -202,6 +258,17 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
         }
 
         currentVrm.update(deltaTime);
+
+        // 4. Blend head/neck (LookAt overwrote these during vrm.update)
+        const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
+        if (head && mixerQuats['head']) {
+          head.quaternion.slerpQuaternions(mixerQuats['head'], head.quaternion, procW);
+        }
+        
+        const neck = currentVrm.humanoid?.getNormalizedBoneNode('neck');
+        if (neck && mixerQuats['neck']) {
+          neck.quaternion.slerpQuaternions(mixerQuats['neck'], neck.quaternion, procW);
+        }
       }
 
       renderer.render(scene, camera);
