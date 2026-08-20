@@ -1,8 +1,10 @@
 package com.example.charlottemobile.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.charlottemobile.data.repository.fetchLLM
+import com.example.charlottemobile.data.repository.fetchTts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,11 +13,11 @@ import com.example.charlottemobile.data.model.Message
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import java.net.URLEncoder
+import java.io.File
 
 data class TtsData(val text: String, val wavUri: String)
 
-class ChatViewModel : ViewModel() {
+class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _response = MutableStateFlow("Waiting for input...")
     val response: StateFlow<String> = _response.asStateFlow()
@@ -34,6 +36,18 @@ class ChatViewModel : ViewModel() {
     private val _pendingTtsData = MutableStateFlow<TtsData?>(null)
     val pendingTtsData: StateFlow<TtsData?> = _pendingTtsData.asStateFlow()
 
+    val models = listOf("Charlotte.vrm", "Charlotte-Home.vrm", "Charlotte-formal.vrm", "Charlotte-walk.vrm")
+    var currentModelIndex by mutableStateOf(0)
+    var isChangingModel by mutableStateOf(true) // True by default for app start
+    var isInitialLoad by mutableStateOf(true)
+
+    fun cycleModel() {
+        if (!isChangingModel) {
+            isChangingModel = true
+            currentModelIndex = (currentModelIndex + 1) % models.size
+        }
+    }
+
     fun sendMessage(prompt: String) {
         if (prompt.isBlank()) return
 
@@ -47,16 +61,18 @@ class ChatViewModel : ViewModel() {
                 val result = fetchLLM(_chatHistory.value)
                 
                 if (ttsEnabled) {
-                    _response.value = "Charlotte is speaking..."
-                    // TODO: Replace with your actual Go server TTS endpoint
-                    val encodedText = URLEncoder.encode(result, "UTF-8")
-                    val remoteAudioUrl = "http://100.67.169.12:8080/api/tts?text=$encodedText&t=${System.currentTimeMillis()}"
+                    val audioDir = File(getApplication<Application>().filesDir, "tts_audio")
+                    audioDir.mkdirs()
+                    val success = fetchTts(result, audioDir)
                     
-                    _pendingTtsData.value = TtsData(text = result, wavUri = remoteAudioUrl)
+                    if (success) {
+                        val uri = "https://appassets.androidplatform.net/audio/tts_output.wav?t=${System.currentTimeMillis()}"
+                        _pendingTtsData.value = TtsData(text = result, wavUri = uri)
+                    } else {
+                        onTtsStarted(result) // Fallback if TTS download fails
+                    }
                 } else {
-                    _response.value = result
-                    val assistantMessage = Message(role = "assistant", content = result)
-                    _chatHistory.value = _chatHistory.value + assistantMessage
+                    onTtsStarted(result)
                 }
             } catch (e: Exception) {
                 _response.value = "Error: ${e.message}"

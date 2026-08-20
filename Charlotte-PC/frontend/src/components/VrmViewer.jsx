@@ -67,7 +67,7 @@ export default function VrmViewer() {
             ${loadingState === 'exiting' ? 'translate-x-full transition-transform duration-700 ease-in' : ''}
           `}
         >
-          <span className="text-gray-800 text-6xl font-black italic tracking-widest uppercase">Changing...</span>
+          <span className="text-gray-800 text-5xl font-black italic tracking-widest uppercase">Changing...</span>
         </div>
       </div>
 

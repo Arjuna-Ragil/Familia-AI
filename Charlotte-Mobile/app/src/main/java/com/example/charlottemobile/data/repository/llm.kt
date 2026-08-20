@@ -10,7 +10,13 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.IOException
 
-val client = OkHttpClient()
+import java.util.concurrent.TimeUnit
+
+val client = OkHttpClient.Builder()
+    .connectTimeout(120, TimeUnit.SECONDS)
+    .readTimeout(120, TimeUnit.SECONDS)
+    .writeTimeout(120, TimeUnit.SECONDS)
+    .build()
 
 suspend fun fetchLLM(chatHistory: List<com.example.charlottemobile.data.model.Message>): String{
     return withContext(Dispatchers.IO){
@@ -22,7 +28,7 @@ suspend fun fetchLLM(chatHistory: List<com.example.charlottemobile.data.model.Me
         val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
 
         val request = Request.Builder()
-            .url("http://[IP_ADDRESS]/v1/chat/completions") //Dont forget to change ip, DONT EXPOSE
+            .url("http://[IP_Address]/v1/chat/completions") //Dont forget to change ip, DONT EXPOSE
             .post(body)
             .build()
 

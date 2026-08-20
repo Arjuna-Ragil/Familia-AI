@@ -88,25 +88,44 @@
 				return new VRMLoaderPlugin(parser);
 			});
 
-			loader.load(
-				'Charlotte.vrm',
-				(gltf) => {
-					const vrm = gltf.userData.vrm;
+			window.loadModel = function(modelName) {
+				console.log('Loading model:', modelName);
+				loader.load(
+					modelName,
+					(gltf) => {
+						const vrm = gltf.userData.vrm;
+						VRMUtils.combineSkeletons(gltf.scene);
 
-					VRMUtils.combineSkeletons(gltf.scene);
+						// Remove old model if it exists
+						if (currentVrm) {
+							scene.remove(currentVrm.scene);
+						}
 
-					scene.add(vrm.scene);
-					currentVrm = vrm;
+						scene.add(vrm.scene);
+						currentVrm = vrm;
 
-					if (vrm.lookAt) {
-						vrm.lookAt.target = lookAtTarget;
+						if (vrm.lookAt) {
+							vrm.lookAt.target = lookAtTarget;
+						}
+
+						vrm.scene.rotation.y = Math.PI;
+						
+						if (window.Android) {
+							window.Android.onModelLoaded();
+						}
+					},
+					(progress) => console.log('Loading model...', 100.0 * (progress.loaded / progress.total), '%'),
+					(error) => {
+						console.error('Error loading VRM:', error);
+						if (window.Android) {
+							window.Android.onModelLoaded(); // Hide loading screen even on error
+						}
 					}
+				);
+			};
 
-					vrm.scene.rotation.y = Math.PI;
-				},
-				(progress) => console.log('Loading model...', 100.0 * (progress.loaded / progress.total), '%'),
-				(error) => console.error('Error loading VRM:', error)
-			);
+			// Load initial model
+			window.loadModel('Charlotte.vrm');
 
 			let time = 0;
 			let lastTime = performance.now();

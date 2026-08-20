@@ -22,10 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-@Composable
-fun TopBar(modifier: Modifier, ttsEnabled: Boolean, onTtsToggle: () -> Unit, onChatHistoryClick: () -> Unit){
-    var input by remember{ mutableStateOf("")}
+import androidx.compose.material.icons.filled.Checkroom
 
+@Composable
+fun TopBar(modifier: Modifier, ttsEnabled: Boolean, onTtsToggle: () -> Unit, onChatHistoryClick: () -> Unit, onModelSwapClick: () -> Unit = {}) {
     Row(
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
@@ -39,6 +39,15 @@ fun TopBar(modifier: Modifier, ttsEnabled: Boolean, onTtsToggle: () -> Unit, onC
             Icon(
                 imageVector = Icons.Filled.ChatBubble,
                 contentDescription = "Chat History",
+                tint = LocalContentColor.current
+            )
+        }
+        IconButton(
+            onClick = onModelSwapClick
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Checkroom,
+                contentDescription = "Swap Outfit",
                 tint = LocalContentColor.current
             )
         }

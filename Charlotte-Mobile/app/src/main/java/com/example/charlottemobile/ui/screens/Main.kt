@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.charlottemobile.viewmodel.ChatViewModel
 import android.webkit.JavascriptInterface
+import androidx.compose.runtime.LaunchedEffect
 
 class WebAppInterface(private val chatViewModel: ChatViewModel) {
     @JavascriptInterface
@@ -53,6 +54,14 @@ class WebAppInterface(private val chatViewModel: ChatViewModel) {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             chatViewModel.onTtsStarted(text)
         }
+    }
+    
+    @JavascriptInterface
+    fun onModelLoaded() {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            chatViewModel.isChangingModel = false
+            chatViewModel.isInitialLoad = false
+        }, 2000)
     }
 }
 
@@ -64,8 +73,11 @@ fun MainScreen(
 ) {
     val context = LocalContext.current
     val assetLoader = remember {
+        val audioDir = java.io.File(context.filesDir, "tts_audio")
+        audioDir.mkdirs()
         WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+            .addPathHandler("/audio/", WebViewAssetLoader.InternalStoragePathHandler(context, audioDir))
             .build()
     }
     
@@ -86,6 +98,11 @@ fun MainScreen(
                 webViewRef?.evaluateJavascript("if (window.playNativeAudio) { window.playNativeAudio('${data.wavUri}', '$escapedResponse'); }", null)
             }
         }
+    }
+
+    LaunchedEffect(chatViewModel.currentModelIndex) {
+        val modelName = chatViewModel.models[chatViewModel.currentModelIndex]
+        webViewRef?.evaluateJavascript("if (window.loadModel) { window.loadModel('$modelName'); }", null)
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -113,7 +130,12 @@ fun MainScreen(
                     
                     addJavascriptInterface(WebAppInterface(chatViewModel), "Android")
                     
-                    webChromeClient = android.webkit.WebChromeClient()
+                    webChromeClient = object : android.webkit.WebChromeClient() {
+                        override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage): Boolean {
+                            android.util.Log.d("WebViewConsole", "${consoleMessage.message()} -- From line ${consoleMessage.lineNumber()} of ${consoleMessage.sourceId()}")
+                            return true
+                        }
+                    }
                     
                     webViewClient = object : WebViewClient() {
                         override fun shouldInterceptRequest(
@@ -142,11 +164,13 @@ fun MainScreen(
                 modifier = Modifier,
                 ttsEnabled = chatViewModel.ttsEnabled,
                 onTtsToggle = { chatViewModel.ttsEnabled = !chatViewModel.ttsEnabled },
-                onChatHistoryClick = { showChatOverlay = true }
+                onChatHistoryClick = { showChatOverlay = true },
+                onModelSwapClick = { chatViewModel.cycleModel() }
             )
             
             // This pushes the chat text and bottom bar to the bottom of the screen
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+            // This pushes the chat text and bottom bar to the bottom of the screen
 
             Text(
                 text = chatResponse,
@@ -189,6 +213,30 @@ fun MainScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+        
+        // Full Screen Loading Splash
+        androidx.compose.animation.AnimatedVisibility(
+            visible = chatViewModel.isChangingModel,
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(durationMillis = 500))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator(color = Color.Black)
+                    Text(
+                        text = if (chatViewModel.isInitialLoad) "Waking up Charlotte..." else "Changing Outfit...", 
+                        color = Color.Black, 
+                        modifier = Modifier.padding(top = 16.dp),
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
             }
         }
