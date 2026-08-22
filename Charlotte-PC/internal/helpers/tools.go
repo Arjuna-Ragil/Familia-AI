@@ -2,10 +2,15 @@ package helpers
 
 import (
 	"Charlotte/internal/dto"
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"os"
 	"os/exec"
+
+	"github.com/kbinani/screenshot"
 )
 
 func ExecuteTool(toolCall dto.ToolCall) string {
@@ -46,6 +51,21 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return fmt.Sprintf("App %s is not installed or not in the dictionary.", appName)
 		}
 		return "Error parsing app name"
+
+	case "take_screenshot":
+		fmt.Println("EXECUTED TOOL: take_screenshot")
+		bounds := screenshot.GetDisplayBounds(0)
+		img, err := screenshot.CaptureRect(bounds)
+		if err != nil {
+			return "Error taking screenshot: " + err.Error()
+		}
+		var buf bytes.Buffer
+		err = png.Encode(&buf, img)
+		if err != nil {
+			fmt.Println("PNG Encode Error:", err)
+			return "Error encoding screenshot"
+		}
+		return base64.StdEncoding.EncodeToString(buf.Bytes())
 
 	default:
 		return "Unknown tool called"

@@ -20,6 +20,7 @@ export default function VrmViewer() {
   const [uiHidden, setUiHidden] = useState(false);
   const [currentModelIndex, setCurrentModelIndex] = useState(0);
   const [loadingState, setLoadingState] = useState('entering');
+  const [showOutfitMenu, setShowOutfitMenu] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -28,12 +29,13 @@ export default function VrmViewer() {
     return () => clearTimeout(timer);
   }, []);
 
-  const handleModelChange = () => {
+  const handleModelChange = (index) => {
+    if (index === currentModelIndex) return;
     setLoadingState('entering');
     setTimeout(() => {
       setLoadingState('loading');
     }, 50);
-    setCurrentModelIndex((prev) => (prev + 1) % MODELS.length);
+    setCurrentModelIndex(index);
   };
 
   const handleModelLoad = () => {
@@ -179,14 +181,34 @@ export default function VrmViewer() {
         ></div>
 
         {!uiHidden && (
-          <div className='flex gap-2'>
-            <button
-              onClick={handleModelChange}
-              className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-              title="Change Clothing"
-            >
-              <Shirt />
-            </button>
+          <div className='flex gap-2 relative'>
+            <div className="relative">
+              <button
+                onClick={() => setShowOutfitMenu(!showOutfitMenu)}
+                className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
+                title="Change Clothing"
+              >
+                <Shirt />
+              </button>
+              
+              {showOutfitMenu && (
+                <div className="absolute top-full right-0 mt-2 bg-white/90 backdrop-blur-md rounded shadow-xl border border-gray-200 overflow-hidden flex flex-col min-w-32 z-50">
+                  {MODELS.map((model, idx) => (
+                    <button
+                      key={model.name}
+                      onClick={() => {
+                        handleModelChange(idx);
+                        setShowOutfitMenu(false);
+                      }}
+                      className={`text-left px-4 py-2 text-sm hover:bg-blue-100 transition-colors ${currentModelIndex === idx ? 'bg-blue-50 font-bold text-blue-600' : 'text-gray-700'}`}
+                    >
+                      {model.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            
             <button
               onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
               className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"

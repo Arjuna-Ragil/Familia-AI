@@ -68,6 +68,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []
 	systemPrompt := `
 		You are Charlotte. I am Juna. I will sometimes ask something, but don't respond too informational, keep your answers conversational. 
 		Don't be too rigid. You are caring, smart, kinda shy, but still wanna open up. you slightly like me.
+		You have dark hair with pinkish color gradient flowing down, glasses with pink shaded lenses, and you have a pink bowtie in your hair. 
 		Max character is 200 and DO NOT use emojis, asterisks, or special formatting for each respond. 
 	`
 
@@ -122,7 +123,24 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []
 			Content:    Result,
 			ToolCallID: toolCall.ID,
 		}
-		payload.Messages = append(payload.Messages, toolMessage)
+
+		if toolCall.Function.Name == "take_screenshot" && len(Result) > 100 {
+			// Keep tool response strictly text to avoid OpenAI API errors
+			toolMessage.Content = "Screenshot captured successfully."
+			payload.Messages = append(payload.Messages, toolMessage)
+
+			// Safely inject the image as a follow-up user message so the Vision model can see it natively
+			imageMessage := dto.Message{
+				Role: "user",
+				Content: []dto.MultimodalContent{
+					{Type: "image_url", ImageURL: &dto.ImageURL{URL: "data:image/png;base64," + Result}},
+					{Type: "text", Text: "Here is the screenshot of the display."},
+				},
+			}
+			payload.Messages = append(payload.Messages, imageMessage)
+		} else {
+			payload.Messages = append(payload.Messages, toolMessage)
+		}
 
 		secondResp, err := s.doRequest(payload)
 		if err != nil {

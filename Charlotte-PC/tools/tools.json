@@ -29,5 +29,16 @@
         "required": ["app_name"]
       }
     }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "take_screenshot",
+      "description": "Takes a screenshot of the main display and returns the image so you can see what is currently on the screen.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
   }
 ]
