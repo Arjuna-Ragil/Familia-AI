@@ -40,5 +40,64 @@
         "properties": {}
       }
     }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "save_memory",
+      "description": "Saves a new memory to long-term storage.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "Title of the memory" },
+          "content": { "type": "string", "description": "The contents to save" }
+        },
+        "required": ["title", "content"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "read_memory",
+      "description": "Searches for a memory containing the query in the title and reads its contents.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "Search query to match against memory titles" }
+        },
+        "required": ["query"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "update_memory",
+      "description": "Updates an existing memory file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "Title of the existing memory to update" },
+          "new_content": { "type": "string", "description": "The new content to write" },
+          "mode": { "type": "string", "enum": ["overwrite", "append"], "description": "Whether to overwrite the entire memory or append to the end" }
+        },
+        "required": ["title", "new_content", "mode"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "remove_memory",
+      "description": "Moves a memory to the trash.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "Title of the memory to remove" }
+        },
+        "required": ["title"]
+      }
+    }
   }
 ]

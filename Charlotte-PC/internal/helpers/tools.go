@@ -9,6 +9,8 @@ import (
 	"image/png"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 
 	"github.com/kbinani/screenshot"
 )
@@ -66,6 +68,107 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return "Error encoding screenshot"
 		}
 		return base64.StdEncoding.EncodeToString(buf.Bytes())
+
+	case "save_memory":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
+			title := args["title"]
+			content := args["content"]
+			folderPath := filepath.Join(".", "memories")
+			if err := os.MkdirAll(folderPath, 0755); err != nil {
+				fmt.Println("failed to create folder")
+			}
+			
+			if !strings.HasSuffix(title, ".txt") {
+				title += ".txt"
+			}
+			path := filepath.Join(folderPath, title)
+			if err := os.WriteFile(path, []byte(content), 0755); err != nil {
+				return "Error saving memory: " + err.Error()
+			}
+			fmt.Println("Saved memory to:", path)
+			return fmt.Sprintf("Memory '%s' saved successfully.", title)
+		}
+		return "Error parsing memory arguments"
+
+	case "read_memory":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
+			query := args["query"]
+			folderPath := filepath.Join(".", "memories")
+			files, err := os.ReadDir(folderPath)
+			if err != nil {
+				return "Error reading memories directory"
+			}
+			
+			var results []string
+			for _, file := range files {
+				if !file.IsDir() && strings.Contains(strings.ToLower(file.Name()), strings.ToLower(query)) {
+					content, err := os.ReadFile(filepath.Join(folderPath, file.Name()))
+					if err == nil {
+						results = append(results, fmt.Sprintf("--- %s ---\n%s\n", file.Name(), string(content)))
+					}
+				}
+			}
+			if len(results) > 0 {
+				return strings.Join(results, "\n")
+			}
+			return "No memory found matching query: " + query
+		}
+		return "Error parsing query"
+
+	case "update_memory":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
+			title := args["title"]
+			newContent := args["new_content"]
+			mode := args["mode"]
+			
+			if !strings.HasSuffix(title, ".txt") {
+				title += ".txt"
+			}
+			path := filepath.Join(".", "memories", title)
+			
+			if mode == "overwrite" {
+				if err := os.WriteFile(path, []byte(newContent), 0755); err != nil {
+					return "Error updating memory: " + err.Error()
+				}
+				return fmt.Sprintf("Memory '%s' overwritten successfully.", title)
+			} else if mode == "append" {
+				file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0755)
+				if err != nil {
+					return "Error opening memory to append: " + err.Error()
+				}
+				defer file.Close()
+				if _, err = file.WriteString("\n" + newContent); err != nil {
+					return "Error appending to memory: " + err.Error()
+				}
+				return fmt.Sprintf("Memory '%s' appended successfully.", title)
+			}
+			return "Unknown update mode"
+		}
+		return "Error parsing update arguments"
+
+	case "remove_memory":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
+			title := args["title"]
+			if !strings.HasSuffix(title, ".txt") {
+				title += ".txt"
+			}
+			folderPath := filepath.Join(".", "memories")
+			trashPath := filepath.Join(folderPath, "trash")
+			os.MkdirAll(trashPath, 0755)
+			
+			file := filepath.Join(folderPath, title)
+			trash := filepath.Join(trashPath, title)
+			
+			if err := os.Rename(file, trash); err != nil {
+				return "Error removing memory: " + err.Error()
+			}
+			return fmt.Sprintf("Memory '%s' moved to trash.", title)
+		}
+		return "Error parsing remove arguments"
 
 	default:
 		return "Unknown tool called"
