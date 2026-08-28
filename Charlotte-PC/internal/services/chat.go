@@ -104,57 +104,49 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []
 		Tools:    tools,
 	}
 
-	resp, err := s.doRequest(payload)
-	if err != nil {
-		return "", err
-	}
-
-	responseMsg := resp.Choices[0].Message
-
-	if len(responseMsg.ToolCalls) > 0 {
-		toolCall := responseMsg.ToolCalls[0]
-		
-		Result := helpers.ExecuteTool(toolCall)
-
-		payload.Messages = append(payload.Messages, responseMsg)
-		
-		toolMessage := dto.Message{
-			Role:       "tool",
-			Content:    Result,
-			ToolCallID: toolCall.ID,
-		}
-
-		if toolCall.Function.Name == "take_screenshot" && len(Result) > 100 {
-			// Keep tool response strictly text to avoid OpenAI API errors
-			toolMessage.Content = "Screenshot captured successfully."
-			payload.Messages = append(payload.Messages, toolMessage)
-
-			// Safely inject the image as a follow-up user message so the Vision model can see it natively
-			imageMessage := dto.Message{
-				Role: "user",
-				Content: []dto.MultimodalContent{
-					{Type: "image_url", ImageURL: &dto.ImageURL{URL: "data:image/png;base64," + Result}},
-					{Type: "text", Text: "Here is the screenshot of the display."},
-				},
-			}
-			payload.Messages = append(payload.Messages, imageMessage)
-		} else {
-			payload.Messages = append(payload.Messages, toolMessage)
-		}
-
-		secondResp, err := s.doRequest(payload)
+	maxSteps := 5
+	for step := 1; step <= maxSteps; step++{
+		resp, err := s.doRequest(payload)
 		if err != nil {
 			return "", err
 		}
-		
-		if str, ok := secondResp.Choices[0].Message.Content.(string); ok {
-			return str, nil
-		}
-		return "Received non-text response", nil
-	}
 
-	if str, ok := responseMsg.Content.(string); ok {
-		return str, nil
+		responseMsg := resp.Choices[0].Message
+
+		if len(responseMsg.ToolCalls) > 0 {
+			payload.Messages = append(payload.Messages, responseMsg)
+			
+			for _, toolCall := range responseMsg.ToolCalls{
+				Result := helpers.ExecuteTool(toolCall)
+				
+				toolMessage := dto.Message{
+					Role:       "tool",
+					Content:    Result,
+					ToolCallID: toolCall.ID,
+				}
+
+				if toolCall.Function.Name == "take_screenshot" && len(Result) > 100 {
+					toolMessage.Content = "Screenshot captured successfully."
+					payload.Messages = append(payload.Messages, toolMessage)
+
+					imageMessage := dto.Message{
+						Role: "user",
+						Content: []dto.MultimodalContent{
+							{Type: "image_url", ImageURL: &dto.ImageURL{URL: "data:image/png;base64," + Result}},
+							{Type: "text", Text: "Here is the screenshot of the display."},
+						},
+					}
+					payload.Messages = append(payload.Messages, imageMessage)
+				} else {
+					payload.Messages = append(payload.Messages, toolMessage)
+				}
+			}
+		} else {
+			if str, ok := resp.Choices[0].Message.Content.(string); ok {
+				return str, nil
+			}
+			return "Received non-text response", nil
+		}
 	}
-	return "Received non-text response", nil
+	return "", fmt.Errorf("max steps reached without final response")
 }
