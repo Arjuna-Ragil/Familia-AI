@@ -17,12 +17,6 @@ RUN mkdir -p /app/model
 RUN wget -qO /app/model/model_int8.onnx https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/onnx/model_int8.onnx
 RUN wget -qO /app/model/tokenizer.json https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer.json
 
-RUN wget -qO /tmp/onnxruntime.tgz https://github.com/microsoft/onnxruntime/releases/download/v1.28.1/onnxruntime-linux-x64-1.28.1.tgz && \
-    tar -xzf /tmp/onnxruntime.tgz -C /tmp && \
-    mkdir -p /app/lib && \
-    cp /tmp/onnxruntime-linux-x64-1.28.1/lib/libonnxruntime.so.1.28.1 /app/lib/libonnxruntime.so && \
-    rm -rf /tmp/onnxruntime*
-
 RUN wget -qO /tmp/libtokenizers.tar.gz https://github.com/daulet/tokenizers/releases/download/v1.27.0/libtokenizers.linux-amd64.tar.gz && \
     tar -C /usr/lib -xzf /tmp/libtokenizers.tar.gz && \
     rm /tmp/libtokenizers.tar.gz
@@ -30,11 +24,10 @@ RUN wget -qO /tmp/libtokenizers.tar.gz https://github.com/daulet/tokenizers/rele
 RUN CGO_ENABLED=1 GOOS=linux go build -o charlotte-server .
 
 RUN mkdir -p /app/lib && \
-    SHERPA_DIR=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux) && \
-    ARCH=$(uname -m) && \
-    if [ "$ARCH" = "x86_64" ]; then cp $SHERPA_DIR/lib/x86_64-unknown-linux-gnu/*.so /app/lib/ ; \
-    elif [ "$ARCH" = "aarch64" ]; then cp $SHERPA_DIR/lib/aarch64-unknown-linux-gnu/*.so /app/lib/ ; \
-    fi
+    wget -qO /tmp/onnxruntime.tgz https://github.com/microsoft/onnxruntime/releases/download/v1.28.1/onnxruntime-linux-x64-1.28.1.tgz && \
+    tar -xzf /tmp/onnxruntime.tgz -C /tmp && \
+    cp /tmp/onnxruntime-linux-x64-1.28.1/lib/libonnxruntime.so.1.28.1 /app/lib/libonnxruntime.so && \
+    rm -rf /tmp/onnxruntime*
 
 FROM debian:bookworm-slim
 

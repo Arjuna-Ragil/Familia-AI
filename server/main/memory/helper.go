@@ -15,12 +15,13 @@ func InitONNX(){
 	if err != nil {
 		fmt.Println("Error initializing ONNX environment:", err)
 	}
-	defer func(){
-		err := ort.DestroyEnvironment()
-		if err != nil {
-			fmt.Println("Error destroying ONNX environment:", err)
-		}
-	}()
+}
+
+func DestroyONNX(){
+	err := ort.DestroyEnvironment()
+	if err != nil {
+		fmt.Println("Error destroying ONNX environment:", err)
+	}
 }
 
 func GenerateEmbedding(text string) []float32 {

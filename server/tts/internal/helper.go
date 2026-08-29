@@ -1,4 +1,4 @@
-package tts
+package internal
 
 import (
 	"bytes"

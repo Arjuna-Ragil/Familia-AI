@@ -7,13 +7,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strings"
 
 	"github.com/kbinani/screenshot"
 )
+
+const serverURL = "http://[SERVER_IP]:8089"
 
 func ExecuteTool(toolCall dto.ToolCall) string {
 	switch toolCall.Function.Name {
@@ -70,105 +73,85 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		return base64.StdEncoding.EncodeToString(buf.Bytes())
 
 	case "save_memory":
-		var args map[string]string
-		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
-			title := args["title"]
-			content := args["content"]
-			folderPath := filepath.Join(".", "memories")
-			if err := os.MkdirAll(folderPath, 0755); err != nil {
-				fmt.Println("failed to create folder")
-			}
-			
-			if !strings.HasSuffix(title, ".txt") {
-				title += ".txt"
-			}
-			path := filepath.Join(folderPath, title)
-			if err := os.WriteFile(path, []byte(content), 0755); err != nil {
-				return "Error saving memory: " + err.Error()
-			}
-			fmt.Println("Saved memory to:", path)
-			return fmt.Sprintf("Memory '%s' saved successfully.", title)
+		reqBody := []byte(toolCall.Function.Arguments)
+		resp, err := http.Post(serverURL+"/api/memory/save", "application/json", bytes.NewBuffer(reqBody))
+		if err != nil {
+			return "Error connecting to memory server: " + err.Error()
 		}
-		return "Error parsing memory arguments"
+		defer func(){
+			err := resp.Body.Close()
+			if err != nil{
+				fmt.Println("Error closing response body:", err)
+			}
+		}()
+		
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return "Server error: " + string(body)
+		}
+		return "Memory saved successfully: " + string(body)
 
 	case "read_memory":
 		var args map[string]string
 		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
 			query := args["query"]
-			folderPath := filepath.Join(".", "memories")
-			files, err := os.ReadDir(folderPath)
+			endpoint := fmt.Sprintf("%s/api/memory/read?query=%s", serverURL, url.QueryEscape(query))
+			resp, err := http.Get(endpoint)
 			if err != nil {
-				return "Error reading memories directory"
+				return "Error connecting to memory server: " + err.Error()
 			}
-			
-			var results []string
-			for _, file := range files {
-				if !file.IsDir() && strings.Contains(strings.ToLower(file.Name()), strings.ToLower(query)) {
-					content, err := os.ReadFile(filepath.Join(folderPath, file.Name()))
-					if err == nil {
-						results = append(results, fmt.Sprintf("--- %s ---\n%s\n", file.Name(), string(content)))
-					}
+			defer func(){
+				err := resp.Body.Close()
+				if err != nil{
+					fmt.Println("Error closing response body:", err)
 				}
+			}()
+			
+			body, _ := io.ReadAll(resp.Body)
+			if resp.StatusCode != http.StatusOK {
+				return "Server error: " + string(body)
 			}
-			if len(results) > 0 {
-				return strings.Join(results, "\n")
-			}
-			return "No memory found matching query: " + query
+			return string(body)
 		}
 		return "Error parsing query"
 
 	case "update_memory":
-		var args map[string]string
-		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
-			title := args["title"]
-			newContent := args["new_content"]
-			mode := args["mode"]
-			
-			if !strings.HasSuffix(title, ".txt") {
-				title += ".txt"
-			}
-			path := filepath.Join(".", "memories", title)
-			
-			if mode == "overwrite" {
-				if err := os.WriteFile(path, []byte(newContent), 0755); err != nil {
-					return "Error updating memory: " + err.Error()
-				}
-				return fmt.Sprintf("Memory '%s' overwritten successfully.", title)
-			} else if mode == "append" {
-				file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0755)
-				if err != nil {
-					return "Error opening memory to append: " + err.Error()
-				}
-				defer file.Close()
-				if _, err = file.WriteString("\n" + newContent); err != nil {
-					return "Error appending to memory: " + err.Error()
-				}
-				return fmt.Sprintf("Memory '%s' appended successfully.", title)
-			}
-			return "Unknown update mode"
+		reqBody := []byte(toolCall.Function.Arguments)
+		resp, err := http.Post(serverURL+"/api/memory/update", "application/json", bytes.NewBuffer(reqBody))
+		if err != nil {
+			return "Error connecting to memory server: " + err.Error()
 		}
-		return "Error parsing update arguments"
+		defer func(){
+			err := resp.Body.Close()
+			if err != nil{
+				fmt.Println("Error closing response body:", err)
+			}
+		}()
+		
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return "Server error: " + string(body)
+		}
+		return "Memory updated successfully: " + string(body)
 
 	case "remove_memory":
-		var args map[string]string
-		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
-			title := args["title"]
-			if !strings.HasSuffix(title, ".txt") {
-				title += ".txt"
-			}
-			folderPath := filepath.Join(".", "memories")
-			trashPath := filepath.Join(folderPath, "trash")
-			os.MkdirAll(trashPath, 0755)
-			
-			file := filepath.Join(folderPath, title)
-			trash := filepath.Join(trashPath, title)
-			
-			if err := os.Rename(file, trash); err != nil {
-				return "Error removing memory: " + err.Error()
-			}
-			return fmt.Sprintf("Memory '%s' moved to trash.", title)
+		reqBody := []byte(toolCall.Function.Arguments)
+		resp, err := http.Post(serverURL+"/api/memory/delete", "application/json", bytes.NewBuffer(reqBody))
+		if err != nil {
+			return "Error connecting to memory server: " + err.Error()
 		}
-		return "Error parsing remove arguments"
+		defer func(){
+			err := resp.Body.Close()
+			if err != nil{
+				fmt.Println("Error closing response body:", err)
+			}
+		}()
+		
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return "Server error: " + string(body)
+		}
+		return "Memory removed successfully: " + string(body)
 
 	default:
 		return "Unknown tool called"

@@ -1,15 +1,10 @@
-module charlotte-server
+module charlotte-tts
 
 go 1.25.4
 
 require (
-	github.com/asg017/sqlite-vec-go-bindings v0.1.6
-	github.com/daulet/tokenizers v1.27.0
-	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gin-gonic/gin v1.12.0
 	github.com/k2-fsa/sherpa-onnx-go-linux v1.13.5
-	github.com/mattn/go-sqlite3 v1.14.50
-	github.com/yalue/onnxruntime_go v1.35.0
 )
 
 require (

@@ -1,10 +1,16 @@
 services:
   charlotte-server:
-    build: .
+    build: ./main
     container_name: Charlotte-Server
     restart: unless-stopped
     ports:
       - "8089:8080"
     volumes:
-      - ./kokoro-en-v0_19:/app/kokoro-en-v0_19
-      - ./memories:/app/memories
+      - ./main/memories:/app/memories
+    depends_on:
+      - charlotte-tts
+
+  charlotte-tts:
+    build: ./tts
+    container_name: Charlotte-TTS
+    restart: unless-stopped

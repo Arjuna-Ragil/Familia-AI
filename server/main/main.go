@@ -2,7 +2,6 @@ package main
 
 import (
 	"charlotte-server/memory"
-	"charlotte-server/tts"
 	"database/sql"
 	_ "embed"
 	"log"
@@ -31,6 +30,9 @@ func main() {
 		log.Fatal(err)
 	}
 
+	memory.InitONNX()
+	defer memory.DestroyONNX()
+
 	watcher, err := fsnotify.NewWatcher()
     if err != nil {
         log.Fatal(err)
@@ -40,21 +42,16 @@ func main() {
 	r := gin.Default()
 	SetupV1Routes(r, SetupApp(db, watcher))
 
-	log.Println("Server jalan di port 8080...")
+	log.Println("Server running in port 8080...")
 	_ = r.Run(":8080")
 }
 
 func SetupApp(db *sql.DB, watcher *fsnotify.Watcher) Deps{
-	ttsService, _ := tts.NewTtsService()
-	ttsHandler := tts.NewTtsHandler(ttsService)
-
-	memoryRepo := memory.NewMemoryRepo(db)
-	memoryServ := memory.NewMemoryServ(memoryRepo, watcher)
-	memoryServ.StartWatcher()
-	memoryHandler := memory.NewMemoryHandler(memoryServ)
+	memRepo := memory.NewMemoryRepo(db)
+	memService := memory.NewMemoryServ(memRepo, watcher)
+	memHandler := memory.NewMemoryHandler(memService)
 
 	return Deps{
-		tts: ttsHandler,
-		mem: memoryHandler,
+		mem: memHandler,
 	}
 }

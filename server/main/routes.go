@@ -2,15 +2,16 @@ package main
 
 import (
 	"charlotte-server/memory"
-	"charlotte-server/tts"
 	"net/http"
+
+	"net/http/httputil"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
 
 
 type Deps struct {
-	tts *tts.TtsHandler
 	mem *memory.MemoryHandler
 }
 
@@ -20,7 +21,12 @@ func SetupV1Routes(r *gin.Engine, d Deps) {
 		api.GET("/ping", func(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"message": "Server is healthy"})
 		})
-		api.POST("/tts", d.tts.Generate)
+		
+		api.POST("/tts", func(c *gin.Context) {
+			target, _ := url.Parse("http://charlotte-tts:8090")
+			proxy := httputil.NewSingleHostReverseProxy(target)
+			proxy.ServeHTTP(c.Writer, c.Request)
+		})
 
 		memory := api.Group("/memory")
 		{
