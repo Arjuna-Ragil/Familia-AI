@@ -4,3 +4,6 @@ kokoro-en-v0_19/
 .git
 .idea
 .vscode
+compose.yml
+model/
+func_test.go

@@ -1,47 +1,60 @@
 package main
 
 import (
+	"charlotte-server/memory"
 	"charlotte-server/tts"
+	"database/sql"
+	_ "embed"
 	"log"
-	"net/http"
+	"os"
 
+	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
+	"github.com/fsnotify/fsnotify"
 	"github.com/gin-gonic/gin"
+	_ "github.com/mattn/go-sqlite3"
 )
 
-type TtsRequest struct {
-	Text string `json:"text" binding:"required"`
-}
+//go:embed schema.sql
+var dbSchema string
 
 func main() {
-	ttsService, err := tts.NewTtsService()
+	sqlite_vec.Auto()
+	os.MkdirAll("memories", 0755)
+	db, err := sql.Open("sqlite3", "memories/memories.db")
 	if err != nil {
-		panic(err)
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	_, err = db.Exec(dbSchema)
+	if err != nil {
+		log.Fatal(err)
 	}
 
-	router := gin.Default()
+	watcher, err := fsnotify.NewWatcher()
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer watcher.Close()
 
-	router.POST("/api/tts", func(c *gin.Context) {
-		var req TtsRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Wrong JSON Format"})
-			return
-		}
-
-		samples, sampleRate, err := ttsService.Generate(req.Text)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-
-		wavBytes, err := tts.CreateWavFile(samples, sampleRate)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create WAV file"})
-			return
-		}
-
-		c.Data(http.StatusOK, "audio/wav", wavBytes)
-	})
+	r := gin.Default()
+	SetupV1Routes(r, SetupApp(db, watcher))
 
 	log.Println("Server jalan di port 8080...")
-	_ = router.Run(":8080")
+	_ = r.Run(":8080")
+}
+
+func SetupApp(db *sql.DB, watcher *fsnotify.Watcher) Deps{
+	ttsService, _ := tts.NewTtsService()
+	ttsHandler := tts.NewTtsHandler(ttsService)
+
+	memoryRepo := memory.NewMemoryRepo(db)
+	memoryServ := memory.NewMemoryServ(memoryRepo, watcher)
+	memoryServ.StartWatcher()
+	memoryHandler := memory.NewMemoryHandler(memoryServ)
+
+	return Deps{
+		tts: ttsHandler,
+		mem: memoryHandler,
+	}
 }
