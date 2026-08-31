@@ -9,14 +9,13 @@ import (
 	"image/png"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 
 	"github.com/kbinani/screenshot"
 )
 
-const serverURL = "http://[SERVER_IP]:8089"
+const serverURL = "http://[IP_ADDRESS]:8089"
 
 func ExecuteTool(toolCall dto.ToolCall) string {
 	switch toolCall.Function.Name {
@@ -92,28 +91,23 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		return "Memory saved successfully: " + string(body)
 
 	case "read_memory":
-		var args map[string]string
-		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
-			query := args["query"]
-			endpoint := fmt.Sprintf("%s/api/memory/read?query=%s", serverURL, url.QueryEscape(query))
-			resp, err := http.Get(endpoint)
-			if err != nil {
-				return "Error connecting to memory server: " + err.Error()
-			}
-			defer func(){
-				err := resp.Body.Close()
-				if err != nil{
-					fmt.Println("Error closing response body:", err)
-				}
-			}()
-			
-			body, _ := io.ReadAll(resp.Body)
-			if resp.StatusCode != http.StatusOK {
-				return "Server error: " + string(body)
-			}
-			return string(body)
+		reqBody := []byte(toolCall.Function.Arguments)
+		resp, err := http.Post(serverURL+"/api/memory/read", "application/json", bytes.NewBuffer(reqBody))
+		if err != nil {
+			return "Error connecting to memory server: " + err.Error()
 		}
-		return "Error parsing query"
+		defer func(){
+			err := resp.Body.Close()
+			if err != nil{
+				fmt.Println("Error closing response body:", err)
+			}
+		}()
+		
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return "Server error: " + string(body)
+		}
+		return string(body)
 
 	case "update_memory":
 		reqBody := []byte(toolCall.Function.Arguments)

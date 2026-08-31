@@ -42,7 +42,6 @@ func (s *TtsService) Generate(text string) ([]byte, error) {
 		return nil, fmt.Errorf("server returned status: %d", resp.StatusCode)
 	}
 
-	// Read the raw WAV audio bytes returned by the server
 	wavBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read audio bytes: %w", err)
