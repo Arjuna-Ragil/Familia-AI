@@ -49,6 +49,7 @@ func main() {
 func SetupApp(db *sql.DB, watcher *fsnotify.Watcher) Deps{
 	memRepo := memory.NewMemoryRepo(db)
 	memService := memory.NewMemoryServ(memRepo, watcher)
+	memService.StartWatcher()
 	memHandler := memory.NewMemoryHandler(memService)
 
 	return Deps{

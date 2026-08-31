@@ -45,13 +45,15 @@ func GenerateEmbedding(text string) []float32 {
 	seqLen := int64(len(ids))
 	inputIDs := make([]int64, seqLen)
 	attmask := make([]int64, seqLen)
+	tokenTypeIDs := make([]int64, seqLen)
 	for i := range ids {
 		inputIDs[i] = int64(ids[i])
 		attmask[i] = int64(mask[i])
+		tokenTypeIDs[i] = 0
 	}
 
 	session, err := ort.NewDynamicAdvancedSession("model/model_int8.onnx",
-		[]string{"input_ids", "attention_mask"}, 
+		[]string{"input_ids", "attention_mask", "token_type_ids"}, 
 		[]string{"last_hidden_state"},
 		nil,
 	)
@@ -74,6 +76,10 @@ func GenerateEmbedding(text string) []float32 {
 	if err != nil {
 		fmt.Println("Error creating mask tensor:", err)
 	}
+	tokenTypeTensor, err := ort.NewTensor(shape, tokenTypeIDs)
+	if err != nil {
+		fmt.Println("Error creating token type tensor:", err)
+	}
 	defer func(){
 		err := inputTensor.Destroy()
 		if err != nil{
@@ -82,6 +88,10 @@ func GenerateEmbedding(text string) []float32 {
 		err = maskTensor.Destroy()
 		if err != nil {
 			fmt.Println("Error destroying mask tensor:", err)
+		}
+		err = tokenTypeTensor.Destroy()
+		if err != nil {
+			fmt.Println("Error destroying token type tensor:", err)
 		}
 	}()
 
@@ -96,7 +106,7 @@ func GenerateEmbedding(text string) []float32 {
 		}
 	}()
 
-	err = session.Run([]ort.ArbitraryTensor{inputTensor, maskTensor}, []ort.ArbitraryTensor{outputTensor})
+	err = session.Run([]ort.ArbitraryTensor{inputTensor, maskTensor, tokenTypeTensor}, []ort.ArbitraryTensor{outputTensor})
 	if err != nil {
 		panic(err)
 	}

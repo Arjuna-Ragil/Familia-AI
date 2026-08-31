@@ -31,7 +31,7 @@ func SetupV1Routes(r *gin.Engine, d Deps) {
 		memory := api.Group("/memory")
 		{
 			memory.POST("/save", d.mem.SaveMem)
-			memory.GET("/read", d.mem.ReadMem)
+			memory.POST("/read", d.mem.ReadMem)
 			memory.POST("/update", d.mem.UpdateMem)
 			memory.POST("/delete", d.mem.DeleteMem)
 		}

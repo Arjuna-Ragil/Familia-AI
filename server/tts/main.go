@@ -17,7 +17,7 @@ func main() {
 	handler := internal.NewTtsHandler(ttsService)
 
 	r := gin.Default()
-	r.POST("/tts", handler.Generate)
+	r.POST("/api/tts", handler.Generate)
 
 	fmt.Println("TTS Service running on :8090")
 	if err := r.Run(":8090"); err != nil {

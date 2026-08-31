@@ -7,6 +7,8 @@ export function useCharlotteLogic() {
   const [displayedText, setDisplayedText] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [shouldAutoListen, setShouldAutoListen] = useState(false);
   
   const [selectedImage, setSelectedImage] = useState(null);
   
@@ -84,17 +86,17 @@ export function useCharlotteLogic() {
   const playAudio = async (text) => {
     if (!audioCtxRef.current) return;
     try {
-      // The backend now returns a Base64 encoded string of the raw WAV file
+      setIsSpeaking(true);
       const base64Wav = await window.go.handlers.TtsHandler.GenerateAudio(text);
       if (!base64Wav) {
         console.error("No audio returned from backend");
+        setIsSpeaking(false);
         return;
       }
       
       const audioCtx = audioCtxRef.current;
       const analyser = analyserRef.current;
       
-      // Convert the Base64 WAV into an AudioBuffer using fetch & decodeAudioData
       const response = await fetch("data:audio/wav;base64," + base64Wav);
       const arrayBuffer = await response.arrayBuffer();
       const buffer = await audioCtx.decodeAudioData(arrayBuffer);
@@ -108,10 +110,16 @@ export function useCharlotteLogic() {
       source.buffer = buffer;
       source.detune.value = 150;
       source.connect(analyser);
+      
+      source.onended = () => {
+        setIsSpeaking(false);
+      };
+
       source.start();
       audioSourceRef.current = source;
     } catch (e) {
       console.error("Audio generation failed:", e);
+      setIsSpeaking(false);
     }
   };
 
@@ -130,7 +138,7 @@ export function useCharlotteLogic() {
     if (!isTyping && displayedText && !isLoading) {
       const clearTimer = setTimeout(() => {
         setDisplayedText("");
-      }, 60000); // 1 minute gap
+      }, 60000);
       return () => clearTimeout(clearTimer);
     }
   }, [isTyping, displayedText, isLoading]);
@@ -150,6 +158,7 @@ export function useCharlotteLogic() {
 
     setChatHistory(prev => [...prev, { role: 'user', content: text }]);
     setIsLoading(true);
+    setInputText("");
     setFullText("");
     setDisplayedText("");
 
@@ -171,6 +180,7 @@ export function useCharlotteLogic() {
         }
         setFullText(reply);
         setIsTyping(true);
+        setShouldAutoListen(true);
       } else {
         setFullText("Received empty response from backend");
         setIsTyping(true);
@@ -184,6 +194,19 @@ export function useCharlotteLogic() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (shouldAutoListen && !isTyping && !isSpeaking && !isLoading) {
+      setShouldAutoListen(false);
+      if (!isRecording) {
+        try {
+          recognitionRef.current?.start();
+        } catch (e) {
+          console.error("Auto-listen failed to start:", e);
+        }
+      }
+    }
+  }, [shouldAutoListen, isTyping, isSpeaking, isLoading, isRecording]);
 
   return {
     state: {

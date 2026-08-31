@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import VrmScene from './VrmScene';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
+import { useWakeWord } from '../hooks/useWakeWord';
 import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt } from 'lucide-react';
 import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
 import charlotteHomeModelUrl from '../assets/model/Charlotte-Home.vrm?url';
@@ -23,6 +24,14 @@ export default function VrmViewer() {
   const [currentModelIndex, setCurrentModelIndex] = useState(0);
   const [loadingState, setLoadingState] = useState('entering');
   const [showOutfitMenu, setShowOutfitMenu] = useState(false);
+
+  const handleWakeWord = () => {
+    if (!state.isRecording) {
+      actions.toggleRecording();
+    }
+  };
+
+  useWakeWord("charlotte", handleWakeWord, 0.75);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -73,10 +82,14 @@ export default function VrmViewer() {
         </div>
       </div>
 
-      {(state.displayedText || state.isLoading) && (
+      {(state.displayedText || state.isLoading || state.isRecording) && (
         <div className="absolute bottom-28 left-1/2 -translate-x-1/2 w-7/8 max-w-3xl p-2 text-center pointer-events-none z-10">
           <p className="leading-relaxed min-h-24 font-sans font-bold text-white tracking-wide" style={{ textShadow: '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0px 2px 0 #000, 2px 0px 0 #000, 0px -2px 0 #000, -2px 0px 0 #000' }}>
-            {state.isLoading ? <span className="animate-pulse opacity-70">Charlotte is thinking...</span> : state.displayedText}
+            {state.isRecording 
+              ? <span className="animate-pulse opacity-70">Charlotte is listening...</span> 
+              : state.isLoading 
+                ? <span className="animate-pulse opacity-70">Charlotte is thinking...</span> 
+                : state.displayedText}
           </p>
         </div>
       )}

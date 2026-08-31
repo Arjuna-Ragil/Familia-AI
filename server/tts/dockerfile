@@ -29,6 +29,8 @@ RUN mkdir -p /app/lib && \
 
 FROM debian:bookworm-slim
 
+LABEL org.opencontainers.image.source="https://github.com/Arjuna-Ragil/Charlotte"
+
 WORKDIR /app
 RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
 
