@@ -4,7 +4,9 @@
 
 #
 
-Charlotte is a semi-autonomous multi-platform AI companion designed for local environment. It integrates system-level OS interactions, computer vision, and a persistent local vector memory system. Engineered with a microservices architecture, it ensures data sovereignty by running its core reasoning, embedding, and memory storage entirely on local infrastructure. No Paying Cloud Services
+Charlotte is a semi-autonomous multi-platform AI companion designed for local environment. It integrates system-level OS interactions, computer vision, and a persistent local vector memory system. Engineered with a microservices architecture, it ensures data sovereignty by running its core reasoning, embedding, and memory storage entirely on local infrastructure. No Paying Cloud Services.
+
+> Currently, the Desktop version (windows) is released (still experimental) but the mobile and web version is still under development. 
 
 ## Core Features
 
@@ -16,7 +18,7 @@ Charlotte is a semi-autonomous multi-platform AI companion designed for local en
 </div>
 
 * **Local LLM Brain:** the whole system is build around local AI running on llama.cpp. No chat going out, full privacy
-* **Local Inference Engine:** Employs ONNX Runtime in Golang. Maximize performance efficiency by using ONNX model for embedding model (`nomic-ai/nomic-embed-text-v1.5`) and TTS model (`csukuangfj/kokoro-en-v0_19`)
+* **Local Inference Engine:** Employs ONNX Runtime in Golang. Maximize performance efficiency by using ONNX model for embedding model and TTS model
 * **Agentic Workflow:** Implements ReAct (Reasoning and Acting) loops, allowing the agent to evaluate outputs and chain tools autonomously without constant user prompting.
 * **Persistent Vector Memory:** Utilizes SQLite combined with the `sqlite-vec` extension to store and retrieve contextual memory through Cosine Similarity vector search.
 * **Wake Word & TTS:** Features continuous listening and an isolated Text-to-Speech service for natural voice interaction.
@@ -52,6 +54,7 @@ The project utilizes a monorepo structure, dividing the frontend client and back
 
 > In this project, the llm (running on llama.cpp) is a separate service. Not included in this project repo. To enable the llm capability of charlotte, please run the llama-server.cpp service at port 8080
 > Currently, the release version only contained the windows version. Other has not been released.
+> This project also depends on tailscale for connecting services.
 
 ## Technology Stack
 
@@ -60,7 +63,7 @@ The project utilizes a monorepo structure, dividing the frontend client and back
 *   **Database:** SQLite, sqlite-vec
 *   **Framework:** Wails (desktop)
 *   **AI/ML:** ONNX Runtime, Hugging Face Tokenizers
-*   **Infrastructure:** Docker, GitHub Actions, llama.cpp
+*   **Infrastructure:** Docker, GitHub Actions, llama.cpp, Tailscale
 
 > The model used are: `unsloth/gemma-4-E4B-it-GGUF` (LLM), `csukuangfj/kokoro-en-v0_19 & k2-fsa/sherpa-onnx-go` (TTS), `nomic-ai/nomic-embed-text-v1.5` (Embedding)
 
