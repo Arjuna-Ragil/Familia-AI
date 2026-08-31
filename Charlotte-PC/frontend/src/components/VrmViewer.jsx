@@ -4,17 +4,9 @@ import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
 import { useWakeWord } from '../hooks/useWakeWord';
 import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt } from 'lucide-react';
 import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
-import charlotteHomeModelUrl from '../assets/model/Charlotte-Home.vrm?url';
-import charlotteFormalModelUrl from '../assets/model/Charlotte-formal.vrm?url';
-import charlotteWalkModelUrl from '../assets/model/Charlotte-walk.vrm?url';
-import charlotteOfficeModelUrl from '../assets/model/Charlotte-office.vrm?url';
 
 const MODELS = [
   { name: 'Default', url: charlotteModelUrl },
-  { name: 'Home', url: charlotteHomeModelUrl },
-  { name: 'Formal', url: charlotteFormalModelUrl },
-  { name: 'Walk', url: charlotteWalkModelUrl },
-  { name: 'Office', url: charlotteOfficeModelUrl },
 ];
 
 export default function VrmViewer() {
