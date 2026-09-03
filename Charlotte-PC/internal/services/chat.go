@@ -132,6 +132,19 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []
 					toolMessage.Content = "Screenshot captured successfully."
 					payload.Messages = append(payload.Messages, toolMessage)
 
+					for i, msg := range payload.Messages {
+						if msg.Role == "user" {
+							if multiContent, ok := msg.Content.([]dto.MultimodalContent); ok {
+								for j, item := range multiContent {
+									if item.Type == "image_url" && len(item.ImageURL.URL) > 100 {
+										multiContent[j].ImageURL.URL = "data:image/png;base64,[PREVIOUS_SCREENSHOT_REMOVED]"
+									}
+								}
+								payload.Messages[i].Content = multiContent
+							}
+						}
+					}
+
 					imageMessage := dto.Message{
 						Role: "user",
 						Content: []dto.MultimodalContent{
