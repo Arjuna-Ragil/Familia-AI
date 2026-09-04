@@ -9,13 +9,16 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/kbinani/screenshot"
 )
 
 const serverURL = "http://[IP_ADDRESS]:8089"
+const searchURL = "http://[IP_ADDRESS]:8090"
 
 func ExecuteTool(toolCall dto.ToolCall) string {
 	switch toolCall.Function.Name {
@@ -23,7 +26,6 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		var args map[string]string
 		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
 			location := args["location"]
-			fmt.Println("EXECUTED TOOL: get_weather for", location)
 			return fmt.Sprintf("The weather in %s is currently 72°F and sunny.", location)
 		}
 		return "Error parsing location"
@@ -32,7 +34,6 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		var args map[string]string
 		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
 			appName := args["app_name"]
-			fmt.Println("EXECUTED TOOL: open_app for", appName)
 
 			fileBytes, err := os.ReadFile("tools/apps.json")
 			if err != nil {
@@ -57,7 +58,6 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		return "Error parsing app name"
 
 	case "take_screenshot":
-		fmt.Println("EXECUTED TOOL: take_screenshot")
 		bounds := screenshot.GetDisplayBounds(0)
 		img, err := screenshot.CaptureRect(bounds)
 		if err != nil {
@@ -146,6 +146,49 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return "Server error: " + string(body)
 		}
 		return "Memory removed successfully: " + string(body)
+
+	case "web_search":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil{
+			query := args["query"]
+			url := fmt.Sprintf("%s/search?q=%s&format=json", searchURL, url.QueryEscape(query))
+			res, err := http.Get(url)
+			if err != nil {
+				return "Error connecting to search server: " + err.Error()
+			}
+			defer func(){
+				err := res.Body.Close()
+				if err != nil{
+					fmt.Println("Error closing response body:", err)
+				}
+			}()
+
+			if res.StatusCode != http.StatusOK {
+				return fmt.Sprintf("error: search server returned status %d", res.StatusCode)
+			}
+
+			var searchData dto.SearxngResponse
+			if err := json.NewDecoder(res.Body).Decode(&searchData); err != nil {
+				return "error parsing search results: " + err.Error()
+			}
+
+			limit := min(len(searchData.Results), 3)
+
+			if limit == 0 {
+				return "Did not find any sources related to query"
+			}
+
+			var resultText strings.Builder
+			fmt.Fprintf(&resultText, "Search result for '%s':\n\n", query)
+
+			for i := range limit {
+				item := searchData.Results[i]
+				fmt.Fprintf(&resultText, "%d. %s\nURL: %s\nDescription: %s\n\n", i+1, item.Title, item.URL, item.Content)
+			}
+
+			return resultText.String()
+		}
+		return "error parsing search arguments"
 
 	default:
 		return "Unknown tool called"

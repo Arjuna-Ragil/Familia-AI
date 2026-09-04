@@ -99,5 +99,19 @@
         "required": ["title"]
       }
     }
+  },
+  {
+    "type":"function",
+    "function":{
+      "name": "web_search",
+      "description": "Get the latest information from the web",
+      "parameters":{
+        "type": "object",
+        "properties":{
+          "query": { "type": "string", "description": "Search query" }
+        },
+        "required": ["query"]
+      }
+    }
   }
 ]
