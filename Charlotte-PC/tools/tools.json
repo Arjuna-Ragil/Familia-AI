@@ -74,7 +74,7 @@
     "type": "function",
     "function": {
       "name": "update_memory",
-      "description": "Updates an existing memory file.",
+      "description": "Updates an existing memory file. Before you call this, YOU MUST RUN THE 'read_memory' TOOL FIRST to get the correct title of the memory you want to update. The title must match exactly with the title returned by the 'read_memory' tool",
       "parameters": {
         "type": "object",
         "properties": {
@@ -90,7 +90,7 @@
     "type": "function",
     "function": {
       "name": "remove_memory",
-      "description": "Moves a memory to the trash.",
+      "description": "Moves a memory to the trash. Before you call this, YOU MUST RUN THE 'read_memory' TOOL FIRST to get the correct title of the memory you want to update. The title must match exactly with the title returned by the 'read_memory' tool",
       "parameters": {
         "type": "object",
         "properties": {
