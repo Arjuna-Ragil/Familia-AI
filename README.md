@@ -85,3 +85,23 @@ Compiling the backend requires CGO for ONNX Runtime and `sqlite-vec`. Native Win
 
 ### Model Management
 Large binary models (such as `.onnx` files) are excluded from version control. The backend `Dockerfile` is configured to automatically pull the required models directly from Hugging Face during the image build stage.
+
+## Acknowledgements
+Special thanks to all this great open-source projects & models that made Charlotte possible:
+* [ggml-org / llama.cpp](https://github.com/ggml-org/llama.cpp)
+* [k2-fsa / sherpa-onnx-go](https://github.com/k2-fsa/sherpa-onnx-go)
+* [kbinani / screenshot](https://github.com/kbinani/screenshot)
+* [fsnotify / fsnotify](https://github.com/fsnotify/fsnotify)
+* [daulet / tokenizers](https://github.com/daulet/tokenizers)
+* [asg017 / sqlite-vec](https://github.com/asg017/sqlite-vec)
+* [mattn / go-sqlite3](https://github.com/mattn/go-sqlite3)
+* [pixiv / three-vrm](https://github.com/pixiv/three-vrm)
+* [wailsapp / wails](https://github.com/wailsapp/wails)
+* [searxng / searxng](https://github.com/searxng/searxng)
+* [valkey-io / valkey](https://github.com/valkey-io/valkey)
+* [ccoreilly / vosk-browser](https://github.com/ccoreilly/vosk-browser)
+* [yalue / onnxruntime_go](https://github.com/yalue/onnxruntime_go)
+* [microsoft / onnxruntime](https://github.com/microsoft/onnxruntime)
+* [unsloth/gemma-4-E4B-it-GGUF](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF)
+* [csukuangfj/kokoro-en-v0_19](https://huggingface.co/csukuangfj/kokoro-en-v0_19)
+* [nomic-ai/nomic-embed-text-v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5)
