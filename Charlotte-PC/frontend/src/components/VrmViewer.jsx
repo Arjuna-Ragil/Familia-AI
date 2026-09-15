@@ -2,11 +2,20 @@ import { useState, useEffect } from 'react';
 import VrmScene from './VrmScene';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
 import { useWakeWord } from '../hooks/useWakeWord';
-import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt } from 'lucide-react';
+import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt, Ghost } from 'lucide-react';
+import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
 import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
+import charlotteHomeModelUrl from '../assets/model/Charlotte-Home.vrm?url';
+import charlotteFormalModelUrl from '../assets/model/Charlotte-formal.vrm?url';
+import charlotteWalkModelUrl from '../assets/model/Charlotte-walk.vrm?url';
+import charlotteOfficeModelUrl from '../assets/model/Charlotte-office.vrm?url';
 
 const MODELS = [
   { name: 'Default', url: charlotteModelUrl },
+  { name: 'Home', url: charlotteHomeModelUrl },
+  { name: 'Formal', url: charlotteFormalModelUrl },
+  { name: 'Walk', url: charlotteWalkModelUrl },
+  { name: 'Office', url: charlotteOfficeModelUrl },
 ];
 
 export default function VrmViewer() {
@@ -16,6 +25,30 @@ export default function VrmViewer() {
   const [currentModelIndex, setCurrentModelIndex] = useState(0);
   const [loadingState, setLoadingState] = useState('entering');
   const [showOutfitMenu, setShowOutfitMenu] = useState(false);
+  const [isGhostMode, setIsGhostMode] = useState(false);
+
+  useEffect(() => {
+    const handleGhostMode = (enabled) => {
+      setIsGhostMode(Boolean(enabled));
+    };
+
+    let cancel;
+    if (typeof EventsOn === 'function') {
+      cancel = EventsOn('ghost_mode', handleGhostMode);
+    } else if (window.runtime?.EventsOn) {
+      cancel = window.runtime.EventsOn('ghost_mode', handleGhostMode);
+    }
+
+    return () => {
+      if (typeof cancel === 'function') {
+        cancel();
+      } else if (typeof EventsOff === 'function') {
+        EventsOff('ghost_mode');
+      } else if (window.runtime?.EventsOff) {
+        window.runtime.EventsOff('ghost_mode');
+      }
+    };
+  }, []);
 
   const handleWakeWord = () => {
     if (!state.isRecording) {
@@ -185,8 +218,8 @@ export default function VrmViewer() {
           className="w-full h-8 z-20 cursor-move"
         ></div>
 
-        {!uiHidden && (
-          <div className='flex gap-2 relative'>
+        <div className='flex gap-2 relative'>
+          {!uiHidden && (
             <div className="relative">
               <button
                 onClick={() => setShowOutfitMenu(!showOutfitMenu)}
@@ -213,15 +246,30 @@ export default function VrmViewer() {
                 </div>
               )}
             </div>
-            
-            <button
-              onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
-              className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-            >
-              {state.ttsEnabled ? <Volume2 /> : <VolumeX />}
-            </button>
+          )}
+
+          <div className="relative">
+            {!uiHidden ? (
+              <button
+                onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
+                className="bg-white/50 hover:bg-white/80 text-gray-800 rounded shadow border text-sm font-medium transition-colors p-1"
+              >
+                {state.ttsEnabled ? <Volume2 /> : <VolumeX />}
+              </button>
+            ) : isGhostMode ? (
+              <div className="w-8.5 h-8.5 invisible pointer-events-none" />
+            ) : null}
+
+            {isGhostMode && (
+              <div 
+                className="absolute top-full left-1/2 -translate-x-1/2 mt-2 pointer-events-none select-none bg-white/50 text-gray-800 p-1.5 rounded shadow border animate-pulse flex items-center justify-center"
+                title="Ghost Mode Active"
+              >
+                <Ghost size={16} />
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       <VrmScene
