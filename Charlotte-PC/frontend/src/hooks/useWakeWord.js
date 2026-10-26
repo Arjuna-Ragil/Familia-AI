@@ -53,7 +53,14 @@ export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.
                 setStatus(`Standby. Katakan '${targetWord}'...`);
                 setIsListening(true);
 
-                streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                streamRef.current = await navigator.mediaDevices.getUserMedia({ 
+                    audio: {
+                        echoCancellation: true,
+                        autoGainControl: true,
+                        noiseSuppression: true,
+                    }, 
+                    video: false 
+                });
                 audioContextRef.current = new (window.AudioContext)({ sampleRate: 16000 });
                 
                 const source = audioContextRef.current.createMediaStreamSource(streamRef.current);

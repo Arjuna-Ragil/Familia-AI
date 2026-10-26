@@ -1,6 +1,7 @@
 package services
 
 import (
+	"Charlotte/internal"
 	"Charlotte/internal/dto"
 	"Charlotte/internal/helpers"
 	"bytes"
@@ -13,10 +14,15 @@ import (
 	"time"
 )
 
-type ChatService struct{}
+type ChatService struct {
+	cfg *internal.Config
+}
 
-func NewChatService() *ChatService {
-	return &ChatService{}
+func NewChatService(cfg *internal.Config) *ChatService {
+	if cfg == nil {
+		cfg = internal.GetConfig()
+	}
+	return &ChatService{cfg: cfg}
 }
 
 func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error) {
@@ -28,7 +34,7 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", "http://localhost:8080/v1/chat/completions", bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", s.cfg.LlmServerURL, bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +111,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []
 	}
 
 	payload := dto.LLMRequest{
-		Model:    "gemma-4-E4B",
+		Model:    s.cfg.LlmModel,
 		Messages: messages,
 		Tools:    tools,
 	}

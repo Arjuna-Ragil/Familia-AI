@@ -2,7 +2,9 @@ package main
 
 import (
 	"embed"
+	"log"
 
+	"Charlotte/internal"
 	"Charlotte/internal/handlers"
 	"Charlotte/internal/services"
 
@@ -18,13 +20,17 @@ import (
 var assets embed.FS
 
 func main() {
-	// Create an instance of the app structure
 	app := NewApp()
 
-	chatService := services.NewChatService()
+	cfg, err := internal.LoadConfig()
+	if err != nil {
+		log.Println("Error loading config:", err)
+	}
+
+	chatService := services.NewChatService(cfg)
 	chatHandler := handlers.NewChatHandler(chatService)
 
-	ttsService, err := services.NewTtsService()
+	ttsService, err := services.NewTtsService(cfg)
 	if err != nil {
 		println("Failed to initialize TTS Service:", err.Error())
 	}
@@ -32,24 +38,24 @@ func main() {
 
 	// Create application with options
 	err = wails.Run(&options.App{
-		Title:  "Charlotte",
-		Width:  400,
-		Height: 500,
-		MinWidth: 400,
-		MinHeight: 500, 
-		MaxWidth: 600,
-		MaxHeight: 700,
-		Frameless: true,
+		Title:       "Charlotte",
+		Width:       400,
+		Height:      500,
+		MinWidth:    400,
+		MinHeight:   500,
+		MaxWidth:    600,
+		MaxHeight:   700,
+		Frameless:   true,
 		AlwaysOnTop: true,
 		Windows: &windows.Options{
-			WebviewIsTransparent: true,
-			WindowIsTranslucent: true,
+			WebviewIsTransparent:              true,
+			WindowIsTranslucent:               true,
 			DisableFramelessWindowDecorations: true,
-			WebviewGpuIsDisabled: false,
+			WebviewGpuIsDisabled:              false,
 		},
 		Mac: &mac.Options{
 			WebviewIsTransparent: true,
-			WindowIsTranslucent: true,
+			WindowIsTranslucent:  true,
 		},
 		Linux: &linux.Options{
 			WindowIsTranslucent: true,

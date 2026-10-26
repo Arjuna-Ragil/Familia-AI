@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"Charlotte/internal"
 	"Charlotte/internal/dto"
 	"bytes"
 	"encoding/base64"
@@ -17,10 +18,11 @@ import (
 	"github.com/kbinani/screenshot"
 )
 
-const serverURL = "http://[IP_ADDRESS]:8089"
-const searchURL = "http://[IP_ADDRESS]:8090"
-
 func ExecuteTool(toolCall dto.ToolCall) string {
+	cfg := internal.GetConfig()
+	serverURL := cfg.BaseServerURL
+	searchURL := cfg.SearchServerURL
+
 	switch toolCall.Function.Name {
 	case "get_weather":
 		var args map[string]string

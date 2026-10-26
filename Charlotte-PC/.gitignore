@@ -5,3 +5,5 @@ memories/
 *.dll
 *.onnx
 *.vrm
+model/
+.env

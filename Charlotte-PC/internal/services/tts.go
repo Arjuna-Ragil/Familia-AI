@@ -1,6 +1,7 @@
 package services
 
 import (
+	"Charlotte/internal"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -12,9 +13,12 @@ type TtsService struct {
 	serverURL string
 }
 
-func NewTtsService() (*TtsService, error) {
+func NewTtsService(cfg *internal.Config) (*TtsService, error) {
+	if cfg == nil {
+		cfg = internal.GetConfig()
+	}
 	return &TtsService{
-		serverURL: "http://[IP_ADDRESS]:8089/api/tts",
+		serverURL: cfg.TtsServerURL,
 	}, nil
 }
 
