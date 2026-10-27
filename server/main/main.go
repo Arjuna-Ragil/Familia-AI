@@ -2,6 +2,7 @@ package main
 
 import (
 	"charlotte-server/memory"
+	"charlotte-server/word"
 	"database/sql"
 	_ "embed"
 	"log"
@@ -52,7 +53,11 @@ func SetupApp(db *sql.DB, watcher *fsnotify.Watcher) Deps{
 	memService.StartWatcher()
 	memHandler := memory.NewMemoryHandler(memService)
 
+	wordService := word.NewWordService()
+	wordHandler := word.NewWordHandler(wordService)
+
 	return Deps{
-		mem: memHandler,
+		mem:  memHandler,
+		word: wordHandler,
 	}
 }

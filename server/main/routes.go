@@ -2,6 +2,7 @@ package main
 
 import (
 	"charlotte-server/memory"
+	"charlotte-server/word"
 	"net/http"
 
 	"net/http/httputil"
@@ -12,7 +13,8 @@ import (
 
 
 type Deps struct {
-	mem *memory.MemoryHandler
+	mem  *memory.MemoryHandler
+	word *word.WordHandler
 }
 
 func SetupV1Routes(r *gin.Engine, d Deps) {
@@ -34,6 +36,11 @@ func SetupV1Routes(r *gin.Engine, d Deps) {
 			memory.POST("/read", d.mem.ReadMem)
 			memory.POST("/update", d.mem.UpdateMem)
 			memory.POST("/delete", d.mem.DeleteMem)
+		}
+
+		wordGroup := api.Group("/word")
+		{
+			wordGroup.POST("/convert", d.word.ConvertDocx)
 		}
 	}
 }
