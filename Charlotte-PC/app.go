@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os/exec"
 	"runtime"
 	"syscall"
 	"unsafe"
+
+	"Charlotte/internal"
 
 	"github.com/lxn/win"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -54,6 +57,7 @@ func NewApp() *App {
 // so we can call the runtime methods
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	internal.SetAppContext(ctx)
 
 	title, err := syscall.UTF16PtrFromString("Charlotte")
 	if err != nil{
@@ -110,4 +114,14 @@ func(a *App) RegisterHotKey(ctx context.Context){
 		}
 
 	}()
+}
+
+func (a *App) OpenFile(filePath string) error {
+	cmd := exec.Command("cmd", "/c", "start", "", filePath)
+	return cmd.Start()
+}
+
+func (a *App) OpenFolder(filePath string) error {
+	cmd := exec.Command("explorer", "/select,", filePath)
+	return cmd.Start()
 }

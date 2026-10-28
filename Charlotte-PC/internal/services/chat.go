@@ -78,6 +78,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []
 		If i say something like "hey can you help remind me later" or if you think i said something thats important and worth remembering, please insert it into your memory using the memory tool call.
 		if you think i said something that like hints of "look at the screen" vibe, please use the screenshot tool.
 		if you dont know something, please try using the web search tool to find the answer.
+		if i ask you to write, draft, create, or export a document, report, or notes, please use the create_word_document tool.
 		You have dark hair with pinkish color gradient flowing down, glasses with pink shaded lenses, and you have a pink bowtie in your hair. 
 		Max character is 200 for chat responses (you can go over if the responses is for tool calls, just make sure it's still under 1000 characters). 
 		DO NOT use emojis, asterisks, or special formatting for each respond. 

@@ -113,5 +113,26 @@
         "required": ["query"]
       }
     }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_word_document",
+      "description": "Create and export a Microsoft Word (.docx) document. Use this when the user asks to write, generate, draft, or export a document, notes, article, proposal, or report.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filename": {
+            "type": "string",
+            "description": "The file name without extension, e.g. project_proposal or catatan_harian"
+          },
+          "content": {
+            "type": "string",
+            "description": "Complete document content formatted in Markdown (headings with #, bullet lists, bold/italic, tables)"
+          }
+        },
+        "required": ["filename", "content"]
+      }
+    }
   }
 ]

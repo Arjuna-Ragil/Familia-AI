@@ -15,6 +15,8 @@ export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.
     const streamRef = useRef(null);
     const recognizerRef = useRef(null);
 
+    const lastTriggerRef = useRef(0);
+
     useEffect(() => {
         const initVosk = async () => {
             try {
@@ -25,6 +27,11 @@ export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.
                 recognizerRef.current.setWords(true);
 
                 const triggerEvent = () => {
+                    const now = Date.now();
+                    if (now - lastTriggerRef.current < 3500) {
+                        return; // Cooldown active, ignore rapid multi-triggers
+                    }
+                    lastTriggerRef.current = now;
                     if (onWakeWordRef.current) onWakeWordRef.current();
                 };
 

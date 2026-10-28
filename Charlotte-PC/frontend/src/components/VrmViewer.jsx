@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import VrmScene from './VrmScene';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
 import { useWakeWord } from '../hooks/useWakeWord';
-import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt, Ghost } from 'lucide-react';
+import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt, Ghost, FileText, FolderOpen, ExternalLink } from 'lucide-react';
 import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
 import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
 import charlotteHomeModelUrl from '../assets/model/Charlotte-Home.vrm?url';
@@ -51,9 +51,7 @@ export default function VrmViewer() {
   }, []);
 
   const handleWakeWord = () => {
-    if (!state.isRecording) {
-      actions.toggleRecording();
-    }
+    actions.startRecording();
   };
 
   useWakeWord("charlotte", handleWakeWord, 0.75);
@@ -135,6 +133,28 @@ export default function VrmViewer() {
                   <div className={`px-3 py-2 rounded-lg text-sm max-w-[90%] ${msg.role === 'user' ? 'bg-blue-500 text-white rounded-br-none' : 'bg-gray-200 text-gray-800 rounded-bl-none'}`}>
                     {msg.content}
                   </div>
+                  {msg.file && (
+                    <div className="mt-2 p-2.5 bg-blue-50/95 border border-blue-200 rounded-lg shadow-sm flex flex-col gap-2 max-w-[90%]">
+                      <div className="flex items-center gap-2 text-blue-900 font-semibold text-xs truncate">
+                        <FileText size={16} className="text-blue-600 shrink-0" />
+                        <span className="truncate" title={msg.file.fileName}>{msg.file.fileName}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => actions.openFile(msg.file.filePath)}
+                          className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-medium shadow-sm transition-colors cursor-pointer"
+                        >
+                          <ExternalLink size={12} /> Buka
+                        </button>
+                        <button
+                          onClick={() => actions.openFolder(msg.file.filePath)}
+                          className="flex items-center gap-1 px-2 py-1 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-medium transition-colors cursor-pointer"
+                        >
+                          <FolderOpen size={12} /> Folder
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))
             )}
@@ -153,6 +173,40 @@ export default function VrmViewer() {
               >
                 <X size={14} />
               </button>
+            </div>
+          )}
+
+          {state.latestFile && (
+            <div className="w-full mb-2 p-2 px-3 bg-white/95 backdrop-blur-md border border-blue-300 rounded-lg shadow-xl flex items-center justify-between gap-3 text-sm pointer-events-auto transition-all">
+              <div className="flex items-center gap-2 overflow-hidden text-gray-800">
+                <FileText size={20} className="text-blue-600 shrink-0" />
+                <div className="flex flex-col truncate">
+                  <span className="font-bold text-[10px] text-blue-600 uppercase tracking-wider">Dokumen Dibuat</span>
+                  <span className="truncate text-xs font-semibold" title={state.latestFile.fileName}>{state.latestFile.fileName}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => actions.openFile(state.latestFile.filePath)}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-medium shadow transition-colors cursor-pointer"
+                >
+                  <ExternalLink size={12} /> Buka
+                </button>
+                <button
+                  onClick={() => actions.openFolder(state.latestFile.filePath)}
+                  className="flex items-center gap-1 p-1 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs transition-colors cursor-pointer"
+                  title="Buka Folder"
+                >
+                  <FolderOpen size={14} />
+                </button>
+                <button
+                  onClick={actions.clearLatestFile}
+                  className="text-gray-400 hover:text-gray-600 p-0.5 ml-0.5 cursor-pointer"
+                  title="Tutup Notifikasi"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             </div>
           )}
 

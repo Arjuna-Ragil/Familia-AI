@@ -13,9 +13,11 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/kbinani/screenshot"
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func ExecuteTool(toolCall dto.ToolCall) string {
@@ -191,6 +193,73 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return resultText.String()
 		}
 		return "error parsing search arguments"
+
+	case "create_word_document":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing document arguments: " + err.Error()
+		}
+
+		filename := strings.TrimSpace(args["filename"])
+		content := args["content"]
+
+		if filename == "" {
+			filename = "document"
+		}
+		filename = strings.TrimSuffix(filename, ".docx")
+		filename = strings.TrimSuffix(filename, ".md")
+
+		reqPayload := map[string]string{
+			"filename": filename,
+			"content":  content,
+		}
+		reqBytes, err := json.Marshal(reqPayload)
+		if err != nil {
+			return "Error encoding request to document server: " + err.Error()
+		}
+
+		resp, err := http.Post(serverURL+"/api/word/convert", "application/json", bytes.NewBuffer(reqBytes))
+		if err != nil {
+			return "Error connecting to document server: " + err.Error()
+		}
+		defer func() {
+			_ = resp.Body.Close()
+		}()
+
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			return fmt.Sprintf("Document server returned error (%d): %s", resp.StatusCode, string(body))
+		}
+
+		docBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return "Error reading document response: " + err.Error()
+		}
+
+		homeDir, err := os.UserHomeDir()
+		if err != nil {
+			homeDir = "."
+		}
+		targetDir := filepath.Join(homeDir, "Documents", "Charlotte")
+		if err := os.MkdirAll(targetDir, 0755); err != nil {
+			return "Error creating directory for documents: " + err.Error()
+		}
+
+		finalFileName := filename + ".docx"
+		finalPath := filepath.Join(targetDir, finalFileName)
+
+		if err := os.WriteFile(finalPath, docBytes, 0644); err != nil {
+			return "Error saving document to file: " + err.Error()
+		}
+
+		if ctx := internal.AppCtx; ctx != nil {
+			wailsRuntime.EventsEmit(ctx, "file_created", map[string]string{
+				"fileName": finalFileName,
+				"filePath": finalPath,
+			})
+		}
+
+		return fmt.Sprintf("Document '%s' successfully created and saved at: %s", finalFileName, finalPath)
 
 	default:
 		return "Unknown tool called"

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
 
 export function useCharlotteLogic() {
   const [chatHistory, setChatHistory] = useState([]);
@@ -14,12 +15,40 @@ export function useCharlotteLogic() {
   
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
+  const [latestFile, setLatestFile] = useState(null);
 
   const ttsRef = useRef(null);
   const audioCtxRef = useRef(null);
   const analyserRef = useRef(null);
   const audioSourceRef = useRef(null);
   const recognitionRef = useRef(null);
+  const pendingFileRef = useRef(null);
+
+  useEffect(() => {
+    const handleFileCreated = (data) => {
+      if (data && data.filePath) {
+        setLatestFile(data);
+        pendingFileRef.current = data;
+      }
+    };
+
+    let cancel;
+    if (typeof EventsOn === 'function') {
+      cancel = EventsOn('file_created', handleFileCreated);
+    } else if (window.runtime?.EventsOn) {
+      cancel = window.runtime.EventsOn('file_created', handleFileCreated);
+    }
+
+    return () => {
+      if (typeof cancel === 'function') {
+        cancel();
+      } else if (typeof EventsOff === 'function') {
+        EventsOff('file_created');
+      } else if (window.runtime?.EventsOff) {
+        window.runtime.EventsOff('file_created');
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -37,12 +66,17 @@ export function useCharlotteLogic() {
 
       let silenceTimer;
 
-      recognition.onstart = () => setIsRecording(true);
+      recognition.onstart = () => {
+        console.log("Speech recognition started");
+        setIsRecording(true);
+      };
       recognition.onerror = (e) => {
-        console.error("Speech recognition error", e.error);
+        console.error("Speech recognition error:", e.error);
+        setInputText(`[Mic error: ${e.error}]`);
         setIsRecording(false);
       };
       recognition.onend = () => {
+        console.log("Speech recognition ended");
         clearTimeout(silenceTimer);
         setIsRecording(false);
       };
@@ -74,12 +108,35 @@ export function useCharlotteLogic() {
     wasRecording.current = isRecording;
   }, [isRecording]);
 
-  const toggleRecording = () => {
-    if (isRecording) {
-      recognitionRef.current?.stop();
-    } else {
-      setInputText("");
+  const isRecordingRef = useRef(false);
+  useEffect(() => {
+    isRecordingRef.current = isRecording;
+  }, [isRecording]);
+
+  const startRecording = () => {
+    if (isRecordingRef.current) return;
+    setInputText("");
+    try {
       recognitionRef.current?.start();
+    } catch (e) {
+      console.warn("Speech recognition already active or failed to start:", e);
+    }
+  };
+
+  const stopRecording = () => {
+    if (!isRecordingRef.current) return;
+    try {
+      recognitionRef.current?.stop();
+    } catch (e) {
+      console.warn("Speech recognition stop error:", e);
+    }
+  };
+
+  const toggleRecording = () => {
+    if (isRecordingRef.current) {
+      stopRecording();
+    } else {
+      startRecording();
     }
   };
 
@@ -174,7 +231,14 @@ export function useCharlotteLogic() {
       const reply = await window.go.handlers.ChatHandler.FetchLLM(text, imageToSend, wailsHistory);
 
       if (reply) {
-        setChatHistory(prev => [...prev, { role: 'charlotte', content: reply }]);
+        const fileAttached = pendingFileRef.current;
+        pendingFileRef.current = null;
+
+        setChatHistory(prev => [...prev, { 
+          role: 'charlotte', 
+          content: reply, 
+          file: fileAttached 
+        }]);
         if (ttsEnabled) {
           await playAudio(reply);
         }
@@ -208,6 +272,26 @@ export function useCharlotteLogic() {
     }
   }, [shouldAutoListen, isTyping, isSpeaking, isLoading, isRecording]);
 
+  const openFile = async (filePath) => {
+    try {
+      if (window.go?.main?.App?.OpenFile) {
+        await window.go.main.App.OpenFile(filePath);
+      }
+    } catch (err) {
+      console.error("Failed to open file:", err);
+    }
+  };
+
+  const openFolder = async (filePath) => {
+    try {
+      if (window.go?.main?.App?.OpenFolder) {
+        await window.go.main.App.OpenFolder(filePath);
+      }
+    } catch (err) {
+      console.error("Failed to open folder:", err);
+    }
+  };
+
   return {
     state: {
       inputText,
@@ -217,15 +301,21 @@ export function useCharlotteLogic() {
       ttsEnabled,
       chatHistory,
       isRecording,
-      selectedImage
+      selectedImage,
+      latestFile
     },
     actions: {
       setInputText,
       setTtsEnabled,
       sendMessage,
       playAudio,
+      startRecording,
+      stopRecording,
       toggleRecording,
-      setSelectedImage
+      setSelectedImage,
+      openFile,
+      openFolder,
+      clearLatestFile: () => setLatestFile(null)
     },
     refs: {
       analyserRef

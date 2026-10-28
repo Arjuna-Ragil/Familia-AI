@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"context"
 	"log"
 	"os"
 
@@ -16,6 +17,11 @@ type Config struct {
 }
 
 var AppConfig *Config
+var AppCtx context.Context
+
+func SetAppContext(ctx context.Context) {
+	AppCtx = ctx
+}
 
 func getEnv(key, fallback string) string {
 	if val := os.Getenv(key); val != "" {
