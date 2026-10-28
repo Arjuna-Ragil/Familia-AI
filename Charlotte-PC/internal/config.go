@@ -9,7 +9,6 @@ import (
 )
 
 type Config struct {
-	TtsServerURL    string
 	BaseServerURL   string
 	SearchServerURL string
 	LlmServerURL    string
@@ -37,7 +36,6 @@ func LoadConfig() (*Config, error) {
 	}
 
 	AppConfig = &Config{
-		TtsServerURL:    getEnv("TTS_SERVER_URL", "http://localhost:8089/api/tts"),
 		BaseServerURL:   getEnv("BASE_SERVER_URL", "http://localhost:8089"),
 		SearchServerURL: getEnv("SEARCH_SERVER_URL", "http://localhost:8090"),
 		LlmServerURL:    getEnv("LLM_SERVER_URL", "http://localhost:8080/v1/chat/completions"),

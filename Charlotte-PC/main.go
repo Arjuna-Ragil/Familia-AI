@@ -36,6 +36,9 @@ func main() {
 	}
 	ttsHandler := handlers.NewTtsHandler(ttsService)
 
+	sttService := services.NewSttService(cfg)
+	sttHandler := handlers.NewSttHandler(sttService)
+
 	// Create application with options
 	err = wails.Run(&options.App{
 		Title:       "Charlotte",
@@ -69,6 +72,7 @@ func main() {
 			app,
 			chatHandler,
 			ttsHandler,
+			sttHandler,
 		},
 	})
 

@@ -18,7 +18,7 @@ func NewTtsService(cfg *internal.Config) (*TtsService, error) {
 		cfg = internal.GetConfig()
 	}
 	return &TtsService{
-		serverURL: cfg.TtsServerURL,
+		serverURL: cfg.BaseServerURL + "/api/tts",
 	}, nil
 }
 

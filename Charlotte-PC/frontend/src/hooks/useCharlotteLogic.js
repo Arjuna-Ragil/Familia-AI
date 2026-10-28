@@ -17,12 +17,20 @@ export function useCharlotteLogic() {
   const [isRecording, setIsRecording] = useState(false);
   const [latestFile, setLatestFile] = useState(null);
 
-  const ttsRef = useRef(null);
   const audioCtxRef = useRef(null);
   const analyserRef = useRef(null);
   const audioSourceRef = useRef(null);
-  const recognitionRef = useRef(null);
   const pendingFileRef = useRef(null);
+
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const audioStreamRef = useRef(null);
+  const silenceAudioCtxRef = useRef(null);
+  const silenceSourceRef = useRef(null);
+  const silenceAnimFrameRef = useRef(null);
+  const hasSpokenRef = useRef(false);
+  const silenceActiveRef = useRef(false);
+  const stopReasonRef = useRef('manual');
 
   useEffect(() => {
     const handleFileCreated = (data) => {
@@ -50,91 +58,276 @@ export function useCharlotteLogic() {
     };
   }, []);
 
-  useEffect(() => {
-    let mounted = true;
-    const initTTS = async () => {
-      console.log("Using backend TTS via sherpa-onnx...");
-    };
-    initTTS();
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = 'en-US';
-
-      let silenceTimer;
-
-      recognition.onstart = () => {
-        console.log("Speech recognition started");
-        setIsRecording(true);
-      };
-      recognition.onerror = (e) => {
-        console.error("Speech recognition error:", e.error);
-        setInputText(`[Mic error: ${e.error}]`);
-        setIsRecording(false);
-      };
-      recognition.onend = () => {
-        console.log("Speech recognition ended");
-        clearTimeout(silenceTimer);
-        setIsRecording(false);
-      };
-      
-      recognition.onresult = (event) => {
-        let fullTranscript = '';
-        for (let i = 0; i < event.results.length; ++i) {
-          fullTranscript += event.results[i][0].transcript;
-        }
-        setInputText(fullTranscript);
-
-        clearTimeout(silenceTimer);
-        silenceTimer = setTimeout(() => {
-          recognition.stop();
-        }, 2500);
-      };
-
-      recognitionRef.current = recognition;
-    }
-
-    return () => { mounted = false; };
-  }, []);
-
-  const wasRecording = useRef(false);
-  useEffect(() => {
-    if (wasRecording.current && !isRecording && inputText.trim()) {
-      sendMessage(inputText);
-    }
-    wasRecording.current = isRecording;
-  }, [isRecording]);
-
   const isRecordingRef = useRef(false);
   useEffect(() => {
     isRecordingRef.current = isRecording;
   }, [isRecording]);
 
-  const startRecording = () => {
-    if (isRecordingRef.current) return;
-    setInputText("");
+  const cleanTranscript = (text) => {
+    if (!text) return "";
+    let cleaned = text.trim();
+
+    const words = cleaned.split(/\s+/);
+    if (words.length >= 4) {
+      const freq = {};
+      let maxCount = 0;
+      let dominantWord = "";
+      for (const w of words) {
+        const lower = w.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!lower) continue;
+        freq[lower] = (freq[lower] || 0) + 1;
+        if (freq[lower] > maxCount) {
+          maxCount = freq[lower];
+          dominantWord = lower;
+        }
+      }
+      // If a single word makes up > 60% of an utterance with >= 4 words
+      if (maxCount / words.length > 0.6 && maxCount >= 3) {
+        console.warn(`[STT] Hallucination loop detected for '${dominantWord}' (${maxCount}/${words.length})`);
+        if (words.length - maxCount <= 2) {
+          return "";
+        }
+      }
+    }
+
+    cleaned = cleaned.replace(/\b(\S+)(?:\s+\1\b){2,}/gi, '$1');
+    if (/([a-zA-Z]{2,4})\1{4,}/i.test(cleaned)) {
+      console.warn("[STT] Syllable loop detected:", cleaned);
+      cleaned = cleaned.replace(/([a-zA-Z]{2,4})\1{4,}/gi, '$1');
+      if (cleaned.length <= 4) return "";
+    }
+
+    if (cleaned.length < 2) return "";
+
+    return cleaned.trim();
+  };
+
+  const startSilenceDetection = (stream) => {
+    stopSilenceDetection();
     try {
-      recognitionRef.current?.start();
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(e => console.warn("Failed to resume silence AudioContext:", e));
+      }
+      silenceAudioCtxRef.current = audioCtx;
+
+      const source = audioCtx.createMediaStreamSource(stream);
+      silenceSourceRef.current = source;
+
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.2;
+      source.connect(analyser);
+
+      silenceActiveRef.current = true;
+
+      const timeData = new Uint8Array(analyser.fftSize);
+      let lastSoundTime = Date.now();
+      const startTime = Date.now();
+      let noiseFloorRms = 0.01;
+      let lastLogTime = 0;
+
+      const checkSilence = () => {
+        if (!silenceActiveRef.current) return;
+
+        analyser.getByteTimeDomainData(timeData);
+
+        let sumSquares = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const norm = (timeData[i] - 128) / 128;
+          sumSquares += norm * norm;
+        }
+        const rms = Math.sqrt(sumSquares / timeData.length);
+        const elapsed = Date.now() - startTime;
+
+        if (elapsed < 350) {
+          noiseFloorRms = Math.min(0.025, Math.max(noiseFloorRms, rms));
+          lastSoundTime = Date.now();
+        } else {
+          const speechThreshold = Math.max(0.025, noiseFloorRms * 2.0);
+
+          if (elapsed - lastLogTime > 1000) {
+            console.log(`[STT Mic] RMS: ${rms.toFixed(4)} | Thresh: ${speechThreshold.toFixed(4)} | Spoken: ${hasSpokenRef.current} | Silent: ${((Date.now() - lastSoundTime)/1000).toFixed(1)}s`);
+            lastLogTime = elapsed;
+          }
+
+          if (rms > speechThreshold) {
+            hasSpokenRef.current = true;
+            lastSoundTime = Date.now();
+          } else {
+            const silenceDuration = Date.now() - lastSoundTime;
+            if (hasSpokenRef.current && silenceDuration > 1400) {
+              console.log(`[STT Mic] Speech ended, auto-stopping (silence: ${silenceDuration}ms).`);
+              stopRecording('speech_ended');
+              return;
+            }
+
+            if (!hasSpokenRef.current && silenceDuration > 2000) {
+              console.log("[STT Mic] Silence timeout (2s), auto-stopping.");
+              stopRecording('silence_timeout');
+              return;
+            }
+          }
+        }
+
+        if (elapsed > 30000) {
+          console.log("[STT Mic] Max duration (30s) reached, auto-stopping.");
+          stopRecording('max_duration');
+          return;
+        }
+
+        silenceAnimFrameRef.current = requestAnimationFrame(checkSilence);
+      };
+
+      silenceAnimFrameRef.current = requestAnimationFrame(checkSilence);
     } catch (e) {
-      console.warn("Speech recognition already active or failed to start:", e);
+      console.warn("Silence detection init error:", e);
     }
   };
 
-  const stopRecording = () => {
-    if (!isRecordingRef.current) return;
+  const stopSilenceDetection = () => {
+    silenceActiveRef.current = false;
+    if (silenceAnimFrameRef.current) {
+      cancelAnimationFrame(silenceAnimFrameRef.current);
+      silenceAnimFrameRef.current = null;
+    }
+    if (silenceSourceRef.current) {
+      try {
+        silenceSourceRef.current.disconnect();
+      } catch (e) {}
+      silenceSourceRef.current = null;
+    }
+    if (silenceAudioCtxRef.current && silenceAudioCtxRef.current.state !== 'closed') {
+      try {
+        silenceAudioCtxRef.current.close().catch(() => {});
+      } catch (e) {}
+      silenceAudioCtxRef.current = null;
+    }
+  };
+
+  const startRecording = async () => {
+    if (isRecordingRef.current) return;
+    isRecordingRef.current = true;
+    silenceActiveRef.current = true;
+    setIsRecording(true);
+    setInputText("");
+    audioChunksRef.current = [];
+    hasSpokenRef.current = false;
+    stopReasonRef.current = 'manual';
+
     try {
-      recognitionRef.current?.stop();
-    } catch (e) {
-      console.warn("Speech recognition stop error:", e);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+      audioStreamRef.current = stream;
+
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') 
+        ? 'audio/webm;codecs=opus' 
+        : 'audio/webm';
+
+      const mediaRecorder = new MediaRecorder(stream, { mimeType });
+      mediaRecorderRef.current = mediaRecorder;
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstart = () => {
+        isRecordingRef.current = true;
+        setIsRecording(true);
+        startSilenceDetection(stream);
+      };
+
+      mediaRecorder.onstop = async () => {
+        isRecordingRef.current = false;
+        setIsRecording(false);
+        stopSilenceDetection();
+
+        const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+        audioChunksRef.current = [];
+
+        if (audioStreamRef.current) {
+          audioStreamRef.current.getTracks().forEach(track => track.stop());
+          audioStreamRef.current = null;
+        }
+
+        const reason = stopReasonRef.current;
+        console.log(`[STT Mic] Stopped. Reason: ${reason}, hasSpoken: ${hasSpokenRef.current}, blobSize: ${audioBlob.size}`);
+
+        if (reason === 'silence_timeout' && !hasSpokenRef.current) {
+          console.log("[STT Mic] No speech detected, skipping transcription.");
+          setInputText("");
+          return;
+        }
+
+        if (audioBlob.size > 1500) {
+          try {
+            setInputText("Transcribing...");
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+              const base64Audio = reader.result.split(',')[1];
+              try {
+                const rawTranscript = await window.go.handlers.SttHandler.TranscribeAudio(base64Audio);
+                console.log("[STT] Raw transcript:", rawTranscript);
+                const transcript = cleanTranscript(rawTranscript);
+                console.log("[STT] Cleaned transcript:", transcript);
+                if (transcript && transcript.length > 1) {
+                  setInputText(transcript);
+                  sendMessage(transcript);
+                } else {
+                  console.log("[STT] Transcript empty or filtered, ignoring.");
+                  setInputText("");
+                }
+              } catch (err) {
+                console.error("Transcribe failed:", err);
+                setInputText("");
+              }
+            };
+            reader.readAsDataURL(audioBlob);
+          } catch (err) {
+            console.error("Audio processing error:", err);
+            setInputText("");
+          }
+        } else {
+          setInputText("");
+        }
+      };
+
+      mediaRecorder.start(250);
+    } catch (err) {
+      console.error("Failed to start MediaRecorder:", err);
+      isRecordingRef.current = false;
+      silenceActiveRef.current = false;
+      setIsRecording(false);
+    }
+  };
+
+  const stopRecording = (reason = 'manual') => {
+    if (!isRecordingRef.current && !silenceActiveRef.current) return;
+    stopReasonRef.current = reason;
+    isRecordingRef.current = false;
+    silenceActiveRef.current = false;
+    setIsRecording(false);
+    stopSilenceDetection();
+
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch (e) {
+        console.warn("Error stopping MediaRecorder:", e);
+      }
     }
   };
 
   const toggleRecording = () => {
     if (isRecordingRef.current) {
-      stopRecording();
+      stopRecording('manual');
     } else {
       startRecording();
     }
@@ -263,11 +456,7 @@ export function useCharlotteLogic() {
     if (shouldAutoListen && !isTyping && !isSpeaking && !isLoading) {
       setShouldAutoListen(false);
       if (!isRecording) {
-        try {
-          recognitionRef.current?.start();
-        } catch (e) {
-          console.error("Auto-listen failed to start:", e);
-        }
+        startRecording();
       }
     }
   }, [shouldAutoListen, isTyping, isSpeaking, isLoading, isRecording]);
