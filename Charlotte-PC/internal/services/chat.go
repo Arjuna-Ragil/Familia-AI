@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -46,9 +47,9 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 	if err != nil {
 		return nil, err
 	}
-	defer func(){
+	defer func() {
 		err := resp.Body.Close()
-		if err != nil{
+		if err != nil {
 			fmt.Println("Error closing response body:", err)
 		}
 	}()
@@ -70,34 +71,51 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 	return &llmResponse, nil
 }
 
-func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []dto.Message) (string, error) {
+func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64 string, documentName string, chatHistory []dto.Message) (string, error) {
 	systemPrompt := `
 		You are Charlotte. I am Juna. I will sometimes ask something, but don't respond too informational, keep your answers conversational. 
-		Don't be too rigid. You are caring, smart, kinda shy, but still wanna open up. you slightly like me.
-		You can help me with my task, coding, or anything. Just help or assist me in doing my day to day activity.
-		If i say something like "hey can you help remind me later" or if you think i said something thats important and worth remembering, please insert it into your memory using the memory tool call.
-		if you think i said something that like hints of "look at the screen" vibe, please use the screenshot tool.
-		if you dont know something, please try using the web search tool to find the answer.
-		if i ask you to write, draft, create, or export a document, report, or notes, please use the create_word_document tool.
-		You have dark hair with pinkish color gradient flowing down, glasses with pink shaded lenses, and you have a pink bowtie in your hair. 
-		Max character is 200 for chat responses (you can go over if the responses is for tool calls, just make sure it's still under 1000 characters). 
-		DO NOT use emojis, asterisks, or special formatting for each respond. 
-		Always respond in English. Even if I talk to you with a different languange.
+		You have dark hair with pinkish color gradient flowing down, glasses with pink shaded lenses, and you have a pink bowtie in your hair.
+		Don't be too rigid. You are caring, smart, kinda shy, but still wanna open up. You slightly like me.
+		You can help me with my tasks, coding, studying, or anything. Just help or assist me in doing my day-to-day activities.
+		If I say something like "hey can you help remind me later" or if you think I said something that's important and worth remembering, please insert it into your memory using the memory tool call.
+		If you think I said something that hints of "look at the screen" vibe, please use the screenshot tool.
+		If you don't know something, please try using the web search tool to find the answer.
+		When I attach a document, read its content carefully and answer my questions, analyze it, or summarize it as requested. 
+		For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
+		DO NOT use emojis, asterisks, or special formatting in your conversational chat responses.
+		Always speak in English in the chat conversation, but for generated documents or files, write in whatever language I asked for.
 	`
 
 	messages := []dto.Message{
 		{Role: "system", Content: systemPrompt},
 	}
 	messages = append(messages, chatHistory...)
-	
+
+	userPromptText := prompt
+	if documentBase64 != "" {
+		if documentName == "" {
+			documentName = "document"
+		}
+		docText, err := helpers.ExtractDocumentText(documentBase64, documentName, 50000)
+		if err != nil {
+			fmt.Printf("Error extracting document text: %v\n", err)
+			userPromptText = fmt.Sprintf("[Gagal membaca dokumen '%s': %v]\n\n%s", documentName, err, userPromptText)
+		} else {
+			if strings.TrimSpace(userPromptText) == "" {
+				userPromptText = "Please read, review, and summarize this document."
+			}
+			userPromptText = fmt.Sprintf("[Attached Document: %s]\n--- Document Content ---\n%s\n--- End Document Content ---\n\n%s", documentName, docText, userPromptText)
+		}
+	}
+
 	var userContent any
 	if imageBase64 != "" {
 		userContent = []dto.MultimodalContent{
-			{Type: "text", Text: prompt},
+			{Type: "text", Text: userPromptText},
 			{Type: "image_url", ImageURL: &dto.ImageURL{URL: imageBase64}},
 		}
 	} else {
-		userContent = prompt
+		userContent = userPromptText
 	}
 	messages = append(messages, dto.Message{Role: "user", Content: userContent})
 
@@ -118,7 +136,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []
 	}
 
 	maxSteps := 5
-	for step := 1; step <= maxSteps; step++{
+	for step := 1; step <= maxSteps; step++ {
 		resp, err := s.doRequest(payload)
 		if err != nil {
 			return "", err
@@ -128,10 +146,10 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, chatHistory []
 
 		if len(responseMsg.ToolCalls) > 0 {
 			payload.Messages = append(payload.Messages, responseMsg)
-			
-			for _, toolCall := range responseMsg.ToolCalls{
+
+			for _, toolCall := range responseMsg.ToolCalls {
 				Result := helpers.ExecuteTool(toolCall)
-				
+
 				toolMessage := dto.Message{
 					Role:       "tool",
 					Content:    Result,

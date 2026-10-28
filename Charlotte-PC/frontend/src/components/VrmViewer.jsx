@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import VrmScene from './VrmScene';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
 import { useWakeWord } from '../hooks/useWakeWord';
-import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt, Ghost, FileText, FolderOpen, ExternalLink } from 'lucide-react';
+import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt, Ghost, FileText, FolderOpen, ExternalLink, Paperclip } from 'lucide-react';
 import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
 import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
 import charlotteHomeModelUrl from '../assets/model/Charlotte-Home.vrm?url';
@@ -89,6 +89,22 @@ export default function VrmViewer() {
       actions.setSelectedImage(event.target.result);
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleDocumentChange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      actions.setSelectedDocument({
+        name: file.name,
+        base64: event.target.result,
+        size: file.size
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   return (
@@ -133,6 +149,12 @@ export default function VrmViewer() {
                   <div className={`px-3 py-2 rounded-lg text-sm max-w-[90%] ${msg.role === 'user' ? 'bg-blue-500 text-white rounded-br-none' : 'bg-gray-200 text-gray-800 rounded-bl-none'}`}>
                     {msg.content}
                   </div>
+                  {msg.document && (
+                    <div className="mt-1 px-2.5 py-1 bg-blue-500/80 border border-blue-400 rounded-md flex items-center gap-1.5 text-xs text-white max-w-[90%] shadow-sm">
+                      <FileText size={13} className="shrink-0" />
+                      <span className="truncate font-medium">{msg.document.name}</span>
+                    </div>
+                  )}
                   {msg.file && (
                     <div className="mt-2 p-2.5 bg-blue-50/95 border border-blue-200 rounded-lg shadow-sm flex flex-col gap-2 max-w-[90%]">
                       <div className="flex items-center gap-2 text-blue-900 font-semibold text-xs truncate">
@@ -210,10 +232,42 @@ export default function VrmViewer() {
             </div>
           )}
 
+          {state.selectedDocument && (
+            <div className="w-full mb-2 p-2 px-3 bg-white/95 backdrop-blur-md border border-purple-300 rounded-lg shadow-xl flex items-center justify-between gap-3 text-sm pointer-events-auto transition-all">
+              <div className="flex items-center gap-2 overflow-hidden text-gray-800">
+                <FileText size={20} className="text-purple-600 shrink-0" />
+                <div className="flex flex-col truncate">
+                  <span className="font-bold text-[10px] text-purple-600 uppercase tracking-wider">Dokumen Terlampir</span>
+                  <span className="truncate text-xs font-semibold" title={state.selectedDocument.name}>
+                    {state.selectedDocument.name} <span className="text-gray-400 font-normal">({(state.selectedDocument.size / 1024).toFixed(1)} KB)</span>
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => actions.setSelectedDocument(null)}
+                className="text-gray-400 hover:text-red-500 p-1 cursor-pointer transition-colors"
+                title="Hapus Lampiran"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
           <div className="flex gap-2 items-center w-full">
             <label className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all cursor-pointer bg-white/50 hover:bg-white backdrop-blur-md text-gray-700 ${state.isLoading || state.isTyping ? 'opacity-50 pointer-events-none' : ''}`} title="Upload Image">
               <Image size={24} />
               <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" disabled={state.isLoading || state.isTyping} />
+            </label>
+
+            <label className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all cursor-pointer bg-white/50 hover:bg-white backdrop-blur-md text-gray-700 ${state.isLoading || state.isTyping ? 'opacity-50 pointer-events-none' : ''}`} title="Upload Document (.docx, .pdf, .txt, .md)">
+              <Paperclip size={24} />
+              <input 
+                type="file" 
+                accept=".docx,.pdf,.txt,.md,.json,.csv,.log,.yaml" 
+                onChange={handleDocumentChange} 
+                className="hidden" 
+                disabled={state.isLoading || state.isTyping} 
+              />
             </label>
 
             <input

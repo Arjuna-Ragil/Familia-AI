@@ -118,17 +118,17 @@
     "type": "function",
     "function": {
       "name": "create_word_document",
-      "description": "Create and export a Microsoft Word (.docx) document. Use this when the user asks to write, generate, draft, or export a document, notes, article, proposal, or report.",
+      "description": "Create and export a Microsoft Word (.docx) document. ALWAYS write the complete, thorough, actual content in the requested language without any placeholders, outlines, or summaries.",
       "parameters": {
         "type": "object",
         "properties": {
           "filename": {
             "type": "string",
-            "description": "The file name without extension, e.g. project_proposal or catatan_harian"
+            "description": "The file name without extension, e.g. tugas_klastering or catatan_harian"
           },
           "content": {
             "type": "string",
-            "description": "Complete document content formatted in Markdown (headings with #, bullet lists, bold/italic, tables)"
+            "description": "Complete and detailed document content formatted in Markdown (headings with #, bullet lists, bold/italic, tables). NEVER use placeholders or notes like '(Here I would insert...)'. Write the actual complete text."
           }
         },
         "required": ["filename", "content"]

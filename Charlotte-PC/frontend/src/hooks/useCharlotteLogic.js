@@ -12,6 +12,7 @@ export function useCharlotteLogic() {
   const [shouldAutoListen, setShouldAutoListen] = useState(false);
   
   const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedDocument, setSelectedDocument] = useState(null);
   
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
@@ -406,14 +407,24 @@ export function useCharlotteLogic() {
       audioCtxRef.current.resume();
     }
 
-    setChatHistory(prev => [...prev, { role: 'user', content: text }]);
+    const imageToSend = selectedImage || "";
+    setSelectedImage(null);
+
+    const docToSend = selectedDocument;
+    setSelectedDocument(null);
+
+    const docBase64 = docToSend?.base64 || "";
+    const docName = docToSend?.name || "";
+
+    setChatHistory(prev => [...prev, { 
+      role: 'user', 
+      content: text,
+      document: docToSend ? { name: docToSend.name, size: docToSend.size } : null 
+    }]);
     setIsLoading(true);
     setInputText("");
     setFullText("");
     setDisplayedText("");
-
-    const imageToSend = selectedImage || "";
-    setSelectedImage(null);
 
     try {
       const wailsHistory = chatHistory.map(msg => ({ 
@@ -421,7 +432,7 @@ export function useCharlotteLogic() {
         content: msg.content 
       }));
 
-      const reply = await window.go.handlers.ChatHandler.FetchLLM(text, imageToSend, wailsHistory);
+      const reply = await window.go.handlers.ChatHandler.FetchLLM(text, imageToSend, docBase64, docName, wailsHistory);
 
       if (reply) {
         const fileAttached = pendingFileRef.current;
@@ -491,6 +502,7 @@ export function useCharlotteLogic() {
       chatHistory,
       isRecording,
       selectedImage,
+      selectedDocument,
       latestFile
     },
     actions: {
@@ -502,6 +514,7 @@ export function useCharlotteLogic() {
       stopRecording,
       toggleRecording,
       setSelectedImage,
+      setSelectedDocument,
       openFile,
       openFolder,
       clearLatestFile: () => setLatestFile(null)
