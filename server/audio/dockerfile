@@ -21,7 +21,7 @@ RUN cd /app && \
     tar xvf whisper-tiny.tar.bz2 && \
     rm whisper-tiny.tar.bz2
 
-RUN CGO_ENABLED=1 GOOS=linux go build -o charlotte-tts .
+RUN CGO_ENABLED=1 GOOS=linux go build -o charlotte-audio .
 
 RUN mkdir -p /app/lib && \
     SHERPA_DIR=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux) && \
@@ -40,10 +40,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /app/charlotte-tts .
+COPY --from=builder /app/charlotte-audio .
 COPY --from=builder /app/lib /usr/lib/
 COPY --from=builder /app/kokoro-en-v0_19 /app/kokoro-en-v0_19
 COPY --from=builder /app/sherpa-onnx-whisper-tiny /app/sherpa-onnx-whisper-tiny
 
 EXPOSE 8090
-CMD ["./charlotte-tts"]
+CMD ["./charlotte-audio"]
