@@ -8,9 +8,9 @@ services:
     volumes:
       - ./main/memories:/app/memories
     depends_on:
-      - charlotte-tts
+      - charlotte-audio
 
-  charlotte-tts:
-    build: ./tts
-    container_name: Charlotte-TTS
+  charlotte-audio:
+    build: ./audio
+    container_name: Charlotte-Audio
     restart: unless-stopped

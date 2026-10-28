@@ -16,7 +16,10 @@ COPY . .
 RUN cd /app && \
     wget -qO kokoro.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2 && \
     tar xvf kokoro.tar.bz2 && \
-    rm kokoro.tar.bz2
+    rm kokoro.tar.bz2 && \
+    wget -qO whisper-tiny.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2 && \
+    tar xvf whisper-tiny.tar.bz2 && \
+    rm whisper-tiny.tar.bz2
 
 RUN CGO_ENABLED=1 GOOS=linux go build -o charlotte-tts .
 
@@ -32,11 +35,15 @@ FROM debian:bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/Arjuna-Ragil/Charlotte"
 
 WORKDIR /app
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/charlotte-tts .
 COPY --from=builder /app/lib /usr/lib/
 COPY --from=builder /app/kokoro-en-v0_19 /app/kokoro-en-v0_19
+COPY --from=builder /app/sherpa-onnx-whisper-tiny /app/sherpa-onnx-whisper-tiny
 
 EXPOSE 8090
 CMD ["./charlotte-tts"]

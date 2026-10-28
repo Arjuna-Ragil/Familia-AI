@@ -1,4 +1,4 @@
-module charlotte-tts
+module charlotte-audio
 
 go 1.25.4
 

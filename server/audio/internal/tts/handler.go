@@ -1,6 +1,7 @@
-package internal
+package tts
 
 import (
+	"charlotte-audio/internal"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -33,7 +34,7 @@ func (h *TtsHandler) Generate(c *gin.Context) {
 		return
 	}
 
-	wavBytes, err := CreateWavFile(samples, sampleRate)
+	wavBytes, err := internal.CreateWavFile(samples, sampleRate)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create WAV file"})
 		return

@@ -11,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-
 type Deps struct {
 	mem  *memory.MemoryHandler
 	word *word.WordHandler
@@ -25,6 +24,12 @@ func SetupV1Routes(r *gin.Engine, d Deps) {
 		})
 		
 		api.POST("/tts", func(c *gin.Context) {
+			target, _ := url.Parse("http://charlotte-tts:8090")
+			proxy := httputil.NewSingleHostReverseProxy(target)
+			proxy.ServeHTTP(c.Writer, c.Request)
+		})
+
+		api.POST("/stt", func(c *gin.Context) {
 			target, _ := url.Parse("http://charlotte-tts:8090")
 			proxy := httputil.NewSingleHostReverseProxy(target)
 			proxy.ServeHTTP(c.Writer, c.Request)
