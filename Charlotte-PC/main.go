@@ -20,12 +20,15 @@ import (
 var assets embed.FS
 
 func main() {
-	app := NewApp()
-
 	cfg, err := internal.LoadConfig()
 	if err != nil {
 		log.Println("Error loading config:", err)
 	}
+
+	networkService := services.NewNetworkService(cfg)
+	networkHandler := handlers.NewNetworkHandler(networkService)
+
+	app := NewApp(networkService)
 
 	chatService := services.NewChatService(cfg)
 	chatHandler := handlers.NewChatHandler(chatService)
@@ -73,6 +76,7 @@ func main() {
 			chatHandler,
 			ttsHandler,
 			sttHandler,
+			networkHandler,
 		},
 	})
 

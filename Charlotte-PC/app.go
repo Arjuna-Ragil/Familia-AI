@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"Charlotte/internal"
+	"Charlotte/internal/services"
 
 	"github.com/lxn/win"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -43,14 +44,17 @@ type MSG struct {
 
 // App struct
 type App struct {
-	ctx context.Context
-	hwnd win.HWND
-	isGhostMode bool
+	ctx            context.Context
+	hwnd           win.HWND
+	isGhostMode    bool
+	networkService *services.NetworkService
 }
 
 // NewApp creates a new App application struct
-func NewApp() *App {
-	return &App{}
+func NewApp(networkService *services.NetworkService) *App {
+	return &App{
+		networkService: networkService,
+	}
 }
 
 // startup is called when the app starts. The context is saved
@@ -58,6 +62,10 @@ func NewApp() *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	internal.SetAppContext(ctx)
+
+	if a.networkService != nil {
+		a.networkService.StartLifecycle(ctx)
+	}
 
 	title, err := syscall.UTF16PtrFromString("Charlotte")
 	if err != nil{

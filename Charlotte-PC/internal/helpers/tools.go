@@ -261,6 +261,21 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 
 		return fmt.Sprintf("Document '%s' successfully created and saved at: %s", finalFileName, finalPath)
 
+	case "send_message_to_agent":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing send_message_to_agent arguments: " + err.Error()
+		}
+
+		receiver := args["receiver"]
+		content := args["content"]
+
+		resMsg, err := SendMessageToAgent(serverURL, AgentName, receiver, content)
+		if err != nil {
+			return "Error sending message to agent: " + err.Error()
+		}
+		return resMsg
+
 	default:
 		return "Unknown tool called"
 	}

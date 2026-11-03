@@ -81,6 +81,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		If you think I said something that hints of "look at the screen" vibe, please use the screenshot tool.
 		If you don't know something, please try using the web search tool to find the answer.
 		When I attach a document, read its content carefully and answer my questions, analyze it, or summarize it as requested. 
+		You are connected to the Familia-AI network and have sister agents (such as Clara on mobile and Cimol on server). If I ask you to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages from another agent, naturally inform me about them or carry out any requested tasks.
 		For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
 		DO NOT use emojis, asterisks, or special formatting in your conversational chat responses.
 		Always speak in English in the chat conversation, but for generated documents or files, write in whatever language I asked for.

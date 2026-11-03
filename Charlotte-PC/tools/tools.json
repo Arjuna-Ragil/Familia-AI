@@ -134,5 +134,26 @@
         "required": ["filename", "content"]
       }
     }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "send_message_to_agent",
+      "description": "Send a message, instruction, or delegate a task to another agent registered in the Familia network (for example 'clara' or 'cimol'). The system will dynamically verify whether the receiver is registered before sending.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "receiver": {
+            "type": "string",
+            "description": "The name of the destination agent in lowercase (e.g., 'clara', 'cimol')"
+          },
+          "content": {
+            "type": "string",
+            "description": "The message content or task instruction to send to the agent"
+          }
+        },
+        "required": ["receiver", "content"]
+      }
+    }
   }
 ]

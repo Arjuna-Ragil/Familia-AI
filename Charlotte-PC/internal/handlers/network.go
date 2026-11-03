@@ -1,0 +1,29 @@
+package handlers
+
+import (
+	"Charlotte/internal/dto"
+	"Charlotte/internal/services"
+)
+
+type NetworkHandler struct {
+	NetworkService *services.NetworkService
+}
+
+func NewNetworkHandler(networkService *services.NetworkService) *NetworkHandler {
+	return &NetworkHandler{
+		NetworkService: networkService,
+	}
+}
+
+func (h *NetworkHandler) GetAgents() ([]dto.AgentInfo, error) {
+	return h.NetworkService.GetAgents()
+}
+
+func (h *NetworkHandler) SendMessage(receiver, content string) (string, error) {
+	return h.NetworkService.SendMessage(receiver, content)
+}
+
+func (h *NetworkHandler) FlushPendingPrompts() {
+	h.NetworkService.FlushPendingPrompts()
+}
+

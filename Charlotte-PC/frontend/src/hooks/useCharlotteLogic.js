@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
+import { EventsOn, EventsOff, EventsEmit } from '../../wailsjs/runtime/runtime';
 
 export function useCharlotteLogic() {
   const [chatHistory, setChatHistory] = useState([]);
@@ -33,6 +33,10 @@ export function useCharlotteLogic() {
   const silenceActiveRef = useRef(false);
   const stopReasonRef = useRef('manual');
 
+  const networkQueueRef = useRef([]);
+  const [networkQueueLength, setNetworkQueueLength] = useState(0);
+  const isProcessingNetworkRef = useRef(false);
+
   useEffect(() => {
     const handleFileCreated = (data) => {
       if (data && data.filePath) {
@@ -41,20 +45,49 @@ export function useCharlotteLogic() {
       }
     };
 
-    let cancel;
+    const handleIncomingNetworkPrompt = (data) => {
+      if (data && data.prompt) {
+        console.log("[Network] Incoming agent prompt queued:", data);
+        networkQueueRef.current.push(data);
+        setNetworkQueueLength(networkQueueRef.current.length);
+      }
+    };
+
+    let cancelFile;
+    let cancelNet;
     if (typeof EventsOn === 'function') {
-      cancel = EventsOn('file_created', handleFileCreated);
+      cancelFile = EventsOn('file_created', handleFileCreated);
+      cancelNet = EventsOn('incoming_network_prompt', handleIncomingNetworkPrompt);
     } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('file_created', handleFileCreated);
+      cancelFile = window.runtime.EventsOn('file_created', handleFileCreated);
+      cancelNet = window.runtime.EventsOn('incoming_network_prompt', handleIncomingNetworkPrompt);
+    }
+
+    // Beri tahu backend Go bahwa listener frontend sudah siap menerima antrean inbox
+    if (typeof EventsEmit === 'function') {
+      EventsEmit('frontend_network_ready');
+    } else if (window.runtime?.EventsEmit) {
+      window.runtime.EventsEmit('frontend_network_ready');
+    }
+    if (window.go?.handlers?.NetworkHandler?.FlushPendingPrompts) {
+      window.go.handlers.NetworkHandler.FlushPendingPrompts().catch(() => {});
     }
 
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
+      if (typeof cancelFile === 'function') {
+        cancelFile();
       } else if (typeof EventsOff === 'function') {
         EventsOff('file_created');
       } else if (window.runtime?.EventsOff) {
         window.runtime.EventsOff('file_created');
+      }
+
+      if (typeof cancelNet === 'function') {
+        cancelNet();
+      } else if (typeof EventsOff === 'function') {
+        EventsOff('incoming_network_prompt');
+      } else if (window.runtime?.EventsOff) {
+        window.runtime.EventsOff('incoming_network_prompt');
       }
     };
   }, []);
@@ -334,7 +367,20 @@ export function useCharlotteLogic() {
     }
   };
 
+  const ensureAudioContext = () => {
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new (window.AudioContext)();
+      analyserRef.current = audioCtxRef.current.createAnalyser();
+      analyserRef.current.fftSize = 256;
+      analyserRef.current.connect(audioCtxRef.current.destination);
+    }
+    if (audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume().catch(() => {});
+    }
+  };
+
   const playAudio = async (text) => {
+    ensureAudioContext();
     if (!audioCtxRef.current) return;
     try {
       setIsSpeaking(true);
@@ -463,14 +509,93 @@ export function useCharlotteLogic() {
     }
   };
 
+  const processIncomingNetworkPrompt = async (item) => {
+    if (!item || !item.prompt || isLoading || isProcessingNetworkRef.current) return;
+
+    isProcessingNetworkRef.current = true;
+    ensureAudioContext();
+
+    const displayLabel = item.displayLabel || item.prompt;
+
+    setChatHistory(prev => [...prev, {
+      role: 'user',
+      content: displayLabel
+    }]);
+    setIsLoading(true);
+    setFullText("");
+    setDisplayedText("");
+
+    try {
+      const wailsHistory = chatHistory.map(msg => ({
+        role: msg.role === 'charlotte' ? 'assistant' : 'user',
+        content: msg.content
+      }));
+
+      const reply = await window.go.handlers.ChatHandler.FetchLLM(item.prompt, "", "", "", wailsHistory);
+
+      if (reply) {
+        const fileAttached = pendingFileRef.current;
+        pendingFileRef.current = null;
+
+        setChatHistory(prev => [...prev, {
+          role: 'charlotte',
+          content: reply,
+          file: fileAttached
+        }]);
+        if (ttsEnabled) {
+          await playAudio(reply);
+        }
+        setFullText(reply);
+        setIsTyping(true);
+      } else {
+        setFullText("Received empty response from backend");
+        setIsTyping(true);
+      }
+    } catch (e) {
+      console.error("[Network] Failed processing incoming agent prompt:", e);
+      setFullText("Connection failed: " + (e.message || e));
+      setIsTyping(true);
+    } finally {
+      setIsLoading(false);
+      isProcessingNetworkRef.current = false;
+    }
+  };
+
   useEffect(() => {
-    if (shouldAutoListen && !isTyping && !isSpeaking && !isLoading) {
+    if (
+      networkQueueLength > 0 &&
+      !isLoading &&
+      !isTyping &&
+      !isSpeaking &&
+      !isRecording &&
+      !isProcessingNetworkRef.current
+    ) {
+      const timer = setTimeout(() => {
+        if (
+          networkQueueRef.current.length > 0 &&
+          !isLoading &&
+          !isTyping &&
+          !isSpeaking &&
+          !isRecording &&
+          !isProcessingNetworkRef.current
+        ) {
+          const nextItem = networkQueueRef.current.shift();
+          setNetworkQueueLength(networkQueueRef.current.length);
+          processIncomingNetworkPrompt(nextItem);
+        }
+      }, 600);
+      return () => clearTimeout(timer);
+    }
+  }, [networkQueueLength, isLoading, isTyping, isSpeaking, isRecording]);
+
+  useEffect(() => {
+    if (shouldAutoListen && !isTyping && !isSpeaking && !isLoading && networkQueueLength === 0) {
       setShouldAutoListen(false);
       if (!isRecording) {
         startRecording();
       }
     }
-  }, [shouldAutoListen, isTyping, isSpeaking, isLoading, isRecording]);
+  }, [shouldAutoListen, isTyping, isSpeaking, isLoading, isRecording, networkQueueLength]);
 
   const openFile = async (filePath) => {
     try {
