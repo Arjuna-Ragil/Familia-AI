@@ -2,6 +2,7 @@ package main
 
 import (
 	"charlotte-server/memory"
+	"charlotte-server/network"
 	"charlotte-server/word"
 	"database/sql"
 	_ "embed"
@@ -56,8 +57,13 @@ func SetupApp(db *sql.DB, watcher *fsnotify.Watcher) Deps{
 	wordService := word.NewWordService()
 	wordHandler := word.NewWordHandler(wordService)
 
+	netRepo := network.NewNetRepo(db)
+	netServ := network.NewNetServ(netRepo)
+	netHand := network.NewNetHand(netServ)
+
 	return Deps{
 		mem:  memHandler,
 		word: wordHandler,
+		net: netHand,
 	}
 }
