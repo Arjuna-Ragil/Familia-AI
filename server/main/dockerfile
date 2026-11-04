@@ -8,11 +8,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY go.mod go.sum ./
-RUN go mod download
-
-COPY . .
-
 RUN mkdir -p /app/model
 RUN wget -qO /app/model/model_int8.onnx https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/onnx/model_int8.onnx
 RUN wget -qO /app/model/tokenizer.json https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer.json
@@ -21,13 +16,18 @@ RUN wget -qO /tmp/libtokenizers.tar.gz https://github.com/daulet/tokenizers/rele
     tar -C /usr/lib -xzf /tmp/libtokenizers.tar.gz && \
     rm /tmp/libtokenizers.tar.gz
 
-RUN CGO_ENABLED=1 GOOS=linux go build -o charlotte-server .
-
 RUN mkdir -p /app/lib && \
     wget -qO /tmp/onnxruntime.tgz https://github.com/microsoft/onnxruntime/releases/download/v1.29.0/onnxruntime-linux-x64-1.29.0.tgz && \
     tar -xzf /tmp/onnxruntime.tgz -C /tmp && \
     cp /tmp/onnxruntime-linux-x64-1.29.0/lib/libonnxruntime.so.1.29.0 /app/lib/libonnxruntime.so && \
     rm -rf /tmp/onnxruntime*
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+RUN CGO_ENABLED=1 GOOS=linux go build -o charlotte-server .
 
 FROM debian:bookworm-slim
 
