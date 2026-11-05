@@ -1,5 +1,27 @@
 export namespace dto {
 	
+	export class AgentInfo {
+	    id: number;
+	    name: string;
+	    device: string;
+	    ip: string;
+	    status: string;
+	    created_at: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.device = source["device"];
+	        this.ip = source["ip"];
+	        this.status = source["status"];
+	        this.created_at = source["created_at"];
+	    }
+	}
 	export class ToolCall {
 	    id: string;
 	    type: string;

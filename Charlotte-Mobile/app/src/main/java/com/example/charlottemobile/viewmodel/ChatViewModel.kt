@@ -1,89 +1,324 @@
 package com.example.charlottemobile.viewmodel
 
 import android.app.Application
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.charlottemobile.data.repository.fetchLLM
+import com.example.charlottemobile.data.ai.LlamaEngine
+import com.example.charlottemobile.data.audio.NativeAudioPlayer
+import com.example.charlottemobile.data.local.AppPreferences
+import com.example.charlottemobile.data.local.GgufModelInfo
+import com.example.charlottemobile.data.local.Model3dItem
+import com.example.charlottemobile.data.local.ModelFileManager
+import com.example.charlottemobile.data.model.AgentInfo
+import com.example.charlottemobile.data.model.IncomingNetworkBatch
+import com.example.charlottemobile.data.model.Message
+import com.example.charlottemobile.data.model.NetworkConnectionStatus
+import com.example.charlottemobile.data.network.FamiliaNetworkService
 import com.example.charlottemobile.data.repository.fetchTts
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import com.example.charlottemobile.data.model.Message
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import java.io.File
-
-data class TtsData(val text: String, val wavUri: String)
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _response = MutableStateFlow("Waiting for input...")
+    val prefs = AppPreferences(application)
+
+    private val _response = MutableStateFlow("Hey Juna, Clara is here and chilling.")
     val response: StateFlow<String> = _response.asStateFlow()
 
-    private val _chatHistory = MutableStateFlow<List<Message>>(
-        listOf(
-            Message(role = "system", content = "You are Charlotte. I am Juna. I will sometimes ask something, but don't respond too informational, keep your answers conversational. \n" +
-                    "\t\tDon't be too rigid. You are caring, smart, kinda shy, but still wanna open up. you slightly like me.\n" +
-                    "\t\tMax character is 200 and DO NOT use emojis, asterisks, or special formatting for each respond.")
-        )
-    )
+    private val _chatHistory = MutableStateFlow<List<Message>>(emptyList())
     val chatHistory: StateFlow<List<Message>> = _chatHistory.asStateFlow()
 
-    var ttsEnabled by mutableStateOf(true)
+    var ttsEnabled by mutableStateOf(prefs.ttsEnabled)
+        private set
 
-    private val _pendingTtsData = MutableStateFlow<TtsData?>(null)
-    val pendingTtsData: StateFlow<TtsData?> = _pendingTtsData.asStateFlow()
-
-    val models = listOf("Charlotte.vrm", "Charlotte-Home.vrm", "Charlotte-formal.vrm", "Charlotte-walk.vrm")
-    var currentModelIndex by mutableStateOf(0)
-    var isChangingModel by mutableStateOf(true) // True by default for app start
-    var isInitialLoad by mutableStateOf(true)
-
-    fun cycleModel() {
-        if (!isChangingModel) {
-            isChangingModel = true
-            currentModelIndex = (currentModelIndex + 1) % models.size
+    fun toggleTts() {
+        ttsEnabled = !ttsEnabled
+        prefs.ttsEnabled = ttsEnabled
+        if (!ttsEnabled) {
+            NativeAudioPlayer.stopPlayback()
         }
     }
 
-    fun sendMessage(prompt: String) {
-        if (prompt.isBlank()) return
+    // 3D Models State (Default: asset:Charlotte.vrm + any imported .vrm/.glb files)
+    private val _available3dModels = MutableStateFlow<List<Model3dItem>>(emptyList())
+    val available3dModels: StateFlow<List<Model3dItem>> = _available3dModels.asStateFlow()
 
-        val userMessage = Message(role = "user", content = prompt)
-        _chatHistory.value = _chatHistory.value + userMessage
+    var currentModelId by mutableStateOf(prefs.selected3dModel)
+        private set
 
+    var isChangingModel by mutableStateOf(true)
+    var isInitialLoad by mutableStateOf(true)
+
+    // GGUF LLM Models State
+    private val _availableGgufModels = MutableStateFlow<List<GgufModelInfo>>(emptyList())
+    val availableGgufModels: StateFlow<List<GgufModelInfo>> = _availableGgufModels.asStateFlow()
+
+    val loadedGgufModel: StateFlow<GgufModelInfo?> = LlamaEngine.loadedGgufModel
+
+    // Network & Audio StateFlows
+    val networkStatus: StateFlow<NetworkConnectionStatus> = FamiliaNetworkService.connectionStatus
+    val tailscaleIp: StateFlow<String?> = FamiliaNetworkService.tailscaleIp
+    val registeredAgents: StateFlow<List<AgentInfo>> = FamiliaNetworkService.registeredAgents
+    val mouthOpen: StateFlow<Float> = NativeAudioPlayer.mouthOpen
+    val isSpeaking: StateFlow<Boolean> = NativeAudioPlayer.isSpeaking
+
+    private val _isThinking = MutableStateFlow(false)
+    val isThinking: StateFlow<Boolean> = _isThinking.asStateFlow()
+
+    private val _statusBanner = MutableStateFlow<String?>(null)
+    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    // FIFO Queue for incoming network messages/batches (matching useCharlotteLogic.js in Charlotte-PC)
+    private val networkFifoQueue = ConcurrentLinkedQueue<IncomingNetworkBatch>()
+    private val _pendingQueueCount = MutableStateFlow(0)
+    val pendingQueueCount: StateFlow<Int> = _pendingQueueCount.asStateFlow()
+
+    init {
+        refreshModelLists()
+
+        // Restore previously selected GGUF model if available
+        val savedGguf = prefs.selectedGgufPath
+        if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
+            LlamaEngine.loadGgufModelFromPath(savedGguf)
+        } else {
+            val firstGguf = _availableGgufModels.value.firstOrNull { it.isValidGguf }
+            if (firstGguf != null) {
+                LlamaEngine.loadGgufModelFromPath(firstGguf.filePath)
+                prefs.selectedGgufPath = firstGguf.filePath
+            }
+        }
+
+        // Start Familia-AI Autonomous Boot Lifecycle (Tailscale Scan -> Register -> Inbox Drain -> WS)
+        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+
+        // Collect incoming real-time & inbox batches into FIFO queue
         viewModelScope.launch {
-            _response.value = "Charlotte is thinking..."
-            
-            try {
-                val result = fetchLLM(_chatHistory.value)
-                
-                if (ttsEnabled) {
-                    val audioDir = File(getApplication<Application>().filesDir, "tts_audio")
-                    audioDir.mkdirs()
-                    val success = fetchTts(result, audioDir)
-                    
-                    if (success) {
-                        val uri = "https://appassets.androidplatform.net/audio/tts_output.wav?t=${System.currentTimeMillis()}"
-                        _pendingTtsData.value = TtsData(text = result, wavUri = uri)
-                    } else {
-                        onTtsStarted(result) // Fallback if TTS download fails
+            FamiliaNetworkService.incomingBatches.collect { batch ->
+                networkFifoQueue.add(batch)
+                _pendingQueueCount.value = networkFifoQueue.size
+            }
+        }
+
+        // FIFO Queue Consumer Loop: only processes next batch when Clara is neither thinking nor speaking
+        viewModelScope.launch {
+            while (isActive) {
+                if (!_isThinking.value && !isSpeaking.value && networkFifoQueue.isNotEmpty()) {
+                    val nextBatch = networkFifoQueue.poll()
+                    _pendingQueueCount.value = networkFifoQueue.size
+                    if (nextBatch != null) {
+                        processIncomingNetworkBatch(nextBatch)
                     }
-                } else {
-                    onTtsStarted(result)
                 }
-            } catch (e: Exception) {
-                _response.value = "Error: ${e.message}"
+                delay(250)
             }
         }
     }
 
-    fun onTtsStarted(text: String) {
-        _response.value = text
-        val assistantMessage = Message(role = "assistant", content = text)
-        _chatHistory.value = _chatHistory.value + assistantMessage
-        _pendingTtsData.value = null
+    fun refreshModelLists() {
+        val ctx = getApplication<Application>()
+        val models3d = ModelFileManager.listAvailable3dModels(ctx)
+        _available3dModels.value = models3d
+
+        if (models3d.none { it.id == currentModelId }) {
+            currentModelId = AppPreferences.DEFAULT_3D_MODEL
+            prefs.selected3dModel = currentModelId
+        }
+
+        _availableGgufModels.value = ModelFileManager.listAvailableGgufModels(ctx)
+    }
+
+    fun on3dModelLoaded() {
+        viewModelScope.launch {
+            delay(400)
+            isChangingModel = false
+            isInitialLoad = false
+        }
+    }
+
+    fun cycleModel() {
+        val list = _available3dModels.value
+        if (list.isEmpty() || isChangingModel) return
+        val currentIdx = list.indexOfFirst { it.id == currentModelId }.coerceAtLeast(0)
+        val nextItem = list[(currentIdx + 1) % list.size]
+        select3dModel(nextItem.id)
+    }
+
+    fun select3dModel(modelId: String) {
+        if (modelId == currentModelId && !isInitialLoad) return
+        isChangingModel = true
+        currentModelId = modelId
+        prefs.selected3dModel = modelId
+    }
+
+    fun import3dModelFromPhone(uri: Uri) {
+        viewModelScope.launch {
+            showBanner("Importing 3D model...")
+            val result = ModelFileManager.import3dModelFromUri(getApplication(), uri)
+            result.onSuccess { item ->
+                refreshModelLists()
+                select3dModel(item.id)
+                showBanner("Loaded 3D model: ${item.displayName}")
+            }.onFailure { err ->
+                showBanner("Failed to import 3D model: ${err.message}")
+            }
+        }
+    }
+
+    fun importGgufModelFromPhone(uri: Uri) {
+        viewModelScope.launch {
+            showBanner("Importing GGUF AI model to storage...")
+            val result = ModelFileManager.importGgufModelFromUri(getApplication(), uri)
+            result.onSuccess { info ->
+                refreshModelLists()
+                selectGgufModel(info.filePath)
+                showBanner("Loaded GGUF: ${info.fileName} (${info.sizeMb} MB)")
+            }.onFailure { err ->
+                showBanner("Failed to import GGUF: ${err.message}")
+            }
+        }
+    }
+
+    fun selectGgufModel(filePath: String) {
+        LlamaEngine.loadGgufModelFromPath(filePath).onSuccess { info ->
+            prefs.selectedGgufPath = info.filePath
+            showBanner("Active AI Model: ${info.fileName}")
+        }.onFailure { err ->
+            showBanner("GGUF Load Error: ${err.message}")
+        }
+    }
+
+    fun updateServerConfig(baseServerUrl: String, llmServerUrl: String, searchServerUrl: String) {
+        prefs.baseServerUrl = baseServerUrl
+        prefs.llmServerUrl = llmServerUrl
+        prefs.searchServerUrl = searchServerUrl
+        showBanner("Reconnecting to Familia Server ($baseServerUrl)...")
+        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+    }
+
+    fun reconnectNetwork() {
+        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+    }
+
+    fun sendMessage(prompt: String) {
+        if (prompt.isBlank() || _isThinking.value) return
+
+        val userMessage = Message(role = "user", content = prompt)
+        _chatHistory.value = _chatHistory.value + userMessage
+
+        executePromptWithVoice(prompt = prompt, historySnapshot = _chatHistory.value.dropLast(1))
+    }
+
+    private suspend fun processIncomingNetworkBatch(batch: IncomingNetworkBatch) {
+        val networkMessageEntry = Message(
+            role = "user",
+            content = batch.displayLabel
+        )
+        _chatHistory.value = _chatHistory.value + networkMessageEntry
+
+        executePromptWithVoiceSuspend(
+            prompt = batch.prompt,
+            historySnapshot = _chatHistory.value.dropLast(1)
+        )
+    }
+
+    private fun executePromptWithVoice(prompt: String, historySnapshot: List<Message>) {
+        viewModelScope.launch {
+            executePromptWithVoiceSuspend(prompt, historySnapshot)
+        }
+    }
+
+    private suspend fun executePromptWithVoiceSuspend(prompt: String, historySnapshot: List<Message>) {
+        _isThinking.value = true
+        _response.value = "Clara is thinking..."
+
+        try {
+            val result = LlamaEngine.generateResponse(
+                userPrompt = prompt,
+                chatHistory = historySnapshot,
+                baseServerUrl = prefs.baseServerUrl,
+                searchServerUrl = prefs.searchServerUrl,
+                llmServerUrl = prefs.llmServerUrl
+            )
+
+            val assistantMessage = Message(role = "assistant", content = result)
+            _chatHistory.value = _chatHistory.value + assistantMessage
+            _response.value = result
+
+            if (ttsEnabled && result.isNotBlank()) {
+                val audioDir = File(getApplication<Application>().filesDir, "tts_audio")
+                val wavFile = fetchTts(
+                    text = result,
+                    audioDir = audioDir,
+                    baseServerUrl = prefs.baseServerUrl
+                )
+
+                if (wavFile != null && wavFile.exists()) {
+                    val completionSignal = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    NativeAudioPlayer.playWavWithLipSync(
+                        scope = viewModelScope,
+                        wavFile = wavFile,
+                        onStarted = {
+                            _isThinking.value = false
+                        },
+                        onCompleted = {
+                            completionSignal.complete(Unit)
+                        }
+                    )
+                    // Wait for TTS playback to finish before releasing FIFO lock for next network batch
+                    completionSignal.await()
+                }
+            }
+        } catch (e: Exception) {
+            _response.value = "Error: ${e.message}"
+        } finally {
+            _isThinking.value = false
+        }
+    }
+
+    fun sendDirectToAgent(receiver: String, content: String) {
+        if (content.isBlank()) return
+        viewModelScope.launch {
+            val res = FamiliaNetworkService.sendMessageToAgent(
+                serverUrl = prefs.baseServerUrl,
+                sender = FamiliaNetworkService.AGENT_NAME,
+                receiver = receiver,
+                content = content
+            )
+            res.onSuccess { feedback ->
+                _chatHistory.value = _chatHistory.value + Message(
+                    role = "assistant",
+                    content = "📤 [To $receiver]: $content\n($feedback)"
+                )
+                showBanner(feedback)
+            }.onFailure { err ->
+                showBanner("Send failed: ${err.message}")
+            }
+        }
+    }
+
+    private fun showBanner(msg: String) {
+        viewModelScope.launch {
+            _statusBanner.value = msg
+            delay(4000)
+            if (_statusBanner.value == msg) {
+                _statusBanner.value = null
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        NativeAudioPlayer.stopPlayback()
+        FamiliaNetworkService.stopLifecycle()
     }
 }
