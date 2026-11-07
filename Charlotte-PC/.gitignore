@@ -7,3 +7,5 @@ memories/
 model
 .env
 config.json
+models
+scripts

@@ -98,6 +98,30 @@ export namespace dto {
 
 export namespace internal {
 	
+	export class MCPServerConfig {
+	    name: string;
+	    mentionTag: string;
+	    keywords: string[];
+	    command: string;
+	    args: string[];
+	    env?: Record<string, string>;
+	    enabled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPServerConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.mentionTag = source["mentionTag"];
+	        this.keywords = source["keywords"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	        this.env = source["env"];
+	        this.enabled = source["enabled"];
+	    }
+	}
 	export class PersonaConfig {
 	    characterName: string;
 	    userName: string;
@@ -126,6 +150,7 @@ export namespace internal {
 	    llmServerUrl: string;
 	    llmModel: string;
 	    persona: PersonaConfig;
+	    mcpServers: Record<string, MCPServerConfig>;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -138,6 +163,7 @@ export namespace internal {
 	        this.llmServerUrl = source["llmServerUrl"];
 	        this.llmModel = source["llmModel"];
 	        this.persona = this.convertValues(source["persona"], PersonaConfig);
+	        this.mcpServers = this.convertValues(source["mcpServers"], MCPServerConfig, true);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -158,11 +184,44 @@ export namespace internal {
 		    return a;
 		}
 	}
+	
 
 }
 
 export namespace services {
 	
+	export class CustomToolMeta {
+	    name: string;
+	    mentionTag: string;
+	    keywords: string[];
+	    description: string;
+	    parameters: Record<string, any>;
+	    entrypoint: string;
+	    timeoutSeconds: number;
+	    enabled: boolean;
+	    folderName: string;
+	    scriptPath: string;
+	    language: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CustomToolMeta(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.mentionTag = source["mentionTag"];
+	        this.keywords = source["keywords"];
+	        this.description = source["description"];
+	        this.parameters = source["parameters"];
+	        this.entrypoint = source["entrypoint"];
+	        this.timeoutSeconds = source["timeoutSeconds"];
+	        this.enabled = source["enabled"];
+	        this.folderName = source["folderName"];
+	        this.scriptPath = source["scriptPath"];
+	        this.language = source["language"];
+	    }
+	}
 	export class ModelInfo {
 	    name: string;
 	    fileName: string;

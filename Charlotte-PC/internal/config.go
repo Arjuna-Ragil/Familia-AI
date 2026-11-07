@@ -21,12 +21,23 @@ type PersonaConfig struct {
 	AdditionalNotes string `json:"additionalNotes"`
 }
 
+type MCPServerConfig struct {
+	Name       string            `json:"name"`
+	MentionTag string            `json:"mentionTag"`
+	Keywords   []string          `json:"keywords"`
+	Command    string            `json:"command"`
+	Args       []string          `json:"args"`
+	Env        map[string]string `json:"env,omitempty"`
+	Enabled    bool              `json:"enabled"`
+}
+
 type Config struct {
-	BaseServerURL   string        `json:"baseServerUrl"`
-	SearchServerURL string        `json:"searchServerUrl"`
-	LlmServerURL    string        `json:"llmServerUrl"`
-	LlmModel        string        `json:"llmModel"`
-	Persona         PersonaConfig `json:"persona"`
+	BaseServerURL   string                     `json:"baseServerUrl"`
+	SearchServerURL string                     `json:"searchServerUrl"`
+	LlmServerURL    string                     `json:"llmServerUrl"`
+	LlmModel        string                     `json:"llmModel"`
+	Persona         PersonaConfig              `json:"persona"`
+	MCPServers      map[string]MCPServerConfig `json:"mcpServers"`
 }
 
 var (
@@ -72,6 +83,7 @@ func LoadConfig() (*Config, error) {
 		LlmServerURL:    getEnv("LLM_SERVER_URL", "http://localhost:8080/v1/chat/completions"),
 		LlmModel:        getEnv("LLM_MODEL", "gemma-4-E4B"),
 		Persona:         defaultPersona(),
+		MCPServers:      make(map[string]MCPServerConfig),
 	}
 
 	if data, err := os.ReadFile(ConfigFileName); err == nil {
@@ -83,6 +95,10 @@ func LoadConfig() (*Config, error) {
 		if savedData, err := json.MarshalIndent(cfg, "", "  "); err == nil {
 			_ = os.WriteFile(ConfigFileName, savedData, 0644)
 		}
+	}
+
+	if cfg.MCPServers == nil {
+		cfg.MCPServers = make(map[string]MCPServerConfig)
 	}
 
 	// Pastikan field persona tidak kosong
@@ -104,6 +120,10 @@ func SaveConfig(newCfg *Config) error {
 
 	if newCfg == nil {
 		return fmt.Errorf("config tidak boleh bernilai nil")
+	}
+
+	if newCfg.MCPServers == nil {
+		newCfg.MCPServers = make(map[string]MCPServerConfig)
 	}
 
 	if strings.TrimSpace(newCfg.Persona.CharacterName) == "" {

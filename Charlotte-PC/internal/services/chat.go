@@ -117,6 +117,12 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		return "", err
 	}
 
+	// Filter & injeksi On-Demand Dynamic Tools (Local Scripts + MCP) berdasarkan trigger pada prompt user
+	dynamicTools := GetDynamicToolService().MatchToolsForPrompt(prompt)
+	if len(dynamicTools) > 0 {
+		tools = append(tools, dynamicTools...)
+	}
+
 	payload := dto.LLMRequest{
 		Model:    s.cfg.LlmModel,
 		Messages: messages,
@@ -136,7 +142,12 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 			payload.Messages = append(payload.Messages, responseMsg)
 
 			for _, toolCall := range responseMsg.ToolCalls {
-				Result := helpers.ExecuteTool(toolCall)
+				var Result string
+				if dynResult, handled := GetDynamicToolService().ExecuteDynamicTool(toolCall.Function.Name, toolCall.Function.Arguments); handled {
+					Result = dynResult
+				} else {
+					Result = helpers.ExecuteTool(toolCall)
+				}
 
 				toolMessage := dto.Message{
 					Role:       "tool",

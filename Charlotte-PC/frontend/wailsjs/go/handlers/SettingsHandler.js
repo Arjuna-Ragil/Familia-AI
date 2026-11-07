@@ -10,6 +10,10 @@ export function GetConfig() {
   return window['go']['handlers']['SettingsHandler']['GetConfig']();
 }
 
+export function GetCustomTools() {
+  return window['go']['handlers']['SettingsHandler']['GetCustomTools']();
+}
+
 export function GetModelBase64(arg1) {
   return window['go']['handlers']['SettingsHandler']['GetModelBase64'](arg1);
 }
@@ -22,10 +26,18 @@ export function ImportModel() {
   return window['go']['handlers']['SettingsHandler']['ImportModel']();
 }
 
+export function OpenScriptsFolder() {
+  return window['go']['handlers']['SettingsHandler']['OpenScriptsFolder']();
+}
+
 export function SaveConfig(arg1) {
   return window['go']['handlers']['SettingsHandler']['SaveConfig'](arg1);
 }
 
 export function TestConnection(arg1) {
   return window['go']['handlers']['SettingsHandler']['TestConnection'](arg1);
+}
+
+export function ToggleCustomTool(arg1, arg2) {
+  return window['go']['handlers']['SettingsHandler']['ToggleCustomTool'](arg1, arg2);
 }

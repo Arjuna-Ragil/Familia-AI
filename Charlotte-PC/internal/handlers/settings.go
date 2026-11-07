@@ -10,13 +10,27 @@ import (
 )
 
 type SettingsHandler struct {
-	modelService *services.ModelService
+	modelService       *services.ModelService
+	dynamicToolService *services.DynamicToolService
 }
 
 func NewSettingsHandler(modelService *services.ModelService) *SettingsHandler {
 	return &SettingsHandler{
-		modelService: modelService,
+		modelService:       modelService,
+		dynamicToolService: services.GetDynamicToolService(),
 	}
+}
+
+func (h *SettingsHandler) GetCustomTools() ([]services.CustomToolMeta, error) {
+	return h.dynamicToolService.GetCustomTools()
+}
+
+func (h *SettingsHandler) ToggleCustomTool(folderName string, enabled bool) ([]services.CustomToolMeta, error) {
+	return h.dynamicToolService.ToggleCustomTool(folderName, enabled)
+}
+
+func (h *SettingsHandler) OpenScriptsFolder() error {
+	return h.dynamicToolService.OpenScriptsFolder()
 }
 
 func (h *SettingsHandler) GetConfig() *internal.Config {
