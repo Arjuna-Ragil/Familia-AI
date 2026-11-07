@@ -9,6 +9,7 @@ import (
 
 type TtsRequest struct {
 	Text string `json:"text" binding:"required"`
+	Sid  int    `json:"sid" binding:"required"`
 }
 
 type TtsHandler struct {
@@ -28,7 +29,7 @@ func (h *TtsHandler) Generate(c *gin.Context) {
 		return
 	}
 
-	samples, sampleRate, err := h.ttsService.Generate(req.Text)
+	samples, sampleRate, err := h.ttsService.Generate(req.Text, req.Sid)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

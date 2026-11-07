@@ -14,10 +14,11 @@ func NewTtsService() (*TtsService, error) {
 	config := sherpa_onnx.OfflineTtsConfig{
 		Model: sherpa_onnx.OfflineTtsModelConfig{
 			Kokoro: sherpa_onnx.OfflineTtsKokoroModelConfig{
-				Model:   "kokoro-en-v0_19/model.onnx",
-				Voices:  "kokoro-en-v0_19/voices.bin",
-				Tokens:  "kokoro-en-v0_19/tokens.txt",
-				DataDir: "kokoro-en-v0_19/espeak-ng-data",
+				Model:   "kokoro-multi-lang-v1_0/model.onnx",
+				Voices:  "kokoro-multi-lang-v1_0/voices.bin",
+				Tokens:  "kokoro-multi-lang-v1_0/tokens.txt",
+				DataDir: "kokoro-multi-lang-v1_0/espeak-ng-data",
+				Lexicon: "kokoro-multi-lang-v1_0/lexicon-us-en.txt,kokoro-multi-lang-v1_0/lexicon-gb-en.txt",
 			},
 			NumThreads: 4,
 			Debug:      0,
@@ -36,8 +37,8 @@ func NewTtsService() (*TtsService, error) {
 	}, nil
 }
 
-func (s *TtsService) Generate(text string) ([]float32, int, error) {
-	audio := s.tts.Generate(text, 0, 1.0)
+func (s *TtsService) Generate(text string, sid int) ([]float32, int, error) {
+	audio := s.tts.Generate(text, sid, 1.0)
 	if audio == nil {
 		return nil, 0, fmt.Errorf("failed to generate audio")
 	}

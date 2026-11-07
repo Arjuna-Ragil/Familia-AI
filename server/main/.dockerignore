@@ -1,4 +1,4 @@
-kokoro-en-v0_19/
+kokoro-multi-lang-v1_0/
 **/*.onnx
 **/*.bin
 .git
