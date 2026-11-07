@@ -4,6 +4,6 @@ frontend/dist
 memories/
 *.dll
 *.onnx
-*.vrm
-model/
+model
 .env
+config.json

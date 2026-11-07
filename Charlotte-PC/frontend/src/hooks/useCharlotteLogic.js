@@ -405,8 +405,16 @@ export function useCharlotteLogic() {
 
       const source = audioCtx.createBufferSource();
       source.buffer = buffer;
-      source.detune.value = 150;
-      source.connect(analyser);
+
+      const savedPitch = localStorage.getItem('charlotte_voice_pitch');
+      source.detune.value = savedPitch !== null ? parseInt(savedPitch, 10) : 150;
+
+      const gainNode = audioCtx.createGain();
+      const savedVol = localStorage.getItem('charlotte_voice_vol');
+      gainNode.gain.value = savedVol !== null ? parseFloat(savedVol) : 1.0;
+
+      source.connect(gainNode);
+      gainNode.connect(analyser);
       
       source.onended = () => {
         setIsSpeaking(false);

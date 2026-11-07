@@ -1,31 +1,199 @@
 import { useState, useEffect } from 'react';
 import VrmScene from './VrmScene';
+import SettingsOverlay from './SettingsOverlay';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
 import { useWakeWord } from '../hooks/useWakeWord';
-import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Image, Shirt, Ghost, FileText, FolderOpen, ExternalLink, Paperclip } from 'lucide-react';
+import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Plus, Send, Settings, Ghost, FileText, FolderOpen, ExternalLink } from 'lucide-react';
 import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
-import charlotteModelUrl from '../assets/model/Charlotte.vrm?url';
-import charlotteHomeModelUrl from '../assets/model/Charlotte-Home.vrm?url';
-import charlotteFormalModelUrl from '../assets/model/Charlotte-formal.vrm?url';
-import charlotteWalkModelUrl from '../assets/model/Charlotte-walk.vrm?url';
-import charlotteOfficeModelUrl from '../assets/model/Charlotte-office.vrm?url';
-
-const MODELS = [
-  { name: 'Default', url: charlotteModelUrl },
-  { name: 'Home', url: charlotteHomeModelUrl },
-  { name: 'Formal', url: charlotteFormalModelUrl },
-  { name: 'Walk', url: charlotteWalkModelUrl },
-  { name: 'Office', url: charlotteOfficeModelUrl },
-];
+import defaultFallbackModelUrl from '../assets/model/default.vrm?url';
 
 export default function VrmViewer() {
   const { state, actions, refs } = useCharlotteLogic();
   const [showChatLog, setShowChatLog] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
-  const [currentModelIndex, setCurrentModelIndex] = useState(0);
   const [loadingState, setLoadingState] = useState('entering');
-  const [showOutfitMenu, setShowOutfitMenu] = useState(false);
   const [isGhostMode, setIsGhostMode] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  // UI & Audio Preferences
+  const [toolbarPosition, setToolbarPosition] = useState(() => localStorage.getItem('charlotte_toolbar_pos') || 'right');
+  const [voiceVolume, setVoiceVolume] = useState(() => {
+    const saved = localStorage.getItem('charlotte_voice_vol');
+    return saved !== null ? parseFloat(saved) : 1.0;
+  });
+  const [voicePitch, setVoicePitch] = useState(() => {
+    const saved = localStorage.getItem('charlotte_voice_pitch');
+    return saved !== null ? parseInt(saved, 10) : 150;
+  });
+  const [wakeWordSensitivity, setWakeWordSensitivity] = useState(() => {
+    const saved = localStorage.getItem('charlotte_wakeword_sens');
+    return saved !== null ? parseFloat(saved) : 0.75;
+  });
+  const [wakeWord, setWakeWord] = useState(() => localStorage.getItem('charlotte_wakeword') || '');
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(() => localStorage.getItem('charlotte_wakeword_enabled') !== 'false');
+
+  // Dynamic Persona (Character & User Name)
+  const [characterName, setCharacterName] = useState(() => localStorage.getItem('charlotte_char_name') || 'Charlotte');
+  const [userName, setUserName] = useState(() => localStorage.getItem('charlotte_user_name') || 'You');
+
+  // Load Initial Persona from Backend Config
+  useEffect(() => {
+    const loadInitialPersona = async () => {
+      try {
+        if (window?.go?.handlers?.SettingsHandler?.GetConfig) {
+          const cfg = await window.go.handlers.SettingsHandler.GetConfig();
+          if (cfg?.persona?.characterName) {
+            setCharacterName(cfg.persona.characterName);
+            localStorage.setItem('charlotte_char_name', cfg.persona.characterName);
+          }
+          if (cfg?.persona?.userName) {
+            setUserName(cfg.persona.userName);
+            localStorage.setItem('charlotte_user_name', cfg.persona.userName);
+          }
+        }
+      } catch (err) {
+        console.warn('[VrmViewer] Failed to load initial persona config:', err);
+      }
+    };
+    loadInitialPersona();
+  }, []);
+
+  const handleConfigSaved = (newConfig) => {
+    if (newConfig?.persona?.characterName) {
+      setCharacterName(newConfig.persona.characterName);
+      localStorage.setItem('charlotte_char_name', newConfig.persona.characterName);
+    }
+    if (newConfig?.persona?.userName) {
+      setUserName(newConfig.persona.userName);
+      localStorage.setItem('charlotte_user_name', newConfig.persona.userName);
+    }
+  };
+
+  // Dynamic 3D Models
+  const [models, setModels] = useState([
+    { name: 'Default', url: defaultFallbackModelUrl, isDefault: true }
+  ]);
+  const [currentModelIndex, setCurrentModelIndex] = useState(0);
+  const [activeModelBlobUrl, setActiveModelBlobUrl] = useState(defaultFallbackModelUrl);
+
+  // Efek konversi model .vrm dari backend menjadi Blob URL lokal di memori browser
+  // Ini 100% memecahkan error 404/HTML fallback ("<!DOCTYPE ... is not valid JSON") pada Vite dev server
+  useEffect(() => {
+    let activeObjectUrl = null;
+    let isCancelled = false;
+
+    const prepareModel = async () => {
+      const selectedModel = models[currentModelIndex];
+      if (!selectedModel) return;
+
+      if (selectedModel.isDefault) {
+        if (!isCancelled) {
+          setActiveModelBlobUrl(selectedModel.url);
+        }
+        return;
+      }
+
+      try {
+        const fileName = selectedModel.fileName || selectedModel.name + '.vrm';
+        let base64 = null;
+        if (window?.go?.handlers?.SettingsHandler?.GetModelBase64) {
+          base64 = await window.go.handlers.SettingsHandler.GetModelBase64(fileName);
+        }
+
+        if (base64 && !isCancelled) {
+          const res = await fetch("data:application/octet-stream;base64," + base64);
+          const blob = await res.blob();
+          activeObjectUrl = URL.createObjectURL(blob);
+          if (!isCancelled) {
+            setActiveModelBlobUrl(activeObjectUrl);
+          }
+        } else if (!isCancelled) {
+          setActiveModelBlobUrl(selectedModel.url);
+        }
+      } catch (err) {
+        console.error('[VrmViewer] Failed preparing VRM Blob URL:', err);
+        if (!isCancelled) {
+          setActiveModelBlobUrl(selectedModel.url);
+        }
+      }
+    };
+
+    prepareModel();
+
+    return () => {
+      isCancelled = true;
+      if (activeObjectUrl) {
+        URL.revokeObjectURL(activeObjectUrl);
+      }
+    };
+  }, [currentModelIndex, models]);
+
+  const loadAvailableModels = async () => {
+    try {
+      let backendModels = null;
+      // Coba berulang (retry) jika window.go sedang dalam proses inisialisasi oleh Wails
+      for (let attempt = 0; attempt < 15; attempt++) {
+        if (window?.go?.handlers?.SettingsHandler?.GetModels) {
+          backendModels = await window.go.handlers.SettingsHandler.GetModels();
+          if (Array.isArray(backendModels)) {
+            break;
+          }
+        }
+        await new Promise(res => setTimeout(res, 200));
+      }
+
+      console.log('[VrmViewer] Model ditemukan dari backend:', backendModels);
+
+      if (backendModels && backendModels.length > 0) {
+        setModels(backendModels.map(m => ({
+          name: m.name,
+          fileName: m.fileName,
+          url: m.url,
+          isDefault: false
+        })));
+      } else {
+        // Fallback jika folder models masih kosong
+        setModels([{ name: 'Default', url: defaultFallbackModelUrl, isDefault: true }]);
+      }
+    } catch (err) {
+      console.warn('[VrmViewer] Failed to load models from backend:', err);
+    }
+  };
+
+  useEffect(() => {
+    loadAvailableModels();
+  }, []);
+
+  const handleImportModel = async () => {
+    try {
+      if (window.go?.handlers?.SettingsHandler?.ImportModel) {
+        const updated = await window.go.handlers.SettingsHandler.ImportModel();
+        if (updated && updated.length > 0) {
+          setModels(updated.map(m => ({
+            name: m.name,
+            fileName: m.fileName,
+            url: m.url,
+            isDefault: false
+          })));
+          handleModelChange(updated.length - 1);
+        }
+      }
+    } catch (err) {
+      console.error('[VrmViewer] Failed to import model:', err);
+    }
+  };
+
+  const handleDeleteModel = async (fileName) => {
+    try {
+      if (window.go?.handlers?.SettingsHandler?.DeleteModel) {
+        await window.go.handlers.SettingsHandler.DeleteModel(fileName);
+        await loadAvailableModels();
+        setCurrentModelIndex(0);
+      }
+    } catch (err) {
+      console.error('[VrmViewer] Failed to delete model:', err);
+    }
+  };
 
   useEffect(() => {
     const handleGhostMode = (enabled) => {
@@ -54,7 +222,8 @@ export default function VrmViewer() {
     actions.startRecording();
   };
 
-  useWakeWord("charlotte", handleWakeWord, 0.75);
+  const activeWakeWord = (wakeWord.trim() || characterName.trim().split(/\s+/)[0] || 'charlotte').toLowerCase();
+  useWakeWord(activeWakeWord, handleWakeWord, wakeWordSensitivity, wakeWordEnabled);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -81,27 +250,22 @@ export default function VrmViewer() {
     }, 2000);
   };
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      actions.setSelectedImage(event.target.result);
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  };
 
-  const handleDocumentChange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(file.name);
     const reader = new FileReader();
     reader.onload = (event) => {
-      actions.setSelectedDocument({
-        name: file.name,
-        base64: event.target.result,
-        size: file.size
-      });
+      if (isImage) {
+        actions.setSelectedImage(event.target.result);
+      } else {
+        actions.setSelectedDocument({
+          name: file.name,
+          base64: event.target.result,
+          size: file.size
+        });
+      }
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -125,9 +289,9 @@ export default function VrmViewer() {
         <div className="absolute bottom-28 left-1/2 -translate-x-1/2 w-7/8 max-w-3xl p-2 text-center pointer-events-none z-10">
           <p className="leading-relaxed min-h-24 font-sans font-bold text-white tracking-wide" style={{ textShadow: '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0px 2px 0 #000, 2px 0px 0 #000, 0px -2px 0 #000, -2px 0px 0 #000' }}>
             {state.isRecording 
-              ? <span className="animate-pulse opacity-70">Charlotte is listening...</span> 
+              ? <span className="animate-pulse opacity-70">{characterName} is listening...</span> 
               : state.isLoading 
-                ? <span className="animate-pulse opacity-70">Charlotte is thinking...</span> 
+                ? <span className="animate-pulse opacity-70">{characterName} is thinking...</span> 
                 : state.displayedText}
           </p>
         </div>
@@ -145,7 +309,7 @@ export default function VrmViewer() {
             ) : (
               state.chatHistory.map((msg, idx) => (
                 <div key={idx} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-                  <span className="text-xs font-semibold text-gray-500 mb-1">{msg.role === 'user' ? 'You' : 'Charlotte'}</span>
+                  <span className="text-xs font-semibold text-gray-500 mb-1">{msg.role === 'user' ? (userName || 'You') : characterName}</span>
                   <div className={`px-3 py-2 rounded-lg text-sm max-w-[90%] ${msg.role === 'user' ? 'bg-blue-500 text-white rounded-br-none' : 'bg-gray-200 text-gray-800 rounded-bl-none'}`}>
                     {msg.content}
                   </div>
@@ -253,23 +417,26 @@ export default function VrmViewer() {
             </div>
           )}
 
-          <div className="flex gap-2 items-center w-full">
-            <label className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all cursor-pointer bg-white/50 hover:bg-white backdrop-blur-md text-gray-700 ${state.isLoading || state.isTyping ? 'opacity-50 pointer-events-none' : ''}`} title="Upload Image">
-              <Image size={24} />
-              <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" disabled={state.isLoading || state.isTyping} />
-            </label>
-
-            <label className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all cursor-pointer bg-white/50 hover:bg-white backdrop-blur-md text-gray-700 ${state.isLoading || state.isTyping ? 'opacity-50 pointer-events-none' : ''}`} title="Upload Document (.docx, .pdf, .txt, .md)">
-              <Paperclip size={24} />
-              <input 
-                type="file" 
-                accept=".docx,.pdf,.txt,.md,.json,.csv,.log,.yaml" 
-                onChange={handleDocumentChange} 
-                className="hidden" 
-                disabled={state.isLoading || state.isTyping} 
+          {/* Unified Chat Bar Container */}
+          <div className="w-full flex items-center bg-white/60 hover:bg-white/75 focus-within:bg-white/95 focus-within:ring-2 focus-within:ring-black/10 focus-within:border-black/30 backdrop-blur-md rounded-full shadow-xl border border-white/40 px-2 py-1.5 transition-all">
+            {/* Unified Add Attachment (+) Button */}
+            <label
+              className={`shrink-0 flex items-center justify-center w-9 h-9 rounded-full cursor-pointer text-gray-600 hover:text-gray-900 hover:bg-black/5 active:scale-95 transition-all ${
+                state.isLoading || state.isTyping ? 'opacity-50 pointer-events-none' : ''
+              }`}
+              title="Add image or document (.png, .jpg, .docx, .pdf, .txt, .md)"
+            >
+              <Plus size={20} className="stroke-[2.5]" />
+              <input
+                type="file"
+                accept="image/*,.docx,.pdf,.txt,.md,.json,.csv,.log,.yaml"
+                onChange={handleFileChange}
+                className="hidden"
+                disabled={state.isLoading || state.isTyping}
               />
             </label>
 
+            {/* Input Text Field */}
             <input
               type="text"
               value={state.inputText}
@@ -281,111 +448,161 @@ export default function VrmViewer() {
                 }
               }}
               disabled={state.isLoading || state.isTyping}
-              placeholder={state.isLoading ? "Thinking..." : state.isTyping ? "Charlotte is talking..." : "Talk to Charlotte..."}
-              className="w-full p-2 rounded-md bg-white/50 backdrop-blur-md border/10 shadow-lg text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all text-lg disabled:opacity-50"
+              placeholder={
+                state.isLoading
+                  ? "Thinking..."
+                  : state.isTyping
+                    ? `${characterName} is talking...`
+                    : `Talk to ${characterName}...`
+              }
+              className="flex-1 min-w-0 bg-transparent px-3 py-1.5 text-gray-800 placeholder-gray-500 text-base focus:outline-none border-none outline-none disabled:opacity-50"
             />
 
-            <button
-              onClick={actions.toggleRecording}
-              disabled={state.isLoading || state.isTyping}
-              className={`shrink-0 flex items-center justify-center p-2 rounded-full shadow-lg transition-all ${state.isRecording
-                  ? 'bg-red-500 hover:bg-red-600 border-red-600 text-white animate-pulse'
-                  : 'bg-white/50 hover:bg-white backdrop-blur-md text-gray-700'
-                } disabled:opacity-50 text-xl`}
-              title={state.isRecording ? "Stop Recording" : "Start Recording"}
-            >
-              {state.isRecording ? <MicOff size={24} /> : <Mic size={24} />}
-            </button>
+            {/* Action Button: Interchange between Bold Black Send (when typing) and Mic (when empty) */}
+            {state.inputText.trim() && !state.isRecording ? (
+              <button
+                onClick={() => {
+                  actions.sendMessage(state.inputText);
+                  actions.setInputText("");
+                }}
+                disabled={state.isLoading || state.isTyping}
+                className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-black text-white hover:bg-neutral-800 active:scale-90 shadow-md transition-all cursor-pointer disabled:opacity-50"
+                title="Send message"
+              >
+                <Send size={16} className="stroke-[2.5]" />
+              </button>
+            ) : (
+              <button
+                onClick={actions.toggleRecording}
+                disabled={state.isLoading || state.isTyping}
+                className={`shrink-0 flex items-center justify-center w-9 h-9 rounded-full transition-all cursor-pointer ${
+                  state.isRecording
+                    ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse shadow-md'
+                    : 'text-gray-600 hover:text-gray-900 hover:bg-black/5 active:scale-95'
+                } disabled:opacity-50`}
+                title={state.isRecording ? "Stop Recording" : "Start Recording"}
+              >
+                {state.isRecording ? <MicOff size={20} /> : <Mic size={20} />}
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      <div className="absolute top-0 left-0 w-full flex flex-row items-center justify-between p-2 px-6 z-30 pointer-events-auto">
-        <div className="flex gap-2">
-          <button
-            onClick={() => setUiHidden(!uiHidden)}
-            className={`bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors ${uiHidden ? 'opacity-10 border-0' : 'opacity-100'}`}
-          >
-            {uiHidden ? <EyeOff /> : <Eye />}
-          </button>
-          {!uiHidden && (
-            <>
-              <button
-                onClick={() => setShowChatLog(!showChatLog)}
-                className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-                title="Toggle Chat History"
-              >
-                {showChatLog ? <X /> : <RotateCcwClock />}
-              </button>
-            </>
-          )}
-        </div>
-
+      {/* Top Drag Handle (Clean without floating buttons) */}
+      <div className="absolute top-0 left-0 w-full h-8 z-20 flex items-center justify-center pointer-events-auto">
         <div
           style={{ "--wails-draggable": "drag" }}
-          className="w-full h-8 z-20 cursor-move"
-        ></div>
+          className="w-full h-full cursor-move"
+        />
+      </div>
 
-        <div className='flex gap-2 relative'>
-          {!uiHidden && (
-            <div className="relative">
-              <button
-                onClick={() => setShowOutfitMenu(!showOutfitMenu)}
-                className="bg-white/50 hover:bg-white/80 text-gray-800 p-1 rounded shadow border text-sm font-medium transition-colors"
-                title="Change Clothing"
-              >
-                <Shirt />
-              </button>
-              
-              {showOutfitMenu && (
-                <div className="absolute top-full right-0 mt-2 bg-white/90 backdrop-blur-md rounded shadow-xl border border-gray-200 overflow-hidden flex flex-col min-w-32 z-50">
-                  {MODELS.map((model, idx) => (
-                    <button
-                      key={model.name}
-                      onClick={() => {
-                        handleModelChange(idx);
-                        setShowOutfitMenu(false);
-                      }}
-                      className={`text-left px-4 py-2 text-sm hover:bg-blue-100 transition-colors ${currentModelIndex === idx ? 'bg-blue-50 font-bold text-blue-600' : 'text-gray-700'}`}
-                    >
-                      {model.name}
-                    </button>
-                  ))}
-                </div>
-              )}
+      {/* Side Floating Vertical Toolbar */}
+      {!uiHidden ? (
+        <div
+          className={`fixed top-1/2 -translate-y-1/2 z-30 flex flex-col items-center pointer-events-auto ${
+            toolbarPosition === 'left' ? 'left-3' : 'right-3'
+          }`}
+        >
+          {/* Ghost Mode Indicator right above the vertical toolbar */}
+          {isGhostMode && (
+            <div
+              className="mb-1.5 pointer-events-none select-none bg-white/70 text-gray-800 p-1 rounded-full shadow border border-white/50 animate-pulse flex items-center justify-center w-7 h-7"
+              title="Ghost Mode Active (Win + Alt + H)"
+            >
+              <Ghost size={14} />
             </div>
           )}
 
-          <div className="relative">
-            {!uiHidden ? (
-              <button
-                onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
-                className="bg-white/50 hover:bg-white/80 text-gray-800 rounded shadow border text-sm font-medium transition-colors p-1"
-              >
-                {state.ttsEnabled ? <Volume2 /> : <VolumeX />}
-              </button>
-            ) : isGhostMode ? (
-              <div className="w-8.5 h-8.5 invisible pointer-events-none" />
-            ) : null}
+          {/* Vertical Pill Stack */}
+          <div className="bg-white/60 hover:bg-white/75 backdrop-blur-md rounded-2xl shadow-xl border border-white/40 p-1.5 flex flex-col gap-2 transition-all">
+            {/* Hide UI */}
+            <button
+              onClick={() => setUiHidden(true)}
+              className="p-2 rounded-xl text-gray-700 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+              title="Hide UI"
+            >
+              <Eye size={18} />
+            </button>
 
-            {isGhostMode && (
-              <div 
-                className="absolute top-full left-1/2 -translate-x-1/2 mt-2 pointer-events-none select-none bg-white/50 text-gray-800 p-1.5 rounded shadow border animate-pulse flex items-center justify-center"
-                title="Ghost Mode Active"
-              >
-                <Ghost size={16} />
-              </div>
-            )}
+            {/* Sound Mute/Unmute */}
+            <button
+              onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
+              className="p-2 rounded-xl text-gray-700 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+              title={state.ttsEnabled ? "Mute Voice (TTS)" : "Unmute Voice"}
+            >
+              {state.ttsEnabled ? <Volume2 size={18} /> : <VolumeX size={18} className="text-red-500" />}
+            </button>
+
+            {/* Chat History */}
+            <button
+              onClick={() => setShowChatLog(!showChatLog)}
+              className={`p-2 rounded-xl active:scale-95 transition-all cursor-pointer ${
+                showChatLog ? 'bg-black text-white shadow-sm' : 'text-gray-700 hover:text-black hover:bg-black/5'
+              }`}
+              title="Toggle Chat History"
+            >
+              <RotateCcwClock size={18} />
+            </button>
+
+            {/* Settings */}
+            <button
+              onClick={() => setIsSettingsOpen(true)}
+              className="p-2 rounded-xl text-gray-700 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+              title="Settings"
+            >
+              <Settings size={18} />
+            </button>
           </div>
         </div>
-      </div>
+      ) : (
+        /* Subtle Un-hide Button on the side when UI is hidden */
+        <button
+          onClick={() => setUiHidden(false)}
+          className={`fixed top-1/2 -translate-y-1/2 z-30 p-2 rounded-full bg-white/20 hover:bg-white/80 text-gray-800 backdrop-blur-sm opacity-20 hover:opacity-100 transition-all cursor-pointer shadow ${
+            toolbarPosition === 'left' ? 'left-3' : 'right-3'
+          }`}
+          title="Show UI"
+        >
+          <EyeOff size={18} />
+        </button>
+      )}
 
-      <VrmScene
-        key={MODELS[currentModelIndex].url}
-        analyserRef={refs.analyserRef}
-        modelUrl={MODELS[currentModelIndex].url}
-        onModelLoad={handleModelLoad}
+      {/* Settings Overlay Modal */}
+      <SettingsOverlay
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        toolbarPosition={toolbarPosition}
+        setToolbarPosition={setToolbarPosition}
+        models={models}
+        currentModelIndex={currentModelIndex}
+        onSelectModel={(idx) => handleModelChange(idx)}
+        onImportModel={handleImportModel}
+        onDeleteModel={handleDeleteModel}
+        onReloadModels={loadAvailableModels}
+        voiceVolume={voiceVolume}
+        setVoiceVolume={setVoiceVolume}
+        voicePitch={voicePitch}
+        setVoicePitch={setVoicePitch}
+        wakeWordSensitivity={wakeWordSensitivity}
+        setWakeWordSensitivity={setWakeWordSensitivity}
+        wakeWord={wakeWord}
+        setWakeWord={setWakeWord}
+        wakeWordEnabled={wakeWordEnabled}
+        setWakeWordEnabled={setWakeWordEnabled}
+        isGhostMode={isGhostMode}
+        onConfigSaved={handleConfigSaved}
       />
+
+      {/* 3D VRM Scene */}
+      {activeModelBlobUrl && (
+        <VrmScene
+          key={activeModelBlobUrl}
+          analyserRef={refs.analyserRef}
+          modelUrl={activeModelBlobUrl}
+          onModelLoad={handleModelLoad}
+        />
+      )}
     </div>
   );
 }

@@ -28,6 +28,9 @@ func main() {
 	networkService := services.NewNetworkService(cfg)
 	networkHandler := handlers.NewNetworkHandler(networkService)
 
+	modelService := services.NewModelService()
+	settingsHandler := handlers.NewSettingsHandler(modelService)
+
 	app := NewApp(networkService)
 
 	chatService := services.NewChatService(cfg)
@@ -67,7 +70,8 @@ func main() {
 			WindowIsTranslucent: true,
 		},
 		AssetServer: &assetserver.Options{
-			Assets: assets,
+			Assets:  assets,
+			Handler: modelService,
 		},
 		BackgroundColour: &options.RGBA{A: 0},
 		OnStartup:        app.startup,
@@ -77,6 +81,7 @@ func main() {
 			ttsHandler,
 			sttHandler,
 			networkHandler,
+			settingsHandler,
 		},
 	})
 

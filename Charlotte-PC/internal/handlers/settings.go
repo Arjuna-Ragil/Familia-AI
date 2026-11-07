@@ -1,0 +1,63 @@
+package handlers
+
+import (
+	"Charlotte/internal"
+	"Charlotte/internal/services"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+type SettingsHandler struct {
+	modelService *services.ModelService
+}
+
+func NewSettingsHandler(modelService *services.ModelService) *SettingsHandler {
+	return &SettingsHandler{
+		modelService: modelService,
+	}
+}
+
+func (h *SettingsHandler) GetConfig() *internal.Config {
+	return internal.GetConfig()
+}
+
+func (h *SettingsHandler) SaveConfig(cfg *internal.Config) error {
+	return internal.SaveConfig(cfg)
+}
+
+func (h *SettingsHandler) GetModels() ([]services.ModelInfo, error) {
+	return h.modelService.GetModels()
+}
+
+func (h *SettingsHandler) ImportModel() ([]services.ModelInfo, error) {
+	return h.modelService.ImportModel(internal.AppCtx)
+}
+
+func (h *SettingsHandler) DeleteModel(fileName string) error {
+	return h.modelService.DeleteModel(fileName)
+}
+
+func (h *SettingsHandler) GetModelBase64(fileName string) (string, error) {
+	return h.modelService.GetModelBase64(fileName)
+}
+
+func (h *SettingsHandler) TestConnection(rawURL string) (bool, string) {
+	cleanURL := strings.TrimSpace(rawURL)
+	if cleanURL == "" {
+		return false, "URL tidak boleh kosong"
+	}
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(cleanURL)
+	if err != nil {
+		return false, fmt.Sprintf("Gagal terhubung: %v", err)
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+
+	return true, fmt.Sprintf("Berhasil terhubung (Status: %d %s)", resp.StatusCode, resp.Status)
+}
+
