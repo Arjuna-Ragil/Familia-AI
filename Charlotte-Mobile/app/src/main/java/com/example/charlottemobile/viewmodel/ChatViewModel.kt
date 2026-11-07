@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.charlottemobile.data.ai.LlamaEngine
+import com.example.charlottemobile.data.ai.ToolExecutor
 import com.example.charlottemobile.data.audio.NativeAudioPlayer
 import com.example.charlottemobile.data.local.AppPreferences
 import com.example.charlottemobile.data.local.GgufModelInfo
@@ -84,6 +85,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val pendingQueueCount: StateFlow<Int> = _pendingQueueCount.asStateFlow()
 
     init {
+        ToolExecutor.initialize(application)
         refreshModelLists()
 
         // Restore previously selected GGUF model if available
@@ -176,14 +178,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun importGgufModelFromPhone(uri: Uri) {
         viewModelScope.launch {
-            showBanner("Importing GGUF AI model to storage...")
+            showBanner("Importing LiteRT-LM AI model to storage...")
             val result = ModelFileManager.importGgufModelFromUri(getApplication(), uri)
             result.onSuccess { info ->
                 refreshModelLists()
                 selectGgufModel(info.filePath)
-                showBanner("Loaded GGUF: ${info.fileName} (${info.sizeMb} MB)")
+                showBanner("Loaded LiteRT-LM: ${info.fileName} (${info.sizeMb} MB)")
             }.onFailure { err ->
-                showBanner("Failed to import GGUF: ${err.message}")
+                showBanner("Failed to import LiteRT-LM model: ${err.message}")
             }
         }
     }
@@ -193,7 +195,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             prefs.selectedGgufPath = info.filePath
             showBanner("Active AI Model: ${info.fileName}")
         }.onFailure { err ->
-            showBanner("GGUF Load Error: ${err.message}")
+            showBanner("Model Load Error: ${err.message}")
         }
     }
 
@@ -247,7 +249,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 chatHistory = historySnapshot,
                 baseServerUrl = prefs.baseServerUrl,
                 searchServerUrl = prefs.searchServerUrl,
-                llmServerUrl = prefs.llmServerUrl
             )
 
             val assistantMessage = Message(role = "assistant", content = result)

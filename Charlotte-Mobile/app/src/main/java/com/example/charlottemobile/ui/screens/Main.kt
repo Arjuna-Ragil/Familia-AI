@@ -408,9 +408,9 @@ fun MainScreen(
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
-                    // --- SECTION C: ON-DEVICE AI MODEL PICKER (.GGUF) ---
+                    // --- SECTION C: ON-DEVICE AI MODEL PICKER (.LITERTLM) ---
                     Text(
-                        text = "3. Model AI Lokal llama.cpp (.gguf)",
+                        text = "3. Model AI Lokal LiteRT-LM (.litertlm)",
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF1F2937),
                         fontSize = 15.sp
@@ -418,7 +418,7 @@ fun MainScreen(
                     Text(
                         text = loadedGgufModel?.let {
                             "Aktif: ${it.fileName} (${it.sizeMb} MB | arch: ${it.architecture})"
-                        } ?: "Belum ada file .gguf dipilih (Menggunakan Hybrid / Remote LLM)",
+                        } ?: "Belum ada file .litertlm dipilih",
                         fontSize = 13.sp,
                         color = Color(0xFF4B5563),
                         modifier = Modifier.padding(vertical = 4.dp)
@@ -432,7 +432,7 @@ fun MainScreen(
                     ) {
                         Icon(Icons.Filled.FileUpload, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Pilih File Model AI (.gguf) dari HP")
+                        Text("Pilih File Model AI (.litertlm) dari HP")
                     }
 
                     if (availableGgufModels.isNotEmpty()) {

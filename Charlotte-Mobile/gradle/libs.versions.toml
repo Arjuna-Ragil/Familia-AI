@@ -10,7 +10,7 @@ kotlin = "2.4.10"
 composeBom = "2026.08.00"
 kotlinxSerialization = "1.11.0"
 lifecycleViewmodelCompose = "2.8.4"
-llamaAndroid = "0.1.1"
+litertlmAndroid = "latest.release"
 materialIconsExtended = "1.7.8"
 okhttp = "5.5.0"
 webkit = "1.11.0"
@@ -34,7 +34,7 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
-llama-android = { module = "dev.ffmpegkit-maintained:llama-android", version.ref = "llamaAndroid" }
+litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlmAndroid" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 
 [plugins]

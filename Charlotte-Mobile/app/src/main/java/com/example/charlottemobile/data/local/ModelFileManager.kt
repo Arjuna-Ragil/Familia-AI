@@ -99,6 +99,12 @@ object ModelFileManager {
         return items
     }
 
+    private val supportedLlmExtensions = listOf(".litertlm", ".task", ".bin")
+
+    fun isSupportedLlmFile(fileName: String): Boolean {
+        return supportedLlmExtensions.any { fileName.endsWith(it, ignoreCase = true) }
+    }
+
     fun listAvailableGgufModels(context: Context): List<GgufModelInfo> {
         val models = mutableListOf<GgufModelInfo>()
         val seenPaths = mutableSetOf<String>()
@@ -110,7 +116,7 @@ object ModelFileManager {
 
         for (dir in dirs) {
             dir.listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".gguf", ignoreCase = true) }
+                ?.filter { it.isFile && isSupportedLlmFile(it.name) }
                 ?.sortedBy { it.name.lowercase() }
                 ?.forEach { file ->
                     if (seenPaths.add(file.absolutePath)) {
@@ -159,9 +165,9 @@ object ModelFileManager {
     suspend fun importGgufModelFromUri(context: Context, uri: Uri): Result<GgufModelInfo> =
         withContext(Dispatchers.IO) {
             try {
-                val rawName = queryDisplayName(context, uri) ?: "model_${System.currentTimeMillis()}.gguf"
+                val rawName = queryDisplayName(context, uri) ?: "model_${System.currentTimeMillis()}.litertlm"
                 val safeName = sanitizeFileName(rawName).let {
-                    if (!it.endsWith(".gguf", true)) "$it.gguf" else it
+                    if (!isSupportedLlmFile(it)) "$it.litertlm" else it
                 }
 
                 val targetFile = File(getLlmModelsDir(context), safeName)
@@ -169,13 +175,13 @@ object ModelFileManager {
                     FileOutputStream(targetFile).use { output ->
                         input.copyTo(output, bufferSize = 64 * 1024)
                     }
-                } ?: return@withContext Result.failure(IllegalStateException("Tidak dapat membuka file GGUF dari penyimpanan HP"))
+                } ?: return@withContext Result.failure(IllegalStateException("Tidak dapat membuka file model LiteRT-LM dari penyimpanan HP"))
 
                 val info = inspectGgufFile(targetFile)
                 if (!info.isValidGguf) {
                     targetFile.delete()
                     return@withContext Result.failure(
-                        IllegalArgumentException("File '$safeName' bukan file model GGUF yang valid (Header GGUF tidak ditemukan).")
+                        IllegalArgumentException("File '$safeName' bukan file model LiteRT-LM (.litertlm / .task / .bin) yang valid.")
                     )
                 }
 
@@ -201,7 +207,8 @@ object ModelFileManager {
 
     fun inspectGgufFile(file: File): GgufModelInfo {
         val sizeMb = file.length() / (1024 * 1024)
-        if (!file.exists() || file.length() < 24) {
+        // Ensure file exists, is at least 1 MB, and has a valid LiteRT-LM extension
+        if (!file.exists() || file.length() < 1024 * 1024 || !isSupportedLlmFile(file.name)) {
             return GgufModelInfo(
                 filePath = file.absolutePath,
                 fileName = file.name,
@@ -210,49 +217,31 @@ object ModelFileManager {
             )
         }
 
-        return try {
-            FileInputStream(file).use { fis ->
-                val header = ByteArray(24)
-                if (fis.read(header) != 24) {
-                    return GgufModelInfo(file.absolutePath, file.name, sizeMb, false)
-                }
-                val buf = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-                val magic = buf.int
-                // "GGUF" in little-endian is 0x46554747
-                if (magic != 0x46554747) {
-                    return GgufModelInfo(file.absolutePath, file.name, sizeMb, false)
-                }
-                val version = buf.int
-                val tensorCount = buf.long
-                val cleanDisplayName = file.nameWithoutExtension
-                    .replace("-", " ")
-                    .replace("_", " ")
+        val cleanDisplayName = file.nameWithoutExtension
+            .replace("-", " ")
+            .replace("_", " ")
 
-                GgufModelInfo(
-                    filePath = file.absolutePath,
-                    fileName = file.name,
-                    sizeMb = sizeMb,
-                    isValidGguf = true,
-                    version = version,
-                    tensorCount = tensorCount,
-                    architecture = inferArchitectureFromName(file.name),
-                    modelName = cleanDisplayName
-                )
-            }
-        } catch (_: Exception) {
-            GgufModelInfo(file.absolutePath, file.name, sizeMb, false)
-        }
+        return GgufModelInfo(
+            filePath = file.absolutePath,
+            fileName = file.name,
+            sizeMb = sizeMb,
+            isValidGguf = true,
+            version = 1,
+            tensorCount = 0,
+            architecture = inferArchitectureFromName(file.name),
+            modelName = cleanDisplayName
+        )
     }
 
     private fun inferArchitectureFromName(name: String): String {
         val lower = name.lowercase()
         return when {
-            "qwen" in lower -> "qwen2"
-            "llama" in lower -> "llama"
-            "gemma" in lower -> "gemma"
-            "phi" in lower -> "phi3"
-            "smollm" in lower -> "smollm"
-            else -> "llama-gguf"
+            "gemma-4" in lower || "gemma4" in lower -> "gemma4-litertlm"
+            "gemma" in lower -> "gemma-litertlm"
+            "qwen" in lower -> "qwen-litertlm"
+            "llama" in lower -> "llama-litertlm"
+            "phi" in lower -> "phi-litertlm"
+            else -> "litert-lm"
         }
     }
 

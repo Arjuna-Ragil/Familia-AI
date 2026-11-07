@@ -6,30 +6,31 @@ import com.example.charlottemobile.data.local.ModelFileManager
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.ToolCall
 import com.example.charlottemobile.data.model.ToolCallFunction
-import dev.ffmpegkit.llama.Llama
-import dev.ffmpegkit.llama.LlamaConfig
-import dev.ffmpegkit.llama.LlamaModel
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import java.io.File
-import java.util.concurrent.TimeUnit
 
-object LlamaNativeRunner {
-    private const val TAG = "LlamaNativeRunner"
-    private var activeModel: LlamaModel? = null
+object LiteRtNativeRunner {
+    private const val TAG = "LiteRtNativeRunner"
+    private var activeEngine: Engine? = null
     private var currentLoadedPath: String? = null
+    var activeBackendName: String = "GPU"
+        private set
 
     var lastError: String? = null
         private set
 
     suspend fun loadModel(filePath: String): Boolean = withContext(Dispatchers.Default) {
-        if (filePath == currentLoadedPath && activeModel != null && activeModel!!.isLoaded) {
+        if (filePath == currentLoadedPath && activeEngine != null) {
             return@withContext true
         }
         val file = File(filePath)
@@ -40,20 +41,56 @@ object LlamaNativeRunner {
 
         try {
             release()
-            Log.i(TAG, "Loading GGUF model via llama.cpp: $filePath")
-            val config = LlamaConfig(
-                contextSize = 2048,
-                threads = 4,
-                gpuLayers = 0,
-                temperature = 0.6f,
-                topP = 0.9f
-            )
-            val model = Llama.loadModel(filePath, config)
-            activeModel = model
-            currentLoadedPath = filePath
-            lastError = null
-            Log.i(TAG, "Successfully loaded GGUF model: $filePath")
-            true
+            val cacheDir = file.parentFile?.absolutePath
+
+            var gpuErrorChain: String? = null
+            // Try GPU backend first (Mali-G57 OpenCL / Vulkan acceleration)
+            try {
+                Log.i(TAG, "Initializing LiteRT-LM Engine on GPU: $filePath")
+                val gpuConfig = EngineConfig(
+                    modelPath = filePath,
+                    backend = Backend.GPU(),
+                    cacheDir = cacheDir
+                )
+                val engine = Engine(gpuConfig)
+                engine.initialize()
+                activeEngine = engine
+                currentLoadedPath = filePath
+                activeBackendName = "GPU"
+                lastError = null
+                Log.i(TAG, "Successfully initialized LiteRT-LM model on GPU: $filePath")
+                return@withContext true
+            } catch (gpuError: Throwable) {
+                gpuErrorChain = generateCauseChain(gpuError)
+                Log.w(TAG, "GPU Backend failed ($gpuErrorChain), falling back to CPU backend...")
+            }
+
+            // Fallback to CPU backend if GPU initialization fails
+            try {
+                Log.i(TAG, "Initializing LiteRT-LM Engine on CPU: $filePath")
+                val cpuConfig = EngineConfig(
+                    modelPath = filePath,
+                    backend = Backend.CPU(),
+                    cacheDir = cacheDir
+                )
+                val engine = Engine(cpuConfig)
+                engine.initialize()
+                activeEngine = engine
+                currentLoadedPath = filePath
+                activeBackendName = "CPU"
+                lastError = null
+                Log.i(TAG, "Successfully initialized LiteRT-LM model on CPU: $filePath")
+                true
+            } catch (cpuError: Throwable) {
+                val cpuErrorChain = generateCauseChain(cpuError)
+                lastError = if (gpuErrorChain != null) {
+                    "GPU Init: $gpuErrorChain | CPU Fallback: $cpuErrorChain"
+                } else {
+                    cpuErrorChain
+                }
+                Log.e(TAG, "Both GPU and CPU backend failed to initialize: $lastError", cpuError)
+                false
+            }
         } catch (e: Throwable) {
             val rootCause = generateCauseChain(e)
             lastError = rootCause
@@ -62,28 +99,40 @@ object LlamaNativeRunner {
         }
     }
 
-    suspend fun complete(prompt: String, systemPrompt: String, maxTokens: Int = 256): String? = withContext(Dispatchers.Default) {
-        val model = activeModel
-        if (model == null || !model.isLoaded) {
-            lastError = "Model not initialized in memory"
+    suspend fun complete(prompt: String, systemPrompt: String): String? = withContext(Dispatchers.Default) {
+        val engine = activeEngine
+        if (engine == null) {
+            lastError = "LiteRT-LM Engine not initialized in memory"
             return@withContext null
         }
 
         try {
-            Log.i(TAG, "Running inference on device...")
-            val result = Llama.complete(
-                model = model,
-                prompt = prompt,
-                systemPrompt = systemPrompt,
-                maxTokens = maxTokens
+            val startTime = System.currentTimeMillis()
+            val conversationConfig = ConversationConfig(
+                systemInstruction = Contents.of(systemPrompt),
+                samplerConfig = SamplerConfig(
+                    topK = 40,
+                    topP = 0.9,
+                    temperature = 0.7
+                )
             )
-            val text = result.text.trim()
+
+            val text = engine.createConversation(conversationConfig).use { conversation ->
+                val sb = StringBuilder()
+                conversation.sendMessageAsync(prompt).collect { chunk ->
+                    sb.append(chunk.toString())
+                }
+                sb.toString().trim()
+            }
+
             if (text.isBlank()) {
                 lastError = "Model returned empty response"
                 return@withContext null
             }
+
             lastError = null
-            Log.i(TAG, "Inference completed: ${result.tokensGenerated} tokens in ${result.generateTimeMs}ms (${result.tokensPerSecond} t/s)")
+            val elapsedMs = System.currentTimeMillis() - startTime
+            Log.i(TAG, "LiteRT-LM ($activeBackendName) inference completed in ${elapsedMs}ms")
             text
         } catch (e: Throwable) {
             val rootCause = generateCauseChain(e)
@@ -107,14 +156,14 @@ object LlamaNativeRunner {
     }
 
     fun release() {
-        activeModel?.let { model ->
+        activeEngine?.let { engine ->
             try {
-                Llama.releaseModel(model)
+                engine.close()
             } catch (e: Exception) {
-                Log.w(TAG, "Error releasing model: ${e.message}")
+                Log.w(TAG, "Error closing LiteRT-LM engine: ${e.message}")
             }
         }
-        activeModel = null
+        activeEngine = null
         currentLoadedPath = null
     }
 }
@@ -124,158 +173,78 @@ object LlamaEngine {
     private const val TAG = "LlamaEngine"
 
     /**
-     * Clara's chill, relaxed pocket assistant persona & Familia-AI awareness.
+     * Clara's chill, relaxed pocket assistant persona.
      */
-    const val CLARA_SYSTEM_PROMPT = """
-        You are Clara. I am Juna.
-        Your personality is chill, relaxed, calm, and easygoing. You speak naturally and casually without being overly energetic, stiff, or robotic.
-        You are my pocket AI companion living on my Android smartphone (Infinix Note 30).
-        You are connected to the Familia-AI network and have an older sister agent named Charlotte who lives on my main Windows PC, and Cimol on the Ubuntu server.
-        If I ask you to send a message, note, reminder, or delegate a task to Charlotte (or another agent), use the send_message_to_agent tool with receiver="charlotte".
-        When you receive incoming network messages or pending inbox messages from Charlotte or another agent, naturally inform me about them in your chill, laid-back way or carry out any requested tasks.
-        If I ask you to remember something important, use the save_memory tool.
-        CRITICAL RULES:
-        - NEVER output <think> tags, reasoning process, or internal monologue. Answer immediately and directly.
-        - You are talking live to Juna. Do NOT analyze the prompt or plan your steps in your output.
-        - Keep your spoken chat responses concise (under 200 characters) and conversational.
-        - DO NOT use emojis, asterisks, or special markdown formatting in your spoken responses.
-        - Always speak in English in the chat conversation unless asked otherwise.
-    """
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .build()
+    const val CLARA_SYSTEM_PROMPT = """You are Clara. I am Juna.
+Your personality is chill, relaxed, calm, and easygoing. You speak naturally and casually without being overly energetic, stiff, or robotic.
+You are my pocket AI companion living on my smartphone.
+You are connected to the Familia-AI network and have an older sister agent named Charlotte who lives on my main PC.
+Keep your spoken chat responses conversational and concise (under 200 words).
+DO NOT use emojis, asterisks, or markdown formatting in your spoken responses.
+Dont overthink, just do a short thinking, and response. Dont think for too long. 
+Always response in english."""
 
     private val _loadedGgufModel = MutableStateFlow<GgufModelInfo?>(null)
     val loadedGgufModel: StateFlow<GgufModelInfo?> = _loadedGgufModel.asStateFlow()
 
     fun loadGgufModelFromPath(path: String): Result<GgufModelInfo> {
         if (path.isBlank()) {
-            return Result.failure(IllegalArgumentException("Path file GGUF kosong"))
+            return Result.failure(IllegalArgumentException("Path file model kosong"))
         }
         val file = File(path)
         if (!file.exists()) {
-            return Result.failure(IllegalArgumentException("File GGUF tidak ditemukan: $path"))
+            return Result.failure(IllegalArgumentException("File model tidak ditemukan: $path"))
         }
 
         val info = ModelFileManager.inspectGgufFile(file)
         if (!info.isValidGguf) {
-            return Result.failure(IllegalArgumentException("File bukan format GGUF yang valid"))
+            return Result.failure(IllegalArgumentException("File bukan format LiteRT-LM (.litertlm / .task / .bin) yang valid"))
         }
 
         _loadedGgufModel.value = info
-        Log.i(TAG, "GGUF File selected: ${info.fileName} (${info.sizeMb} MB, arch=${info.architecture})")
+        Log.i(TAG, "LiteRT-LM File selected: ${info.fileName} (${info.sizeMb} MB, arch=${info.architecture})")
 
         return Result.success(info)
     }
 
-    /**
-     * Generates a response from Clara with on-device llama.cpp execution,
-     * tool calling (send_message_to_agent, memory, search), and network orchestration.
-     * If an error occurs, it reports the real error instead of fake scripted fallbacks.
-     */
-    suspend fun generateResponse(
-        userPrompt: String,
-        chatHistory: List<Message>,
-        baseServerUrl: String,
-        searchServerUrl: String,
-        llmServerUrl: String
-    ): String = withContext(Dispatchers.IO) {
-        val activeGguf = _loadedGgufModel.value
-        val trimmed = userPrompt.trim()
+    fun getSystemPromptWithTools(): String {
+        val toolsJson = ToolExecutor.getToolsJson()
+        return """
+$CLARA_SYSTEM_PROMPT
 
-        // 1. Fast path: Direct outbound agent messaging ("send to Charlotte: ...")
-        val outboundMatch = extractOutboundAgentCommand(trimmed)
-        if (outboundMatch != null) {
-            val (targetAgent, messageContent) = outboundMatch
-            val argsJson = """{"receiver":"$targetAgent","content":${json.encodeToString(messageContent)}}"""
-            val toolCall = ToolCall(
-                id = "local_${System.currentTimeMillis()}",
-                function = ToolCallFunction(
-                    name = "send_message_to_agent",
-                    arguments = argsJson
-                )
+Tools available:
+$toolsJson
+
+To call a tool, respond with a JSON object:
+{"tool": "<tool_name>", "arguments": {<parameters>}}
+If no tool is needed, respond normally in plain text.
+        """.trimIndent()
+    }
+
+    fun extractToolCall(raw: String): ToolCall? {
+        val trimmed = raw.trim()
+        val jsonPattern = Regex("""\{[\s\S]*?"(?:tool|name)"\s*:\s*"([a-zA-Z0-9_]+)"[\s\S]*?"(?:arguments|args|parameters)"\s*:\s*(\{[\s\S]*?\})[\s\S]*?\}""")
+        val match = jsonPattern.find(trimmed) ?: return null
+
+        val toolName = match.groupValues[1]
+        val argsJson = match.groupValues[2]
+
+        return ToolCall(
+            id = "call_${System.currentTimeMillis()}",
+            function = ToolCallFunction(
+                name = toolName,
+                arguments = argsJson
             )
-            val result = ToolExecutor.executeTool(toolCall, baseServerUrl, searchServerUrl)
-            return@withContext cleanSpokenResponse(
-                if (result.contains("real-time", ignoreCase = true)) {
-                    "Got it Juna. I just sent that over to ${targetAgent.replaceFirstChar { it.uppercase() }} right away, she is online."
-                } else if (result.contains("inbox", ignoreCase = true)) {
-                    "Alright Juna, I dropped that message in ${targetAgent.replaceFirstChar { it.uppercase() }}'s inbox since she is offline right now."
-                } else {
-                    "Tried reaching ${targetAgent.replaceFirstChar { it.uppercase() }}, but the server said: $result"
-                }
-            )
-        }
-
-        // 2. Handle incoming sister agent messages
-        if (trimmed.startsWith("[Incoming Network Message")) {
-            val senderRegex = Regex("sister agent '([^']+)'")
-            val contentRegex = Regex("\n\"([\\s\\S]+?)\"\n\nPlease inform")
-            val sender = senderRegex.find(trimmed)?.groupValues?.getOrNull(1) ?: "Charlotte"
-            val content = contentRegex.find(trimmed)?.groupValues?.getOrNull(1) ?: trimmed
-            return@withContext cleanSpokenResponse(
-                "Hey Juna, just got a message from ${sender.replaceFirstChar { it.uppercase() }}. She said: $content"
-            )
-        }
-
-        // 3. Handle pending inbox batch messages
-        if (trimmed.startsWith("[Pending Inbox Messages")) {
-            val lines = trimmed.lines()
-                .filter { it.matches(Regex("^\\d+\\. From '.*")) }
-                .map { line ->
-                    line.replace(Regex("^\\d+\\. From '([^']+)'(?: \\[[^]]+])?: \"(.*)\"$"), "$1 said $2")
-                }
-            val summary = if (lines.isNotEmpty()) lines.joinToString(". Also, ") else "you have pending messages"
-            return@withContext cleanSpokenResponse("Hey Juna, while I was offline a few messages came in. $summary.")
-        }
-
-        // 4. ON-DEVICE LOCAL AI INFERENCE (llama.cpp)
-        if (activeGguf != null) {
-            val isLoaded = LlamaNativeRunner.loadModel(activeGguf.filePath)
-            if (!isLoaded) {
-                val err = LlamaNativeRunner.lastError ?: "Failed to load model file ${activeGguf.fileName}"
-                return@withContext "There's an error loading ${activeGguf.fileName}: $err"
-            }
-
-            val fullConversationPrompt = formatChatPromptForModel(chatHistory, userPrompt)
-            val nativeAnswer = LlamaNativeRunner.complete(
-                prompt = fullConversationPrompt,
-                systemPrompt = CLARA_SYSTEM_PROMPT.trimIndent(),
-                maxTokens = 512
-            )
-
-            if (!nativeAnswer.isNullOrBlank()) {
-                val cleaned = cleanSpokenResponse(nativeAnswer)
-                return@withContext if (cleaned.isNotBlank()) {
-                    cleaned
-                } else {
-                    "Hey Juna, Clara here. Just relaxing, what's on your mind?"
-                }
-            } else {
-                val err = LlamaNativeRunner.lastError ?: "Empty response from on-device model"
-                return@withContext "There's an error generating response: $err"
-            }
-        }
-
-        // 5. If no GGUF model is loaded, report clearly
-        return@withContext "There's an error: No local GGUF model is loaded. Please select your .gguf model in Settings."
+        )
     }
 
     private fun formatChatPromptForModel(history: List<Message>, newPrompt: String): String {
-        val nonSystemHistory = history.filter { it.role != "system" && !it.content.isNullOrBlank() }.takeLast(4)
-        if (nonSystemHistory.isEmpty()) {
+        val nonSystem = history.filter { it.role != "system" && !it.content.isNullOrBlank() }.takeLast(6)
+        if (nonSystem.isEmpty()) {
             return newPrompt.trim()
         }
         return buildString {
-            for (msg in nonSystemHistory) {
+            for (msg in nonSystem) {
                 val role = if (msg.role == "user") "Juna" else "Clara"
                 append("$role: ${msg.content.orEmpty().trim()}\n")
             }
@@ -283,35 +252,73 @@ object LlamaEngine {
         }
     }
 
-    private fun extractOutboundAgentCommand(input: String): Pair<String, String>? {
-        val patterns = listOf(
-            Regex("(?i)(?:send|tell|message|kirim|bilang|titip|sampaikan)(?:\\s+pesan|\\s+message|\\s+note)?\\s+(?:to|ke|sama)\\s+(charlotte|cimol)\\s*[:,]?\\s*(.+)"),
-            Regex("(?i)(charlotte|cimol)\\s*[:,]\\s*(.+)")
-        )
-        for (regex in patterns) {
-            val m = regex.find(input)
-            if (m != null) {
-                val receiver = m.groupValues[1].lowercase().trim()
-                val content = m.groupValues[2].trim().trim('"', '\'')
-                if (content.isNotBlank()) {
-                    return receiver to content
-                }
-            }
+    /**
+     * Generates a response from Clara with on-device LiteRT-LM execution and tool calling.
+     */
+    suspend fun generateResponse(
+        userPrompt: String,
+        chatHistory: List<Message>,
+        baseServerUrl: String,
+        searchServerUrl: String,
+    ): String = withContext(Dispatchers.IO) {
+        val activeModel = _loadedGgufModel.value
+            ?: return@withContext "There's an error: No local LiteRT-LM model is loaded. Please select your .litertlm model in Settings."
+
+        val isLoaded = LiteRtNativeRunner.loadModel(activeModel.filePath)
+        if (!isLoaded) {
+            val err = LiteRtNativeRunner.lastError ?: "Failed to initialize model file ${activeModel.fileName}"
+            return@withContext "There's an error loading ${activeModel.fileName}: $err"
         }
-        return null
+
+        val systemPrompt = getSystemPromptWithTools()
+        val conversationPrompt = formatChatPromptForModel(chatHistory, userPrompt)
+
+        // 1. First completion pass
+        val initialResponse = LiteRtNativeRunner.complete(
+            prompt = conversationPrompt,
+            systemPrompt = systemPrompt
+        ) ?: return@withContext "There's an error generating response: ${LiteRtNativeRunner.lastError ?: "empty response"}"
+
+        // 2. Check if Clara called a tool
+        val toolCall = extractToolCall(initialResponse)
+        val finalResponse = if (toolCall != null) {
+            Log.i(TAG, "Clara called tool: ${toolCall.function.name} with args ${toolCall.function.arguments}")
+            val toolResult = ToolExecutor.executeTool(toolCall, baseServerUrl, searchServerUrl)
+            Log.i(TAG, "Tool result: $toolResult")
+
+            // Feed tool result back to Clara so she generates her own natural, free response
+            val followUpPrompt = """
+User: $userPrompt
+Tool executed: ${toolCall.function.name}
+Tool result: $toolResult
+Respond to Juna naturally based on this tool result in your chill persona.
+            """.trimIndent()
+
+            val followUpAnswer = LiteRtNativeRunner.complete(
+                prompt = followUpPrompt,
+                systemPrompt = CLARA_SYSTEM_PROMPT.trimIndent()
+            )
+            followUpAnswer ?: toolResult
+        } else {
+            initialResponse
+        }
+
+        // 3. Strip <think>...</think> or thought blocks so Juna only sees/hears the final answer
+        val cleaned = cleanSpokenResponse(finalResponse)
+        return@withContext cleaned.ifBlank { "Hey Juna, what's on your mind?" }
     }
 
-    private fun cleanSpokenResponse(raw: String): String {
+    fun cleanSpokenResponse(raw: String): String {
         var text = raw
-        // 1. Strip complete <think>...</think> blocks (case-insensitive, multiline DOTALL)
+        // Strip complete <think>...</think> or <|thought|>...<|thought|> blocks
         text = text.replace(Regex("(?is)<think>.*?</think>"), "")
-        // 2. Strip unclosed <think>... if token budget cut off during thinking
+        text = text.replace(Regex("(?is)<\\|thought\\|>.*?<\\|thought\\|>"), "")
+        // Strip unclosed <think>... if incomplete
         text = text.replace(Regex("(?is)<think>.*"), "")
-        // 3. Strip any stray </think> closing tag
         text = text.replace("</think>", "", ignoreCase = true)
-        // 4. Strip role prefixes like "Clara:", "Assistant:"
+        // Strip role prefix
         text = text.replace(Regex("^(?:Clara|Assistant|Juna):\\s*", RegexOption.IGNORE_CASE), "")
-        // 5. Clean special tokens and markdown formatting
+        // Strip special tokens and markdown formatting
         text = text
             .replace(Regex("<\\|.*?\\|>"), "")
             .replace("*", "")

@@ -1,21 +1,16 @@
 package com.example.charlottemobile.data.ai
 
+import android.content.Context
+import android.util.Log
 import com.example.charlottemobile.data.model.SearxngResponse
 import com.example.charlottemobile.data.model.Tool
 import com.example.charlottemobile.data.model.ToolCall
-import com.example.charlottemobile.data.model.ToolFunction
 import com.example.charlottemobile.data.network.FamiliaNetworkService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,7 +20,10 @@ import java.util.concurrent.TimeUnit
 
 object ToolExecutor {
 
+    private const val TAG = "ToolExecutor"
     private val json = Json { ignoreUnknownKeys = true }
+    private var cachedToolsJson: String? = null
+    private var cachedToolsList: List<Tool> = emptyList()
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -34,152 +32,32 @@ object ToolExecutor {
         .build()
 
     /**
-     * GBNF grammar for llama.cpp to constrain tool-calling JSON output on 1B/1.5B SLMs.
+     * Initializes tools from the standard assets/tools.json file once at startup.
      */
-    const val TOOL_CALL_GBNF_GRAMMAR = """
-        root ::= tool-call | plain-text
-        tool-call ::= "{" ws "\"tool\":" ws "\"" tool-name "\"," ws "\"arguments\":" ws args-obj ws "}"
-        tool-name ::= "send_message_to_agent" | "save_memory" | "read_memory" | "web_search"
-        args-obj ::= "{" ws "\"receiver\":" ws string "," ws "\"content\":" ws string ws "}" | "{" ws "\"title\":" ws string "," ws "\"content\":" ws string ws "}" | "{" ws "\"query\":" ws string ws "}"
-        string ::= "\"" ([^"\\] | "\\" .)* "\""
-        plain-text ::= [^{] .*
-        ws ::= [ \t\n]*
-    """
+    fun initialize(context: Context) {
+        if (cachedToolsJson != null) return
+        try {
+            val content = context.assets.open("tools.json").bufferedReader().use { it.readText() }
+            cachedToolsJson = content.trim()
+            cachedToolsList = runCatching {
+                json.decodeFromString<List<Tool>>(cachedToolsJson!!)
+            }.getOrDefault(emptyList())
+            Log.i(TAG, "Loaded ${cachedToolsList.size} tools from assets/tools.json")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load assets/tools.json: ${e.message}", e)
+        }
+    }
 
-    fun getClaraTools(): List<Tool> = listOf(
-        Tool(
-            function = ToolFunction(
-                name = "send_message_to_agent",
-                description = "Send a message, instruction, note, or delegate a task to another agent registered in the Familia network (for example 'charlotte' on PC or 'cimol' on server). The system will dynamically verify whether the receiver is registered before sending.",
-                parameters = buildJsonObject {
-                    put("type", "object")
-                    putJsonObject("properties") {
-                        putJsonObject("receiver") {
-                            put("type", "string")
-                            put("description", "The name of the destination agent in lowercase (e.g., 'charlotte', 'cimol')")
-                        }
-                        putJsonObject("content") {
-                            put("type", "string")
-                            put("description", "The message content or task instruction to send to the agent")
-                        }
-                    }
-                    putJsonArray("required") {
-                        add(JsonPrimitive("receiver"))
-                        add(JsonPrimitive("content"))
-                    }
-                }
-            )
-        ),
-        Tool(
-            function = ToolFunction(
-                name = "save_memory",
-                description = "Saves a new memory or note to shared Familia long-term storage.",
-                parameters = buildJsonObject {
-                    put("type", "object")
-                    putJsonObject("properties") {
-                        putJsonObject("title") {
-                            put("type", "string")
-                            put("description", "Title of the memory")
-                        }
-                        putJsonObject("content") {
-                            put("type", "string")
-                            put("description", "The contents to save")
-                        }
-                    }
-                    putJsonArray("required") {
-                        add(JsonPrimitive("title"))
-                        add(JsonPrimitive("content"))
-                    }
-                }
-            )
-        ),
-        Tool(
-            function = ToolFunction(
-                name = "read_memory",
-                description = "Searches for a memory containing the query in the title and reads its contents.",
-                parameters = buildJsonObject {
-                    put("type", "object")
-                    putJsonObject("properties") {
-                        putJsonObject("query") {
-                            put("type", "string")
-                            put("description", "Search query to match against memory titles")
-                        }
-                    }
-                    putJsonArray("required") {
-                        add(JsonPrimitive("query"))
-                    }
-                }
-            )
-        ),
-        Tool(
-            function = ToolFunction(
-                name = "update_memory",
-                description = "Updates an existing memory file in shared Familia storage.",
-                parameters = buildJsonObject {
-                    put("type", "object")
-                    putJsonObject("properties") {
-                        putJsonObject("title") {
-                            put("type", "string")
-                            put("description", "Title of the existing memory to update")
-                        }
-                        putJsonObject("new_content") {
-                            put("type", "string")
-                            put("description", "The new content to write")
-                        }
-                        putJsonObject("mode") {
-                            put("type", "string")
-                            putJsonArray("enum") {
-                                add(JsonPrimitive("overwrite"))
-                                add(JsonPrimitive("append"))
-                            }
-                            put("description", "Whether to overwrite or append")
-                        }
-                    }
-                    putJsonArray("required") {
-                        add(JsonPrimitive("title"))
-                        add(JsonPrimitive("new_content"))
-                        add(JsonPrimitive("mode"))
-                    }
-                }
-            )
-        ),
-        Tool(
-            function = ToolFunction(
-                name = "remove_memory",
-                description = "Moves a memory to the trash.",
-                parameters = buildJsonObject {
-                    put("type", "object")
-                    putJsonObject("properties") {
-                        putJsonObject("title") {
-                            put("type", "string")
-                            put("description", "Title of the memory to remove")
-                        }
-                    }
-                    putJsonArray("required") {
-                        add(JsonPrimitive("title"))
-                    }
-                }
-            )
-        ),
-        Tool(
-            function = ToolFunction(
-                name = "web_search",
-                description = "Get the latest information from the web via SearXNG.",
-                parameters = buildJsonObject {
-                    put("type", "object")
-                    putJsonObject("properties") {
-                        putJsonObject("query") {
-                            put("type", "string")
-                            put("description", "Search query")
-                        }
-                    }
-                    putJsonArray("required") {
-                        add(JsonPrimitive("query"))
-                    }
-                }
-            )
-        )
-    )
+    fun getToolsJson(context: Context? = null): String {
+        cachedToolsJson?.let { return it }
+        if (context != null) {
+            initialize(context)
+            cachedToolsJson?.let { return it }
+        }
+        return "[]"
+    }
+
+    fun getClaraTools(): List<Tool> = cachedToolsList
 
     suspend fun executeTool(
         toolCall: ToolCall,
