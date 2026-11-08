@@ -16,11 +16,22 @@ import (
 	"golang.org/x/net/websocket"
 )
 
+type NetworkStatus struct {
+	TailscaleIP  string          `json:"tailscaleIp"`
+	ServerURL    string          `json:"serverUrl"`
+	ServerOnline bool            `json:"serverOnline"`
+	WsConnected  bool            `json:"wsConnected"`
+	Agents       []dto.AgentInfo `json:"agents"`
+	ErrorMessage string          `json:"errorMessage,omitempty"`
+}
+
 type NetworkService struct {
 	cfg             *internal.Config
 	mu              sync.Mutex
 	frontendReady   bool
 	pendingPayloads []map[string]any
+	wsConnected     bool
+	tailscaleIP     string
 }
 
 func NewNetworkService(cfg *internal.Config) *NetworkService {
@@ -30,6 +41,8 @@ func NewNetworkService(cfg *internal.Config) *NetworkService {
 	return &NetworkService{
 		cfg:             cfg,
 		pendingPayloads: make([]map[string]any, 0),
+		wsConnected:     false,
+		tailscaleIP:     "",
 	}
 }
 
@@ -47,6 +60,9 @@ func (s *NetworkService) StartLifecycle(ctx context.Context) {
 		if err != nil {
 			log.Printf("[Network] Peringatan Registrasi: %v", err)
 		} else {
+			s.mu.Lock()
+			s.tailscaleIP = ip
+			s.mu.Unlock()
 			log.Printf("[Network] Charlotte berhasil teregistrasi di Kantor Pos (IP Tailscale: %s)", ip)
 		}
 
@@ -100,9 +116,26 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 
 		ws, err := websocket.Dial(wsURL, "", originURL)
 		if err != nil {
+			s.mu.Lock()
+			s.wsConnected = false
+			s.mu.Unlock()
+			if ctx != nil {
+				wailsRuntime.EventsEmit(ctx, "network_ws_status", false)
+			} else if internal.AppCtx != nil {
+				wailsRuntime.EventsEmit(internal.AppCtx, "network_ws_status", false)
+			}
 			log.Printf("[Network] Gagal terhubung ke WebSocket (%s): %v. Mencoba ulang dalam 5 detik...", wsURL, err)
 			time.Sleep(5 * time.Second)
 			continue
+		}
+
+		s.mu.Lock()
+		s.wsConnected = true
+		s.mu.Unlock()
+		if ctx != nil {
+			wailsRuntime.EventsEmit(ctx, "network_ws_status", true)
+		} else if internal.AppCtx != nil {
+			wailsRuntime.EventsEmit(internal.AppCtx, "network_ws_status", true)
 		}
 
 		log.Printf("[Network] Terhubung ke WebSocket Kantor Pos (%s) -> Status: ONLINE", wsURL)
@@ -110,6 +143,14 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 		for {
 			var incomingMsg dto.NetworkMessage
 			if err := websocket.JSON.Receive(ws, &incomingMsg); err != nil {
+				s.mu.Lock()
+				s.wsConnected = false
+				s.mu.Unlock()
+				if ctx != nil {
+					wailsRuntime.EventsEmit(ctx, "network_ws_status", false)
+				} else if internal.AppCtx != nil {
+					wailsRuntime.EventsEmit(internal.AppCtx, "network_ws_status", false)
+				}
 				log.Printf("[Network] Koneksi WebSocket terputus: %v. Akan mencoba reconnect...", err)
 				_ = ws.Close()
 				break
@@ -169,6 +210,58 @@ func (s *NetworkService) FlushPendingPrompts() {
 
 func (s *NetworkService) GetAgents() ([]dto.AgentInfo, error) {
 	return helpers.GetRegisteredAgents(s.cfg.BaseServerURL)
+}
+
+func (s *NetworkService) GetTailscaleIP() string {
+	s.mu.Lock()
+	cached := s.tailscaleIP
+	s.mu.Unlock()
+	if cached != "" {
+		return cached
+	}
+	if ip, err := helpers.GetTailscaleIP(); err == nil {
+		s.mu.Lock()
+		s.tailscaleIP = ip
+		s.mu.Unlock()
+		return ip
+	}
+	return ""
+}
+
+func (s *NetworkService) IsWsConnected() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.wsConnected
+}
+
+func (s *NetworkService) GetNetworkStatus() NetworkStatus {
+	tsIP := s.GetTailscaleIP()
+	wsConn := s.IsWsConnected()
+
+	agents, err := helpers.GetRegisteredAgents(s.cfg.BaseServerURL)
+	serverOnline := err == nil
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+
+	return NetworkStatus{
+		TailscaleIP:  tsIP,
+		ServerURL:    s.cfg.BaseServerURL,
+		ServerOnline: serverOnline,
+		WsConnected:  wsConn,
+		Agents:       agents,
+		ErrorMessage: errMsg,
+	}
+}
+
+func (s *NetworkService) RefreshNetwork() NetworkStatus {
+	if ip, err := helpers.RegisterAgent(s.cfg.BaseServerURL, helpers.AgentName, helpers.AgentDevice); err == nil {
+		s.mu.Lock()
+		s.tailscaleIP = ip
+		s.mu.Unlock()
+	}
+	return s.GetNetworkStatus()
 }
 
 func (s *NetworkService) SendMessage(receiver, content string) (string, error) {

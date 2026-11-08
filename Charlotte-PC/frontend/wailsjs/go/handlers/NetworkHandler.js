@@ -10,6 +10,14 @@ export function GetAgents() {
   return window['go']['handlers']['NetworkHandler']['GetAgents']();
 }
 
+export function GetNetworkStatus() {
+  return window['go']['handlers']['NetworkHandler']['GetNetworkStatus']();
+}
+
+export function RefreshNetwork() {
+  return window['go']['handlers']['NetworkHandler']['RefreshNetwork']();
+}
+
 export function SendMessage(arg1, arg2) {
   return window['go']['handlers']['NetworkHandler']['SendMessage'](arg1, arg2);
 }

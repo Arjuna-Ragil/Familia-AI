@@ -27,3 +27,11 @@ func (h *NetworkHandler) FlushPendingPrompts() {
 	h.NetworkService.FlushPendingPrompts()
 }
 
+func (h *NetworkHandler) GetNetworkStatus() services.NetworkStatus {
+	return h.NetworkService.GetNetworkStatus()
+}
+
+func (h *NetworkHandler) RefreshNetwork() services.NetworkStatus {
+	return h.NetworkService.RefreshNetwork()
+}
+

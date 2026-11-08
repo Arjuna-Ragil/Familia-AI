@@ -4,6 +4,7 @@ import GeneralSection from './settings/GeneralSection';
 import PersonaSection from './settings/PersonaSection';
 import ModelsSection from './settings/ModelsSection';
 import EndpointsSection from './settings/EndpointsSection';
+import NetworkSection from './settings/NetworkSection';
 import VoiceSection from './settings/VoiceSection';
 import DynamicToolsSection from './settings/DynamicToolsSection';
 
@@ -51,7 +52,9 @@ export default function SettingsOverlay({
     handleSystemChange,
     handleTestConnection,
     handleSave,
-    triggerImport
+    triggerImport,
+    networkStatus,
+    loadNetworkStatus
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -105,6 +108,10 @@ export default function SettingsOverlay({
             onChange={handleSystemChange}
             onTestConnection={handleTestConnection}
             testStatus={testStatus}
+          />
+          <NetworkSection
+            networkStatus={networkStatus}
+            onRefresh={loadNetworkStatus}
           />
           <VoiceSection
             voiceVolume={voiceVolume}
