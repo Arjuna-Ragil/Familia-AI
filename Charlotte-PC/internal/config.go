@@ -42,6 +42,7 @@ type Config struct {
 	MCPServers      map[string]MCPServerConfig `json:"mcpServers"`
 	AgentName       string                     `json:"agentName,omitempty"`
 	DeviceName      string                     `json:"deviceName,omitempty"`
+	LlamaPath       string                     `json:"llamaPath,omitempty"`
 }
 
 func (c *Config) GetAgentName() string {

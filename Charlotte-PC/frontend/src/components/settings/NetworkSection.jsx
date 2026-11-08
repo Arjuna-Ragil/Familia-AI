@@ -76,11 +76,10 @@ export default function NetworkSection({
             </span>
             <span
               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${isTailscaleActive
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  ? 'bg-black text-white border border-gray-400'
+                  : 'bg-gray-100 text-gray-500 border border-gray-200'
                 }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${isTailscaleActive ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
               {isTailscaleActive ? 'Connected' : 'Not Detected'}
             </span>
           </div>
@@ -111,23 +110,21 @@ export default function NetworkSection({
             <div className="flex items-center gap-1.5">
               <span
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${serverOnline
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-red-50 text-red-700 border border-red-200'
+                    ? 'bg-black text-white border border-gray-400'
+                    : 'bg-gray-100 text-gray-500 border border-gray-200'
                   }`}
                 title="Server API Response"
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${serverOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
                 {serverOnline ? 'Online' : 'Offline'}
               </span>
 
               <span
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${wsConnected
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-gray-100 text-gray-600 border border-gray-200'
+                    ? 'bg-black text-white border border-gray-400'
+                    : 'bg-gray-100 text-gray-500 border border-gray-200'
                   }`}
                 title="Real-time WebSocket Channel"
               >
-                {wsConnected ? <Wifi size={10} className="text-emerald-600" /> : <WifiOff size={10} className="text-gray-400" />}
                 {wsConnected ? 'Live WS' : 'WS Idle'}
               </span>
             </div>
@@ -181,11 +178,10 @@ export default function NetworkSection({
                     </div>
                     <span
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${isOnline
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          ? 'bg-black text-white border border-gray-400'
                           : 'bg-gray-100 text-gray-500 border border-gray-200'
                         }`}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'}`} />
                       {isOnline ? 'Online' : 'Offline'}
                     </span>
                   </div>

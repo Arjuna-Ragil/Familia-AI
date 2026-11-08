@@ -31,7 +31,10 @@ func main() {
 	modelService := services.NewModelService()
 	settingsHandler := handlers.NewSettingsHandler(modelService)
 
-	app := NewApp(networkService)
+	llmRunnerService := services.NewLlmRunnerService(cfg)
+	llmRunnerHandler := handlers.NewLlmRunnerHandler(llmRunnerService)
+
+	app := NewApp(networkService, llmRunnerService)
 
 	chatService := services.NewChatService(cfg)
 	chatHandler := handlers.NewChatHandler(chatService)
@@ -75,6 +78,7 @@ func main() {
 		},
 		BackgroundColour: &options.RGBA{A: 0},
 		OnStartup:        app.startup,
+		OnShutdown:       app.shutdown,
 		Bind: []interface{}{
 			app,
 			chatHandler,
@@ -82,6 +86,7 @@ func main() {
 			sttHandler,
 			networkHandler,
 			settingsHandler,
+			llmRunnerHandler,
 		},
 	})
 

@@ -22,6 +22,106 @@ export namespace dto {
 	        this.created_at = source["created_at"];
 	    }
 	}
+	export class LlamaModelPreset {
+	    alias: string;
+	    hf?: string;
+	    model?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LlamaModelPreset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alias = source["alias"];
+	        this.hf = source["hf"];
+	        this.model = source["model"];
+	    }
+	}
+	export class LlamaRunnerConfig {
+	    llamaPath: string;
+	    contextSize: number;
+	    parallel: number;
+	    gpuLayers: number;
+	    sleepIdleSeconds: number;
+	    port: number;
+	    activeModel: string;
+	    models: LlamaModelPreset[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LlamaRunnerConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.llamaPath = source["llamaPath"];
+	        this.contextSize = source["contextSize"];
+	        this.parallel = source["parallel"];
+	        this.gpuLayers = source["gpuLayers"];
+	        this.sleepIdleSeconds = source["sleepIdleSeconds"];
+	        this.port = source["port"];
+	        this.activeModel = source["activeModel"];
+	        this.models = this.convertValues(source["models"], LlamaModelPreset);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LlamaRunnerStatus {
+	    isRunning: boolean;
+	    pid: number;
+	    port: number;
+	    activeModel: string;
+	    recentLogs: string[];
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LlamaRunnerStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.isRunning = source["isRunning"];
+	        this.pid = source["pid"];
+	        this.port = source["port"];
+	        this.activeModel = source["activeModel"];
+	        this.recentLogs = source["recentLogs"];
+	        this.error = source["error"];
+	    }
+	}
+	export class LlamaVerifyResult {
+	    valid: boolean;
+	    resolvedPath: string;
+	    targetPath: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LlamaVerifyResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.valid = source["valid"];
+	        this.resolvedPath = source["resolvedPath"];
+	        this.targetPath = source["targetPath"];
+	        this.error = source["error"];
+	    }
+	}
 	export class ToolCall {
 	    id: string;
 	    type: string;
@@ -154,6 +254,7 @@ export namespace internal {
 	    mcpServers: Record<string, MCPServerConfig>;
 	    agentName?: string;
 	    deviceName?: string;
+	    llamaPath?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -170,6 +271,7 @@ export namespace internal {
 	        this.mcpServers = this.convertValues(source["mcpServers"], MCPServerConfig, true);
 	        this.agentName = source["agentName"];
 	        this.deviceName = source["deviceName"];
+	        this.llamaPath = source["llamaPath"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

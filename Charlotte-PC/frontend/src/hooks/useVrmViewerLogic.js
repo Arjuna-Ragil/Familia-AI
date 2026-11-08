@@ -216,7 +216,6 @@ export function useVrmViewerLogic() {
         setCurrentModelIndex(targetIdx);
         setModels(list);
       } else {
-        // Folder models benar-benar kosong atau backend mengembalikan empty list
         const defaultList = [{ name: 'Default', url: defaultFallbackModelUrl, isDefault: true }];
         localStorage.setItem('familia_selected_model', 'Default');
         setCurrentModelIndex(0);

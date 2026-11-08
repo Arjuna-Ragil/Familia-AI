@@ -44,21 +44,21 @@ type MSG struct {
 
 // App struct
 type App struct {
-	ctx            context.Context
-	hwnd           win.HWND
-	isGhostMode    bool
-	networkService *services.NetworkService
+	ctx              context.Context
+	hwnd             win.HWND
+	isGhostMode      bool
+	networkService   *services.NetworkService
+	llmRunnerService *services.LlmRunnerService
 }
 
 // NewApp creates a new App application struct
-func NewApp(networkService *services.NetworkService) *App {
+func NewApp(networkService *services.NetworkService, llmRunnerService *services.LlmRunnerService) *App {
 	return &App{
-		networkService: networkService,
+		networkService:   networkService,
+		llmRunnerService: llmRunnerService,
 	}
 }
 
-// startup is called when the app starts. The context is saved
-// so we can call the runtime methods
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	internal.SetAppContext(ctx)
@@ -68,12 +68,18 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	title, err := syscall.UTF16PtrFromString("Familia")
-	if err != nil{
+	if err != nil {
 		fmt.Println("failed to get window title: ", err)
 	}
 	a.hwnd = win.FindWindow(nil, title)
 
 	a.RegisterHotKey(ctx)
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	if a.llmRunnerService != nil {
+		a.llmRunnerService.Shutdown()
+	}
 }
 
 func (a *App) ghostMode(enable bool){

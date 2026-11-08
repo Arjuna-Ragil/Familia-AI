@@ -1,5 +1,5 @@
 import { X, Sliders, Check, RefreshCw } from 'lucide-react';
-import { useSettingsLogic } from '../hooks/useSettingsLogic';
+import { useSettingsLogic } from '../hooks/setting/useSettingsLogic';
 import GeneralSection from './settings/GeneralSection';
 import PersonaSection from './settings/PersonaSection';
 import ModelsSection from './settings/ModelsSection';
@@ -7,6 +7,7 @@ import EndpointsSection from './settings/EndpointsSection';
 import NetworkSection from './settings/NetworkSection';
 import VoiceSection from './settings/VoiceSection';
 import DynamicToolsSection from './settings/DynamicToolsSection';
+import LlmRunnerSection from './settings/LlmRunnerSection';
 
 export default function SettingsOverlay({
   isOpen,
@@ -54,7 +55,21 @@ export default function SettingsOverlay({
     handleSave,
     triggerImport,
     networkStatus,
-    loadNetworkStatus
+    loadNetworkStatus,
+    llamaConfig,
+    llamaStatus,
+    llamaDetected,
+    llamaPathError,
+    llamaLoading,
+    llamaActionMsg,
+    handleSelectLlamaFolder,
+    verifyAndLoadLlamaFolder,
+    handleLlamaConfigChange,
+    handleStartLlama,
+    handleStopLlama,
+    handleSelectActiveLlamaModel,
+    handleAddLlamaModelPreset,
+    handleDeleteLlamaModelPreset
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -71,7 +86,7 @@ export default function SettingsOverlay({
   return (
     <div className="absolute inset-0 z-40 bg-black/30 backdrop-blur-sm flex items-center justify-center p-3 pointer-events-auto">
       <div className="w-full max-w-xl max-h-[92vh] bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/60 flex flex-col overflow-hidden text-gray-800 animate-in fade-in zoom-in-95 duration-200">
-        
+
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-gray-200/80 flex items-center justify-between bg-white/60">
           <div className="flex items-center gap-2">
@@ -117,6 +132,23 @@ export default function SettingsOverlay({
             wakeWordSensitivity={wakeWordSensitivity}
             setWakeWordSensitivity={setWakeWordSensitivity}
             characterName={config.persona?.characterName}
+          />
+          <LlmRunnerSection
+            llamaConfig={llamaConfig}
+            llamaStatus={llamaStatus}
+            llamaDetected={llamaDetected}
+            llamaPathError={llamaPathError}
+            llamaLoading={llamaLoading}
+            llamaActionMsg={llamaActionMsg}
+            onSelectFolder={handleSelectLlamaFolder}
+            onPathChange={(p) => handleLlamaConfigChange('llamaPath', p)}
+            onVerifyPath={verifyAndLoadLlamaFolder}
+            onConfigChange={handleLlamaConfigChange}
+            onStartServer={handleStartLlama}
+            onStopServer={handleStopLlama}
+            onSelectActiveModel={handleSelectActiveLlamaModel}
+            onAddModelPreset={handleAddLlamaModelPreset}
+            onDeleteModelPreset={handleDeleteLlamaModelPreset}
           />
           <EndpointsSection
             config={config}
