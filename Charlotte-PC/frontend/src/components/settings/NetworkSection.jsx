@@ -30,27 +30,34 @@ export default function NetworkSection({
 
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
-      <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-        <div className="flex items-center gap-2 font-semibold text-gray-700">
-          <Radio size={15} />
-          <span>Familia Network & Mesh</span>
-          {agentName && (
-            <span className="text-[11px] font-normal text-gray-500 font-mono">
-              ({agentName} @ {deviceName || 'desktop'})
-            </span>
+      {/* Header */}
+      <div className="border-b border-gray-100 pb-2 space-y-1">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 font-semibold text-gray-700">
+            <Radio size={15} />
+            <span>Familia Network & Mesh</span>
+          </div>
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={() => onRefresh(true)}
+              disabled={loading}
+              className="flex items-center gap-1 px-2 py-0.5 rounded-md text-xs text-gray-600 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+              title="Refresh network and agent status"
+            >
+              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
           )}
         </div>
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={() => onRefresh(true)}
-            disabled={loading}
-            className="flex items-center gap-1 px-2 py-0.5 rounded-md text-xs text-gray-600 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
-            title="Refresh network and agent status"
-          >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </button>
+        {agentName && (
+          <div className="text-[11px] text-gray-500 font-mono flex items-center gap-1.5 pl-6 truncate">
+            <span className="font-semibold text-gray-700">{agentName}</span>
+            <span className="text-gray-400">@</span>
+            <span className="text-gray-500 truncate" title={deviceName}>
+              {deviceName || 'desktop'}
+            </span>
+          </div>
         )}
       </div>
 

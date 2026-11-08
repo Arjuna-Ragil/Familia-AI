@@ -152,6 +152,8 @@ export namespace internal {
 	    ttsSid: number;
 	    persona: PersonaConfig;
 	    mcpServers: Record<string, MCPServerConfig>;
+	    agentName?: string;
+	    deviceName?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -166,6 +168,8 @@ export namespace internal {
 	        this.ttsSid = source["ttsSid"];
 	        this.persona = this.convertValues(source["persona"], PersonaConfig);
 	        this.mcpServers = this.convertValues(source["mcpServers"], MCPServerConfig, true);
+	        this.agentName = source["agentName"];
+	        this.deviceName = source["deviceName"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -245,6 +249,8 @@ export namespace services {
 	    }
 	}
 	export class NetworkStatus {
+	    agentName: string;
+	    deviceName: string;
 	    tailscaleIp: string;
 	    serverUrl: string;
 	    serverOnline: boolean;
@@ -258,6 +264,8 @@ export namespace services {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.deviceName = source["deviceName"];
 	        this.tailscaleIp = source["tailscaleIp"];
 	        this.serverUrl = source["serverUrl"];
 	        this.serverOnline = source["serverOnline"];
