@@ -3,6 +3,7 @@ package services
 import (
 	"Familia/internal"
 	"Familia/internal/dto"
+	"Familia/internal/helpers"
 	"bufio"
 	"bytes"
 	"context"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -197,6 +199,8 @@ func detectLanguageByExt(ext string) string {
 	switch strings.ToLower(ext) {
 	case ".ps1":
 		return "PowerShell"
+	case ".sh":
+		return "Shell"
 	case ".py":
 		return "Python"
 	case ".go":
@@ -213,7 +217,7 @@ func detectLanguageByExt(ext string) string {
 }
 
 func findDefaultEntrypoint(folderPath string) string {
-	candidates := []string{"run.ps1", "run.py", "run.go", "run.js", "run.ts", "run.rs", "run.exe", "run.bat", "run.cmd"}
+	candidates := []string{"run.ps1", "run.sh", "run.py", "run.go", "run.js", "run.ts", "run.rs", "run.exe", "run.bat", "run.cmd"}
 	for _, c := range candidates {
 		if info, err := os.Stat(filepath.Join(folderPath, c)); err == nil && !info.IsDir() {
 			return c
@@ -227,7 +231,7 @@ func findDefaultEntrypoint(folderPath string) string {
 				continue
 			}
 			ext := strings.ToLower(filepath.Ext(e.Name()))
-			if ext == ".ps1" || ext == ".py" || ext == ".go" || ext == ".js" || ext == ".ts" || ext == ".rs" || ext == ".exe" || ext == ".bat" {
+			if ext == ".ps1" || ext == ".sh" || ext == ".py" || ext == ".go" || ext == ".js" || ext == ".ts" || ext == ".rs" || ext == ".exe" || ext == ".bat" {
 				return e.Name()
 			}
 		}
@@ -337,7 +341,7 @@ func (s *DynamicToolService) ToggleCustomTool(folderName string, enabled bool) (
 
 func (s *DynamicToolService) OpenScriptsFolder() error {
 	_ = os.MkdirAll(s.scriptsDir, 0755)
-	return exec.Command("explorer", s.scriptsDir).Start()
+	return helpers.OpenFolder(s.scriptsDir)
 }
 
 func isTriggered(lowerPrompt string, mentionTag string, keywords []string) bool {
@@ -471,9 +475,23 @@ func (s *DynamicToolService) runPolyglotScript(tool CustomToolMeta, rawArgs stri
 
 	switch ext {
 	case ".ps1":
-		cmd = exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", tool.ScriptPath, rawArgs)
+		psBin := "powershell"
+		if runtime.GOOS != "windows" {
+			if _, err := exec.LookPath("pwsh"); err == nil {
+				psBin = "pwsh"
+			}
+		}
+		cmd = exec.CommandContext(ctx, psBin, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", tool.ScriptPath, rawArgs)
+	case ".sh":
+		cmd = exec.CommandContext(ctx, "bash", tool.ScriptPath, rawArgs)
 	case ".py":
-		cmd = exec.CommandContext(ctx, "python", tool.ScriptPath, rawArgs)
+		pyBin := "python"
+		if runtime.GOOS != "windows" {
+			if _, err := exec.LookPath("python3"); err == nil {
+				pyBin = "python3"
+			}
+		}
+		cmd = exec.CommandContext(ctx, pyBin, tool.ScriptPath, rawArgs)
 	case ".go":
 		cmd = exec.CommandContext(ctx, "go", "run", tool.ScriptPath, rawArgs)
 	case ".js", ".mjs":
@@ -481,7 +499,10 @@ func (s *DynamicToolService) runPolyglotScript(tool CustomToolMeta, rawArgs stri
 	case ".ts":
 		cmd = exec.CommandContext(ctx, "npx", "--yes", "tsx", tool.ScriptPath, rawArgs)
 	case ".rs":
-		exeCandidate := strings.TrimSuffix(tool.ScriptPath, ".rs") + ".exe"
+		exeCandidate := strings.TrimSuffix(tool.ScriptPath, ".rs")
+		if runtime.GOOS == "windows" {
+			exeCandidate += ".exe"
+		}
 		if _, err := os.Stat(exeCandidate); err == nil {
 			cmd = exec.CommandContext(ctx, exeCandidate, rawArgs)
 		} else {

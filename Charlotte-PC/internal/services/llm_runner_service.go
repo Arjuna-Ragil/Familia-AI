@@ -292,13 +292,7 @@ func (s *LlmRunnerService) StopLlamaServer() error {
 	s.cmd = nil
 	s.mu.Unlock()
 
-	var err error
-	if cmd.Process != nil {
-		err = cmd.Process.Kill()
-		if runtime.GOOS == "windows" && pid > 0 {
-			_ = exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(pid)).Run()
-		}
-	}
+	err := killProcessTree(cmd, pid)
 
 	s.appendLog(fmt.Sprintf("[System] Stopped llama-server (PID: %d)", pid))
 	s.emitStatus()

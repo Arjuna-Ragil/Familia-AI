@@ -8,6 +8,7 @@ require (
 	github.com/ledongthuc/pdf v0.0.0-20261020125853-5e46805f718e
 	github.com/lxn/win v0.0.0-20210218163916-a377121e959e
 	github.com/wailsapp/wails/v2 v2.17.0
+	golang.design/x/hotkey v0.6.4
 	golang.org/x/net v0.56.0
 )
 

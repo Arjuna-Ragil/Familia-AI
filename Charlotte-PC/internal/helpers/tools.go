@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -42,8 +41,7 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			}
 
 			if appPath, exists := apps[appName]; exists {
-				cmd := exec.Command("cmd", "/c", "start", "", appPath)
-				if err := cmd.Start(); err != nil {
+				if err := LaunchApp(appPath); err != nil {
 					return fmt.Sprintf("Error launching %s: %v", appName, err)
 				}
 				return fmt.Sprintf("Successfully opened %s for you.", appName)

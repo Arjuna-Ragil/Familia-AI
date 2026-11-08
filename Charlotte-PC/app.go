@@ -4,49 +4,21 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os/exec"
-	"runtime"
-	"syscall"
-	"unsafe"
 
 	"Familia/internal"
+	"Familia/internal/helpers"
 	"Familia/internal/services"
 
-	"github.com/lxn/win"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.design/x/hotkey"
 )
-
-var (
-	user32 = syscall.NewLazyDLL("user32.dll")
-	procSetWindowLongPtr = user32.NewProc("SetWindowLongPtrW")
-	procGetWindowLongPtr = user32.NewProc("GetWindowLongPtrW")
-	procRegisterHotKey = user32.NewProc("RegisterHotKey")
-	procGetMessageW = user32.NewProc("GetMessageW")
-)
-
-const (
-	GWL_EXSTYLE = 0xFFFFFFFFFFFFFFEC
-	WS_EX_TRANSPARENT = 0x00000020
-	WS_EX_LAYERED = 0x00080000
-
-	MOD_ALT     = 0x0001
-	MOD_WIN     = 0x0008
-)
-
-type MSG struct {
-	HWND    uintptr
-	Message uint32
-	WParam  uintptr
-	LParam  uintptr
-	Time    uint32
-	Pt      struct{ X, Y int32 }
-}
 
 // App struct
 type App struct {
 	ctx              context.Context
-	hwnd             win.HWND
+	platform         platformState
 	isGhostMode      bool
+	hk               *hotkey.Hotkey
 	networkService   *services.NetworkService
 	llmRunnerService *services.LlmRunnerService
 }
@@ -67,75 +39,47 @@ func (a *App) startup(ctx context.Context) {
 		a.networkService.StartLifecycle(ctx)
 	}
 
-	title, err := syscall.UTF16PtrFromString("Familia")
-	if err != nil {
-		fmt.Println("failed to get window title: ", err)
-	}
-	a.hwnd = win.FindWindow(nil, title)
-
+	a.initPlatformWindow()
 	a.RegisterHotKey(ctx)
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	if a.hk != nil {
+		_ = a.hk.Unregister()
+	}
 	if a.llmRunnerService != nil {
 		a.llmRunnerService.Shutdown()
 	}
 }
 
-func (a *App) ghostMode(enable bool){
+func (a *App) ghostMode(enable bool) {
 	a.isGhostMode = enable
-
-	ret, _, _ := procGetWindowLongPtr.Call(uintptr(a.hwnd), uintptr(GWL_EXSTYLE))
-
-	var newStyle uintptr
-	if enable {
-		newStyle = ret | WS_EX_TRANSPARENT | WS_EX_LAYERED
-	} else {
-		newStyle = ret &^ WS_EX_TRANSPARENT
-	}
-
-	_, _, _ = procSetWindowLongPtr.Call(uintptr(a.hwnd), uintptr(GWL_EXSTYLE), newStyle)
-
+	a.applyPlatformGhostMode(enable)
 	wailsRuntime.EventsEmit(a.ctx, "ghost_mode", enable)
 }
 
-func(a *App) RegisterHotKey(ctx context.Context){
-	go func(){
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-
-		ret, _, _ := procRegisterHotKey.Call(0, 1, uintptr(MOD_ALT|MOD_WIN), uintptr('H'))
-		if ret == 0 {
-			log.Println("failed to register hotkey")
+func (a *App) RegisterHotKey(ctx context.Context) {
+	go func() {
+		hk := hotkey.New(getGhostHotkeyModifiers(), hotkey.KeyH)
+		if err := hk.Register(); err != nil {
+			log.Println("failed to register hotkey:", err)
+			return
 		}
-
+		a.hk = hk
 		fmt.Println("hotkey registered")
 
-		var msg MSG
-
-		for {
-			ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
-			if ret == 0 || ret == ^uintptr(0) {
-				break
-			}
-			if msg.Message == win.WM_HOTKEY{
-				if msg.WParam == 1 {
-					fmt.Println("Hotkey Press")
-					a.isGhostMode = !a.isGhostMode
-					a.ghostMode(a.isGhostMode)
-				}
-			}
+		for range hk.Keydown() {
+			fmt.Println("Hotkey Press")
+			a.isGhostMode = !a.isGhostMode
+			a.ghostMode(a.isGhostMode)
 		}
-
 	}()
 }
 
 func (a *App) OpenFile(filePath string) error {
-	cmd := exec.Command("cmd", "/c", "start", "", filePath)
-	return cmd.Start()
+	return helpers.OpenFile(filePath)
 }
 
 func (a *App) OpenFolder(filePath string) error {
-	cmd := exec.Command("explorer", "/select,", filePath)
-	return cmd.Start()
+	return helpers.OpenFolder(filePath)
 }
