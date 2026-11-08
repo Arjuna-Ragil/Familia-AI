@@ -149,6 +149,7 @@ export namespace internal {
 	    searchServerUrl: string;
 	    llmServerUrl: string;
 	    llmModel: string;
+	    ttsSid: number;
 	    persona: PersonaConfig;
 	    mcpServers: Record<string, MCPServerConfig>;
 	
@@ -162,6 +163,7 @@ export namespace internal {
 	        this.searchServerUrl = source["searchServerUrl"];
 	        this.llmServerUrl = source["llmServerUrl"];
 	        this.llmModel = source["llmModel"];
+	        this.ttsSid = source["ttsSid"];
 	        this.persona = this.convertValues(source["persona"], PersonaConfig);
 	        this.mcpServers = this.convertValues(source["mcpServers"], MCPServerConfig, true);
 	    }

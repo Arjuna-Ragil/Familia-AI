@@ -15,8 +15,8 @@ func NewTtsHandler(ttsService *services.TtsService) *TtsHandler {
 	}
 }
 
-func (h *TtsHandler) GenerateAudio(text string) (string, error) {
-	wavBytes, err := h.TtsService.Generate(text)
+func (h *TtsHandler) GenerateAudio(text string, sid int) (string, error) {
+	wavBytes, err := h.TtsService.Generate(text, sid)
 	if err != nil {
 		return "", err
 	}

@@ -3,7 +3,7 @@ import VrmScene from './VrmScene';
 import SettingsOverlay from './SettingsOverlay';
 import { useCharlotteLogic } from '../hooks/useCharlotteLogic';
 import { useWakeWord } from '../hooks/useWakeWord';
-import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Plus, Send, Settings, Ghost, FileText, FolderOpen, ExternalLink } from 'lucide-react';
+import { Mic, MicOff, RotateCcwClock, Volume2, VolumeX, X, Eye, EyeOff, Plus, Send, Settings, Ghost, FileText, FolderOpen, ExternalLink, Move } from 'lucide-react';
 import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
 import defaultFallbackModelUrl from '../assets/model/default.vrm?url';
 
@@ -16,7 +16,6 @@ export default function VrmViewer() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // UI & Audio Preferences
-  const [toolbarPosition, setToolbarPosition] = useState(() => localStorage.getItem('charlotte_toolbar_pos') || 'right');
   const [voiceVolume, setVoiceVolume] = useState(() => {
     const saved = localStorage.getItem('charlotte_voice_vol');
     return saved !== null ? parseFloat(saved) : 1.0;
@@ -286,7 +285,7 @@ export default function VrmViewer() {
       </div>
 
       {(state.displayedText || state.isLoading || state.isRecording) && (
-        <div className="absolute bottom-28 left-1/2 -translate-x-1/2 w-7/8 max-w-3xl p-2 text-center pointer-events-none z-10">
+        <div className="absolute bottom-34 left-1/2 -translate-x-1/2 w-7/8 max-w-3xl p-2 text-center pointer-events-none z-10">
           <p className="leading-relaxed min-h-24 font-sans font-bold text-white tracking-wide" style={{ textShadow: '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0px 2px 0 #000, 2px 0px 0 #000, 0px -2px 0 #000, -2px 0px 0 #000' }}>
             {state.isRecording 
               ? <span className="animate-pulse opacity-70">{characterName} is listening...</span> 
@@ -298,10 +297,16 @@ export default function VrmViewer() {
       )}
 
       {showChatLog && !uiHidden && (
-        <div className="absolute top-12 left-4 bottom-24 w-80 bg-white/90 backdrop-blur-md border border-gray-200 rounded-lg shadow-xl flex flex-col overflow-hidden z-30 pointer-events-auto">
-          <div className="p-4 bg-gray-100 border-b border-gray-200 font-bold text-gray-700 flex justify-between items-center">
+        <div className="absolute top-12 left-1/2 -translate-x-1/2 bottom-36 w-7/8 max-w-md bg-white/95 backdrop-blur-md border border-gray-200/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden z-30 pointer-events-auto">
+          <div className="p-3.5 bg-gray-100/90 border-b border-gray-200 font-bold text-gray-800 flex justify-between items-center text-sm">
             <span>Chat History</span>
-            <button onClick={() => setShowChatLog(false)} className="text-gray-500 hover:text-gray-800 text-lg leading-none">&times;</button>
+            <button
+              onClick={() => setShowChatLog(false)}
+              className="p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-black/5 transition-colors cursor-pointer"
+              title="Close History"
+            >
+              <X size={16} />
+            </button>
           </div>
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
             {state.chatHistory.length === 0 ? (
@@ -349,7 +354,7 @@ export default function VrmViewer() {
       )}
 
       {!uiHidden && (
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-7/8 max-w-xl flex flex-col items-center z-30 pointer-events-auto">
+        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 w-7/8 max-w-xl flex flex-col items-center z-30 pointer-events-auto">
           {state.selectedImage && (
             <div className="relative w-full self-start mb-2">
               <img src={state.selectedImage} alt="Selected preview" className="rounded-lg shadow-lg max-h-32 object-contain bg-black/20 border border-white/20" />
@@ -417,8 +422,71 @@ export default function VrmViewer() {
             </div>
           )}
 
+          {/* Action Bar Dock (Above Input Bar) */}
+          <div className="mb-2 flex items-center gap-1.5">
+            {/* Ghost Mode Indicator right beside the dock */}
+            {isGhostMode && (
+              <div
+                className="pointer-events-none select-none bg-white/70 text-gray-800 p-1.5 rounded-full shadow-md border border-white/50 animate-pulse flex items-center justify-center w-7 h-7"
+                title="Ghost Mode Active (Win + Alt + H)"
+              >
+                <Ghost size={14} />
+              </div>
+            )}
+
+            {/* Horizontal Pill Dock */}
+            <div className="bg-white/40 hover:bg-white/50 backdrop-blur-md rounded-xl shadow-lg border border-white/40 px-2.5 py-1 flex items-center gap-1.5 transition-all">
+              {/* Move / Drag Window */}
+              <div
+                style={{ "--wails-draggable": "drag" }}
+                className="p-1.5 rounded-full text-gray-600 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-grab active:cursor-grabbing"
+                title="Drag to move window"
+              >
+                <Move size={16} />
+              </div>
+
+              {/* Hide UI */}
+              <button
+                onClick={() => setUiHidden(true)}
+                className="p-1.5 rounded-full text-gray-600 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+                title="Hide UI"
+              >
+                <Eye size={16} />
+              </button>
+
+              {/* Sound Mute/Unmute */}
+              <button
+                onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
+                className="p-1.5 rounded-full text-gray-600 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+                title={state.ttsEnabled ? "Mute Voice (TTS)" : "Unmute Voice"}
+              >
+                {state.ttsEnabled ? <Volume2 size={16} /> : <VolumeX size={16} className="text-red-500" />}
+              </button>
+
+              {/* Chat History */}
+              <button
+                onClick={() => setShowChatLog(!showChatLog)}
+                className={`p-1.5 rounded-full active:scale-95 transition-all cursor-pointer ${
+                  showChatLog ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black hover:bg-black/5'
+                }`}
+                title="Toggle Chat History"
+              >
+                <RotateCcwClock size={16} />
+              </button>
+
+              {/* Settings */}
+              <button
+                onClick={() => setIsSettingsOpen(true)}
+                className="p-1.5 rounded-full text-gray-600 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+                title="Settings"
+              >
+                <Settings size={16} />
+              </button>
+            </div>
+          </div>
+
           {/* Unified Chat Bar Container */}
-          <div className="w-full flex items-center bg-white/60 hover:bg-white/75 focus-within:bg-white/95 focus-within:ring-2 focus-within:ring-black/10 focus-within:border-black/30 backdrop-blur-md rounded-full shadow-xl border border-white/40 px-2 py-1.5 transition-all">
+          <div className="w-full flex items-center bg-white/60 hover:bg-white/75 focus-within:bg-white/95 focus-within:ring-2 focus-within:ring-black/10 focus-within:border-black/30 backdrop-blur-md rounded-2xl shadow-xl border border-white/40 px-2 py-1.5 transition-all">
             {/* Unified Add Attachment (+) Button */}
             <label
               className={`shrink-0 flex items-center justify-center w-9 h-9 rounded-full cursor-pointer text-gray-600 hover:text-gray-900 hover:bg-black/5 active:scale-95 transition-all ${
@@ -489,91 +557,33 @@ export default function VrmViewer() {
         </div>
       )}
 
-      {/* Top Drag Handle (Clean without floating buttons) */}
-      <div className="absolute top-0 left-0 w-full h-8 z-20 flex items-center justify-center pointer-events-auto">
-        <div
-          style={{ "--wails-draggable": "drag" }}
-          className="w-full h-full cursor-move"
-        />
-      </div>
-
-      {/* Side Floating Vertical Toolbar */}
-      {!uiHidden ? (
-        <div
-          className={`fixed top-1/2 -translate-y-1/2 z-30 flex flex-col items-center pointer-events-auto ${
-            toolbarPosition === 'left' ? 'left-3' : 'right-3'
-          }`}
-        >
-          {/* Ghost Mode Indicator right above the vertical toolbar */}
-          {isGhostMode && (
-            <div
-              className="mb-1.5 pointer-events-none select-none bg-white/70 text-gray-800 p-1 rounded-full shadow border border-white/50 animate-pulse flex items-center justify-center w-7 h-7"
-              title="Ghost Mode Active (Win + Alt + H)"
-            >
-              <Ghost size={14} />
-            </div>
-          )}
-
-          {/* Vertical Pill Stack */}
-          <div className="bg-white/60 hover:bg-white/75 backdrop-blur-md rounded-2xl shadow-xl border border-white/40 p-1.5 flex flex-col gap-2 transition-all">
-            {/* Hide UI */}
-            <button
-              onClick={() => setUiHidden(true)}
-              className="p-2 rounded-xl text-gray-700 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
-              title="Hide UI"
-            >
-              <Eye size={18} />
-            </button>
-
-            {/* Sound Mute/Unmute */}
-            <button
-              onClick={() => actions.setTtsEnabled(!state.ttsEnabled)}
-              className="p-2 rounded-xl text-gray-700 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
-              title={state.ttsEnabled ? "Mute Voice (TTS)" : "Unmute Voice"}
-            >
-              {state.ttsEnabled ? <Volume2 size={18} /> : <VolumeX size={18} className="text-red-500" />}
-            </button>
-
-            {/* Chat History */}
-            <button
-              onClick={() => setShowChatLog(!showChatLog)}
-              className={`p-2 rounded-xl active:scale-95 transition-all cursor-pointer ${
-                showChatLog ? 'bg-black text-white shadow-sm' : 'text-gray-700 hover:text-black hover:bg-black/5'
-              }`}
-              title="Toggle Chat History"
-            >
-              <RotateCcwClock size={18} />
-            </button>
-
-            {/* Settings */}
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              className="p-2 rounded-xl text-gray-700 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
-              title="Settings"
-            >
-              <Settings size={18} />
-            </button>
+      {/* Subtle Controls at bottom center when UI is hidden (Move + Show UI) */}
+      {uiHidden && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 px-2 py-1 rounded-full bg-white/30 hover:bg-white/85 text-gray-800 backdrop-blur-md opacity-30 hover:opacity-100 transition-all shadow-md border border-white/40 flex items-center gap-1.5 pointer-events-auto">
+          {/* Move / Drag Window when hidden */}
+          <div
+            style={{ "--wails-draggable": "drag" }}
+            className="p-1.5 rounded-full text-gray-700 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-grab active:cursor-grabbing"
+            title="Drag to move window"
+          >
+            <Move size={16} />
           </div>
+
+          {/* Show UI */}
+          <button
+            onClick={() => setUiHidden(false)}
+            className="p-1.5 rounded-full text-gray-700 hover:text-black hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+            title="Show UI"
+          >
+            <EyeOff size={16} />
+          </button>
         </div>
-      ) : (
-        /* Subtle Un-hide Button on the side when UI is hidden */
-        <button
-          onClick={() => setUiHidden(false)}
-          className={`fixed top-1/2 -translate-y-1/2 z-30 p-2 rounded-full bg-white/20 hover:bg-white/80 text-gray-800 backdrop-blur-sm opacity-20 hover:opacity-100 transition-all cursor-pointer shadow ${
-            toolbarPosition === 'left' ? 'left-3' : 'right-3'
-          }`}
-          title="Show UI"
-        >
-          <EyeOff size={18} />
-        </button>
       )}
 
       {/* Settings Overlay Modal */}
       <SettingsOverlay
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        toolbarPosition={toolbarPosition}
-        setToolbarPosition={setToolbarPosition}
         models={models}
         currentModelIndex={currentModelIndex}
         onSelectModel={(idx) => handleModelChange(idx)}

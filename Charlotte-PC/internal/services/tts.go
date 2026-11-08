@@ -7,10 +7,17 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
+	"time"
 )
 
+type TtsRequest struct {
+	Text string `json:"text"`
+	Sid  int    `json:"sid"`
+}
+
 type TtsService struct {
-	serverURL string
+	cfg *internal.Config
 }
 
 func NewTtsService(cfg *internal.Config) (*TtsService, error) {
@@ -18,32 +25,43 @@ func NewTtsService(cfg *internal.Config) (*TtsService, error) {
 		cfg = internal.GetConfig()
 	}
 	return &TtsService{
-		serverURL: cfg.BaseServerURL + "/api/tts",
+		cfg: cfg,
 	}, nil
 }
 
-func (s *TtsService) Generate(text string) ([]byte, error) {
-	payload := map[string]string{
-		"text": text,
+func (s *TtsService) Generate(text string, sid int) ([]byte, error) {
+	cfg := internal.GetConfig()
+	if cfg == nil {
+		cfg = s.cfg
+	}
+
+	if sid < 0 && cfg != nil {
+		sid = cfg.TtsSid
+	}
+
+	payload := TtsRequest{
+		Text: text,
+		Sid:  sid,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode request: %w", err)
 	}
 
-	resp, err := http.Post(s.serverURL, "application/json", bytes.NewBuffer(body))
+	endpoint := strings.TrimRight(cfg.BaseServerURL, "/") + "/api/tts"
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Post(endpoint, "application/json", bytes.NewBuffer(body))
 	if err != nil {
 		return nil, fmt.Errorf("fetch failed: %w", err)
 	}
-	defer func(){
-		err := resp.Body.Close()
-		if err != nil{
-			fmt.Println("Failed to close response body:", err)
-		}
+	defer func() {
+		_ = resp.Body.Close()
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("server returned status: %d", resp.StatusCode)
+		respBody, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("server returned status %d: %s", resp.StatusCode, string(respBody))
 	}
 
 	wavBytes, err := io.ReadAll(resp.Body)

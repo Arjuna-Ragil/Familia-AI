@@ -4,8 +4,6 @@ import { X, Sliders, User, Box, Server, Volume2, Plus, Trash2, Check, RefreshCw,
 export default function SettingsOverlay({
   isOpen,
   onClose,
-  toolbarPosition,
-  setToolbarPosition,
   models,
   currentModelIndex,
   onSelectModel,
@@ -30,6 +28,7 @@ export default function SettingsOverlay({
     searchServerUrl: 'http://localhost:8082',
     llmServerUrl: 'http://localhost:8080/v1/chat/completions',
     llmModel: 'gemma-4-E4B',
+    ttsSid: 0,
     persona: {
       characterName: 'Charlotte',
       userName: 'User',
@@ -71,6 +70,7 @@ export default function SettingsOverlay({
           setConfig(prev => ({
             ...prev,
             ...backendCfg,
+            ttsSid: backendCfg.ttsSid !== undefined ? backendCfg.ttsSid : (prev.ttsSid || 0),
             persona: {
               ...prev.persona,
               ...(backendCfg.persona || {})
@@ -219,12 +219,12 @@ export default function SettingsOverlay({
         await window.go.handlers.SettingsHandler.SaveConfig(config);
       }
       // 2. Simpan UI preferences ke localStorage
-      localStorage.setItem('charlotte_toolbar_pos', toolbarPosition);
       localStorage.setItem('charlotte_voice_vol', voiceVolume);
       localStorage.setItem('charlotte_voice_pitch', voicePitch);
       localStorage.setItem('charlotte_wakeword_sens', wakeWordSensitivity);
       localStorage.setItem('charlotte_wakeword', wakeWord || '');
       localStorage.setItem('charlotte_wakeword_enabled', wakeWordEnabled ? 'true' : 'false');
+      localStorage.setItem('charlotte_tts_sid', config.ttsSid !== undefined ? config.ttsSid : 0);
 
       if (onConfigSaved) {
         onConfigSaved(config);
@@ -284,33 +284,6 @@ export default function SettingsOverlay({
             </div>
 
             <div className="flex items-center justify-between">
-              <div>
-                <div className="font-medium text-gray-800">Toolbar Position</div>
-                <div className="text-xs text-gray-500">Side location for the floating navigation buttons</div>
-              </div>
-              <div className="flex bg-gray-100 p-0.5 rounded-lg border border-gray-200">
-                <button
-                  type="button"
-                  onClick={() => setToolbarPosition('left')}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                    toolbarPosition === 'left' ? 'bg-white shadow-sm text-gray-800 font-semibold' : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  Left
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setToolbarPosition('right')}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                    toolbarPosition === 'right' ? 'bg-white shadow-sm text-gray-800 font-semibold' : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  Right
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
               <div>
                 <div className="font-medium text-gray-800">Ghost Mode (Click-Through)</div>
                 <div className="text-xs text-gray-500">Shortcut: Win + Alt + H</div>
@@ -579,6 +552,26 @@ export default function SettingsOverlay({
                 onChange={(e) => setVoicePitch(parseInt(e.target.value, 10))}
                 className="w-full accent-black cursor-pointer"
               />
+            </div>
+
+            <div>
+              <div className="flex justify-between items-center text-xs mb-1">
+                <span className="font-medium text-gray-700">TTS Sound ID (SID)</span>
+                <span className="text-gray-500 font-mono">ID: {config.ttsSid ?? 0}</span>
+              </div>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={config.ttsSid ?? 0}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setConfig(prev => ({ ...prev, ttsSid: isNaN(val) ? 0 : Math.max(0, val) }));
+                }}
+                className="w-full px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 font-mono focus:outline-none focus:ring-1 focus:ring-black"
+                placeholder="0"
+              />
+              <p className="text-[11px] text-gray-500 mt-1">Speaker voice model ID for backend TTS (Default: 0).</p>
             </div>
 
             {/* Wake Word Preferences */}

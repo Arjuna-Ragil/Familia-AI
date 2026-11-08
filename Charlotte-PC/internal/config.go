@@ -36,6 +36,7 @@ type Config struct {
 	SearchServerURL string                     `json:"searchServerUrl"`
 	LlmServerURL    string                     `json:"llmServerUrl"`
 	LlmModel        string                     `json:"llmModel"`
+	TtsSid          int                        `json:"ttsSid"`
 	Persona         PersonaConfig              `json:"persona"`
 	MCPServers      map[string]MCPServerConfig `json:"mcpServers"`
 }
@@ -82,6 +83,7 @@ func LoadConfig() (*Config, error) {
 		SearchServerURL: getEnv("SEARCH_SERVER_URL", "http://localhost:8082"),
 		LlmServerURL:    getEnv("LLM_SERVER_URL", "http://localhost:8080/v1/chat/completions"),
 		LlmModel:        getEnv("LLM_MODEL", "gemma-4-E4B"),
+		TtsSid:          0,
 		Persona:         defaultPersona(),
 		MCPServers:      make(map[string]MCPServerConfig),
 	}

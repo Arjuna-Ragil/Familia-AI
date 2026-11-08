@@ -384,7 +384,9 @@ export function useCharlotteLogic() {
     if (!audioCtxRef.current) return;
     try {
       setIsSpeaking(true);
-      const base64Wav = await window.go.handlers.TtsHandler.GenerateAudio(text);
+      const savedSid = localStorage.getItem('charlotte_tts_sid');
+      const sid = savedSid !== null ? parseInt(savedSid, 10) : 0;
+      const base64Wav = await window.go.handlers.TtsHandler.GenerateAudio(text, isNaN(sid) ? 0 : sid);
       if (!base64Wav) {
         console.error("No audio returned from backend");
         setIsSpeaking(false);
