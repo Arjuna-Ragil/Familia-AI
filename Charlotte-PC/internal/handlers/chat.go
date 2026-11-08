@@ -1,8 +1,8 @@
 package handlers
 
 import (
-	"Charlotte/internal/dto"
-	"Charlotte/internal/services"
+	"Familia/internal/dto"
+	"Familia/internal/services"
 )
 
 type ChatHandler struct {

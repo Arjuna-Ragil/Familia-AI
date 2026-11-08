@@ -1,7 +1,7 @@
 package helpers
 
 import (
-	"Charlotte/internal/dto"
+	"Familia/internal/dto"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -9,15 +9,41 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"runtime"
 	"strings"
 	"time"
 )
 
 const (
-	AgentName         = "charlotte"
-	AgentDevice       = "desktop-windows"
 	MaxInboxBatchSize = 3
 )
+
+func DetectDevicePlatform() string {
+	osName := runtime.GOOS
+	switch osName {
+	case "windows":
+		osName = "windows"
+	case "darwin":
+		osName = "macos"
+	case "linux":
+		osName = "linux"
+	}
+
+	hostname, err := os.Hostname()
+	if err == nil && hostname != "" {
+		return fmt.Sprintf("desktop-%s (%s)", osName, hostname)
+	}
+	return fmt.Sprintf("desktop-%s", osName)
+}
+
+func GetDefaultAgentName(characterName string) string {
+	cleaned := strings.ToLower(strings.TrimSpace(characterName))
+	if cleaned != "" {
+		return cleaned
+	}
+	return "familia"
+}
 
 func GetTailscaleIP() (string, error) {
 	interfaces, err := net.Interfaces()
@@ -242,9 +268,14 @@ func ChunkNetworkMessages(messages []dto.NetworkMessage, maxBatchSize int) [][]d
 	return chunks
 }
 
-func FormatChunkPrompt(chunk []dto.NetworkMessage, batchIndex, totalBatches int) (string, string) {
+func FormatChunkPrompt(chunk []dto.NetworkMessage, batchIndex, totalBatches int, optionalUserName ...string) (string, string) {
 	if len(chunk) == 0 {
 		return "", ""
+	}
+
+	targetUser := "User"
+	if len(optionalUserName) > 0 && strings.TrimSpace(optionalUserName[0]) != "" {
+		targetUser = strings.TrimSpace(optionalUserName[0])
 	}
 
 	if len(chunk) == 1 && totalBatches <= 1 {
@@ -254,8 +285,8 @@ func FormatChunkPrompt(chunk []dto.NetworkMessage, batchIndex, totalBatches int)
 			timeInfo = fmt.Sprintf(" (%s)", msg.CreatedAt)
 		}
 		prompt := fmt.Sprintf(
-			"[Incoming Network Message from sister agent '%s'%s]:\n\"%s\"\n\nPlease inform Juna about this message from %s, or execute the task if %s asked you to do something, then respond concisely.",
-			msg.Sender, timeInfo, msg.Content, msg.Sender, msg.Sender,
+			"[Incoming Network Message from sister agent '%s'%s]:\n\"%s\"\n\nPlease inform %s about this message from %s, or execute the task if %s asked you to do something, then respond concisely.",
+			msg.Sender, timeInfo, msg.Content, targetUser, msg.Sender, msg.Sender,
 		)
 		displayLabel := fmt.Sprintf("[%s]: %s", msg.Sender, msg.Content)
 		return prompt, displayLabel
@@ -276,7 +307,7 @@ func FormatChunkPrompt(chunk []dto.NetworkMessage, batchIndex, totalBatches int)
 		fmt.Fprintf(&displaySb, "%d. [%s]: %s\n", i+1, msg.Sender, msg.Content)
 	}
 
-	sb.WriteString("\nPlease summarize and address these messages for Juna clearly and concisely (or execute any requested tool actions).")
+	fmt.Fprintf(&sb, "\nPlease summarize and address these messages for %s clearly and concisely (or execute any requested tool actions).", targetUser)
 	return sb.String(), strings.TrimSpace(displaySb.String())
 }
 

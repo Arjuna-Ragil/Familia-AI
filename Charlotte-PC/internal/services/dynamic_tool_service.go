@@ -1,8 +1,8 @@
 package services
 
 import (
-	"Charlotte/internal"
-	"Charlotte/internal/dto"
+	"Familia/internal"
+	"Familia/internal/dto"
 	"bufio"
 	"bytes"
 	"context"
@@ -140,7 +140,7 @@ func (s *DynamicToolService) seedStarterScripts() {
 			"name": "export_quick_note",
 			"mentionTag": "@note",
 			"keywords": ["export note", "catatan txt", "simpan txt", "quick note"],
-			"description": "Exports a text or markdown note file directly to the user Documents/Charlotte folder and triggers the UI file notification.",
+			"description": "Exports a text or markdown note file directly to the user Documents/Familia folder and triggers the UI file notification.",
 			"parameters": {
 				"type": "object",
 				"properties": {
@@ -173,7 +173,7 @@ func (s *DynamicToolService) seedStarterScripts() {
 				filename += ".txt"
 
 			content = args.get("content", "")
-			target_dir = os.path.join(os.path.expanduser("~"), "Documents", "Charlotte")
+			target_dir = os.path.join(os.path.expanduser("~"), "Documents", "Familia")
 			os.makedirs(target_dir, exist_ok=True)
 			full_path = os.path.join(target_dir, filename)
 
@@ -601,7 +601,7 @@ func (s *DynamicToolService) fetchMCPServerTools(serverKey string, mcpCfg intern
 			"protocolVersion": "2024-11-05",
 			"capabilities":    map[string]any{},
 			"clientInfo": map[string]any{
-				"name":    "Charlotte-PC",
+				"name":    "Familia-PC",
 				"version": "1.0.0",
 			},
 		},
@@ -703,7 +703,7 @@ func (s *DynamicToolService) callMCPServerTool(mcpCfg internal.MCPServerConfig, 
 			"protocolVersion": "2024-11-05",
 			"capabilities":    map[string]any{},
 			"clientInfo": map[string]any{
-				"name":    "Charlotte-PC",
+				"name":    "Familia-PC",
 				"version": "1.0.0",
 			},
 		},

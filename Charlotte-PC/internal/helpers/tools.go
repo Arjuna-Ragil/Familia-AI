@@ -1,8 +1,8 @@
 package helpers
 
 import (
-	"Charlotte/internal"
-	"Charlotte/internal/dto"
+	"Familia/internal"
+	"Familia/internal/dto"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -232,7 +232,7 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		if err != nil {
 			homeDir = "."
 		}
-		targetDir := filepath.Join(homeDir, "Documents", "Charlotte")
+		targetDir := filepath.Join(homeDir, "Documents", "Familia")
 		if err := os.MkdirAll(targetDir, 0755); err != nil {
 			return "Error creating directory for documents: " + err.Error()
 		}
@@ -262,7 +262,8 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		receiver := args["receiver"]
 		content := args["content"]
 
-		resMsg, err := SendMessageToAgent(serverURL, AgentName, receiver, content)
+		senderName := cfg.GetAgentName()
+		resMsg, err := SendMessageToAgent(serverURL, senderName, receiver, content)
 		if err != nil {
 			return "Error sending message to agent: " + err.Error()
 		}

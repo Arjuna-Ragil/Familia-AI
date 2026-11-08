@@ -1,9 +1,9 @@
 package services
 
 import (
-	"Charlotte/internal"
-	"Charlotte/internal/dto"
-	"Charlotte/internal/helpers"
+	"Familia/internal"
+	"Familia/internal/dto"
+	"Familia/internal/helpers"
 	"bytes"
 	"context"
 	"encoding/json"

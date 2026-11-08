@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -39,6 +40,49 @@ type Config struct {
 	TtsSid          int                        `json:"ttsSid"`
 	Persona         PersonaConfig              `json:"persona"`
 	MCPServers      map[string]MCPServerConfig `json:"mcpServers"`
+	AgentName       string                     `json:"agentName,omitempty"`
+	DeviceName      string                     `json:"deviceName,omitempty"`
+}
+
+func (c *Config) GetAgentName() string {
+	if c != nil {
+		if strings.TrimSpace(c.AgentName) != "" {
+			return strings.ToLower(strings.TrimSpace(c.AgentName))
+		}
+		if strings.TrimSpace(c.Persona.CharacterName) != "" {
+			return strings.ToLower(strings.TrimSpace(c.Persona.CharacterName))
+		}
+	}
+	return "Familia"
+}
+
+func (c *Config) GetDeviceName() string {
+	if c != nil && strings.TrimSpace(c.DeviceName) != "" {
+		return strings.TrimSpace(c.DeviceName)
+	}
+
+	osName := runtime.GOOS
+	switch osName {
+	case "windows":
+		osName = "windows"
+	case "darwin":
+		osName = "macos"
+	case "linux":
+		osName = "linux"
+	}
+
+	hostname, err := os.Hostname()
+	if err == nil && hostname != "" {
+		return fmt.Sprintf("desktop-%s (%s)", osName, hostname)
+	}
+	return fmt.Sprintf("desktop-%s", osName)
+}
+
+func (c *Config) GetUserName() string {
+	if c != nil && strings.TrimSpace(c.Persona.UserName) != "" {
+		return strings.TrimSpace(c.Persona.UserName)
+	}
+	return "User"
 }
 
 var (
@@ -62,8 +106,8 @@ func getEnv(key, fallback string) string {
 
 func defaultPersona() PersonaConfig {
 	return PersonaConfig{
-		CharacterName:   "Charlotte",
-		UserName:        "Juna",
+		CharacterName:   "Familia",
+		UserName:        "User",
 		Personality:     "Caring, smart, kinda shy, but still wants to open up. Slightly likes the user. Warm and conversational, not rigid.",
 		Appearance:      "Dark hair with pinkish color gradient flowing down, glasses with pink shaded lenses, and a pink bowtie in hair.",
 		RolePurpose:     "Help and assist in day-to-day activities, coding, studying, or general tasks.",
@@ -101,10 +145,10 @@ func LoadConfig() (*Config, error) {
 		cfg.MCPServers = make(map[string]MCPServerConfig)
 	}
 	if strings.TrimSpace(cfg.Persona.CharacterName) == "" {
-		cfg.Persona.CharacterName = "Charlotte"
+		cfg.Persona.CharacterName = "Familia"
 	}
 	if strings.TrimSpace(cfg.Persona.UserName) == "" {
-		cfg.Persona.UserName = "Juna"
+		cfg.Persona.UserName = "User"
 	}
 
 	AppConfig = cfg
@@ -124,10 +168,10 @@ func SaveConfig(newCfg *Config) error {
 	}
 
 	if strings.TrimSpace(newCfg.Persona.CharacterName) == "" {
-		newCfg.Persona.CharacterName = "Charlotte"
+		newCfg.Persona.CharacterName = "Familia"
 	}
 	if strings.TrimSpace(newCfg.Persona.UserName) == "" {
-		newCfg.Persona.UserName = "Juna"
+		newCfg.Persona.UserName = "User"
 	}
 
 	data, err := json.MarshalIndent(newCfg, "", "  ")
@@ -160,7 +204,7 @@ func (c *Config) BuildSystemPrompt() string {
 	configMu.RLock()
 	charName := strings.TrimSpace(c.Persona.CharacterName)
 	if charName == "" {
-		charName = "Charlotte"
+		charName = "Familia"
 	}
 	userName := strings.TrimSpace(c.Persona.UserName)
 	if userName == "" {

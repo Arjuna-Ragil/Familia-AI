@@ -8,6 +8,8 @@ export default function NetworkSection({
   const [copied, setCopied] = useState(false);
 
   const {
+    agentName = '',
+    deviceName = '',
     tailscaleIp = '',
     serverUrl = '',
     serverOnline = false,
@@ -32,6 +34,11 @@ export default function NetworkSection({
         <div className="flex items-center gap-2 font-semibold text-gray-700">
           <Radio size={15} />
           <span>Familia Network & Mesh</span>
+          {agentName && (
+            <span className="text-[11px] font-normal text-gray-500 font-mono">
+              ({agentName} @ {deviceName || 'desktop'})
+            </span>
+          )}
         </div>
         {onRefresh && (
           <button
@@ -145,7 +152,8 @@ export default function NetworkSection({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {agents.map((agent) => {
               const isOnline = agent.status?.toLowerCase() === 'online';
-              const isSelf = agent.name?.toLowerCase() === 'charlotte';
+              const currentSelfName = (agentName || 'familia').toLowerCase();
+              const isSelf = agent.name?.toLowerCase() === currentSelfName;
 
               return (
                 <div

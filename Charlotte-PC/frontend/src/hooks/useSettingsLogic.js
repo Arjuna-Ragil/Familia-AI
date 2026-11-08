@@ -44,6 +44,8 @@ export function useSettingsLogic({
   const [isImporting, setIsImporting] = useState(false);
 
   const [networkStatus, setNetworkStatus] = useState({
+    agentName: '',
+    deviceName: '',
     tailscaleIp: '',
     serverUrl: '',
     serverOnline: false,
@@ -98,6 +100,8 @@ export function useSettingsLogic({
 
       if (status) {
         setNetworkStatus({
+          agentName: status.agentName || config.persona?.characterName || 'Familia',
+          deviceName: status.deviceName || '',
           tailscaleIp: status.tailscaleIp || '',
           serverUrl: status.serverUrl || config.baseServerUrl || '',
           serverOnline: Boolean(status.serverOnline),

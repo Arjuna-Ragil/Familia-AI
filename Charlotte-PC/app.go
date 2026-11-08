@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"unsafe"
 
-	"Charlotte/internal"
-	"Charlotte/internal/services"
+	"Familia/internal"
+	"Familia/internal/services"
 
 	"github.com/lxn/win"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -67,7 +67,7 @@ func (a *App) startup(ctx context.Context) {
 		a.networkService.StartLifecycle(ctx)
 	}
 
-	title, err := syscall.UTF16PtrFromString("Charlotte")
+	title, err := syscall.UTF16PtrFromString("Familia")
 	if err != nil{
 		fmt.Println("failed to get window title: ", err)
 	}

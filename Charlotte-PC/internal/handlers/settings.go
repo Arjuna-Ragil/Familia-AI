@@ -1,8 +1,8 @@
 package handlers
 
 import (
-	"Charlotte/internal"
-	"Charlotte/internal/services"
+	"Familia/internal"
+	"Familia/internal/services"
 	"fmt"
 	"net/http"
 	"strings"

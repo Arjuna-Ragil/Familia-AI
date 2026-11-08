@@ -1,9 +1,9 @@
 package services
 
 import (
-	"Charlotte/internal"
-	"Charlotte/internal/dto"
-	"Charlotte/internal/helpers"
+	"Familia/internal"
+	"Familia/internal/dto"
+	"Familia/internal/helpers"
 	"context"
 	"fmt"
 	"log"
@@ -17,6 +17,8 @@ import (
 )
 
 type NetworkStatus struct {
+	AgentName    string          `json:"agentName"`
+	DeviceName   string          `json:"deviceName"`
 	TailscaleIP  string          `json:"tailscaleIp"`
 	ServerURL    string          `json:"serverUrl"`
 	ServerOnline bool            `json:"serverOnline"`
@@ -56,14 +58,17 @@ func (s *NetworkService) StartLifecycle(ctx context.Context) {
 	go func() {
 		log.Println("[Network] Starting Familia-AI network...")
 
-		ip, err := helpers.RegisterAgent(s.cfg.BaseServerURL, helpers.AgentName, helpers.AgentDevice)
+		agentName := s.cfg.GetAgentName()
+		deviceName := s.cfg.GetDeviceName()
+
+		ip, err := helpers.RegisterAgent(s.cfg.BaseServerURL, agentName, deviceName)
 		if err != nil {
 			log.Printf("[Network] Warning: %v", err)
 		} else {
 			s.mu.Lock()
 			s.tailscaleIP = ip
 			s.mu.Unlock()
-			log.Printf("[Network] Agent registered to Familia-AI Central Network (Tailscale IP: %s)", ip)
+			log.Printf("[Network] Agent '%s' on '%s' registered to Familia-AI Central Network (Tailscale IP: %s)", agentName, deviceName, ip)
 		}
 
 		s.ProcessPendingInbox()
@@ -72,7 +77,10 @@ func (s *NetworkService) StartLifecycle(ctx context.Context) {
 }
 
 func (s *NetworkService) ProcessPendingInbox() {
-	messages, err := helpers.FetchInboxMessages(s.cfg.BaseServerURL, helpers.AgentName)
+	agentName := s.cfg.GetAgentName()
+	userName := s.cfg.GetUserName()
+
+	messages, err := helpers.FetchInboxMessages(s.cfg.BaseServerURL, agentName)
 	if err != nil {
 		log.Printf("[Network] Failed to grab messages: %v", err)
 		return
@@ -88,7 +96,7 @@ func (s *NetworkService) ProcessPendingInbox() {
 		len(messages), len(chunks), helpers.MaxInboxBatchSize)
 
 	for i, chunk := range chunks {
-		prompt, displayLabel := helpers.FormatChunkPrompt(chunk, i+1, len(chunks))
+		prompt, displayLabel := helpers.FormatChunkPrompt(chunk, i+1, len(chunks), userName)
 		payload := map[string]any{
 			"prompt":       prompt,
 			"displayLabel": displayLabel,
@@ -102,7 +110,10 @@ func (s *NetworkService) ProcessPendingInbox() {
 }
 
 func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
-	wsURL, originURL, err := buildWSURL(s.cfg.BaseServerURL, helpers.AgentName)
+	agentName := s.cfg.GetAgentName()
+	userName := s.cfg.GetUserName()
+
+	wsURL, originURL, err := buildWSURL(s.cfg.BaseServerURL, agentName)
 	if err != nil {
 		log.Printf("[Network] Failed to build WebSocket URL: %v", err)
 		return
@@ -161,7 +172,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 			}
 
 			log.Printf("[Network] Receive incoming message from '%s': %s", incomingMsg.Sender, incomingMsg.Content)
-			prompt, displayLabel := helpers.FormatChunkPrompt([]dto.NetworkMessage{incomingMsg}, 1, 1)
+			prompt, displayLabel := helpers.FormatChunkPrompt([]dto.NetworkMessage{incomingMsg}, 1, 1, userName)
 			payload := map[string]any{
 				"prompt":       prompt,
 				"displayLabel": displayLabel,
@@ -246,6 +257,8 @@ func (s *NetworkService) GetNetworkStatus() NetworkStatus {
 	}
 
 	return NetworkStatus{
+		AgentName:    s.cfg.GetAgentName(),
+		DeviceName:   s.cfg.GetDeviceName(),
 		TailscaleIP:  tsIP,
 		ServerURL:    s.cfg.BaseServerURL,
 		ServerOnline: serverOnline,
@@ -256,7 +269,9 @@ func (s *NetworkService) GetNetworkStatus() NetworkStatus {
 }
 
 func (s *NetworkService) RefreshNetwork() NetworkStatus {
-	if ip, err := helpers.RegisterAgent(s.cfg.BaseServerURL, helpers.AgentName, helpers.AgentDevice); err == nil {
+	agentName := s.cfg.GetAgentName()
+	deviceName := s.cfg.GetDeviceName()
+	if ip, err := helpers.RegisterAgent(s.cfg.BaseServerURL, agentName, deviceName); err == nil {
 		s.mu.Lock()
 		s.tailscaleIP = ip
 		s.mu.Unlock()
@@ -265,7 +280,7 @@ func (s *NetworkService) RefreshNetwork() NetworkStatus {
 }
 
 func (s *NetworkService) SendMessage(receiver, content string) (string, error) {
-	return helpers.SendMessageToAgent(s.cfg.BaseServerURL, helpers.AgentName, receiver, content)
+	return helpers.SendMessageToAgent(s.cfg.BaseServerURL, s.cfg.GetAgentName(), receiver, content)
 }
 
 func buildWSURL(baseServerURL, agentName string) (string, string, error) {

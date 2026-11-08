@@ -4,9 +4,9 @@ import (
 	"embed"
 	"log"
 
-	"Charlotte/internal"
-	"Charlotte/internal/handlers"
-	"Charlotte/internal/services"
+	"Familia/internal"
+	"Familia/internal/handlers"
+	"Familia/internal/services"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -47,7 +47,7 @@ func main() {
 
 	// Create application with options
 	err = wails.Run(&options.App{
-		Title:       "Charlotte",
+		Title:       "Familia",
 		Width:       400,
 		Height:      500,
 		MinWidth:    400,
