@@ -71,7 +71,6 @@ func defaultPersona() PersonaConfig {
 	}
 }
 
-// LoadConfig memuat konfigurasi dari config.json. Jika belum ada, baca dari .env / default lalu simpan.
 func LoadConfig() (*Config, error) {
 	configMu.Lock()
 	defer configMu.Unlock()
@@ -93,7 +92,6 @@ func LoadConfig() (*Config, error) {
 			log.Printf("[Config] Peringatan: gagal parse %s: %v, memakai konfigurasi default.", ConfigFileName, err)
 		}
 	} else {
-		// Buat config.json awal jika belum tersedia
 		if savedData, err := json.MarshalIndent(cfg, "", "  "); err == nil {
 			_ = os.WriteFile(ConfigFileName, savedData, 0644)
 		}
@@ -102,8 +100,6 @@ func LoadConfig() (*Config, error) {
 	if cfg.MCPServers == nil {
 		cfg.MCPServers = make(map[string]MCPServerConfig)
 	}
-
-	// Pastikan field persona tidak kosong
 	if strings.TrimSpace(cfg.Persona.CharacterName) == "" {
 		cfg.Persona.CharacterName = "Charlotte"
 	}
@@ -115,7 +111,6 @@ func LoadConfig() (*Config, error) {
 	return AppConfig, nil
 }
 
-// SaveConfig memperbarui konfigurasi di memori dan menyimpannya ke config.json.
 func SaveConfig(newCfg *Config) error {
 	configMu.Lock()
 	defer configMu.Unlock()
@@ -149,7 +144,6 @@ func SaveConfig(newCfg *Config) error {
 	return nil
 }
 
-// GetConfig mengembalikan pointer konfigurasi aktif.
 func GetConfig() *Config {
 	configMu.RLock()
 	if AppConfig != nil {
@@ -162,7 +156,6 @@ func GetConfig() *Config {
 	return cfg
 }
 
-// BuildSystemPrompt menggabungkan input 6 field Persona dengan Aturan Baku Engine.
 func (c *Config) BuildSystemPrompt() string {
 	configMu.RLock()
 	charName := strings.TrimSpace(c.Persona.CharacterName)
@@ -194,7 +187,6 @@ func (c *Config) BuildSystemPrompt() string {
 		fmt.Fprintf(&sb, "Additional Guidelines: %s\n", additional)
 	}
 
-	// Aturan Baku Mesin (Immutable Engine Operating Rules)
 	sb.WriteString(`
 --- ENGINE OPERATING RULES ---
 1. You will sometimes be asked something; keep your answers conversational, natural, and never overly informational unless asked.
@@ -206,6 +198,5 @@ func (c *Config) BuildSystemPrompt() string {
 7. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
 8. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses.
 `)
-
 	return sb.String()
 }

@@ -21,6 +21,5 @@ func (h *TtsHandler) GenerateAudio(text string, sid int) (string, error) {
 		return "", err
 	}
 
-	// Encode to base64 so frontend can easily use it in an audio tag or fetch
 	return base64.StdEncoding.EncodeToString(wavBytes), nil
 }

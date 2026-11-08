@@ -74,4 +74,3 @@ func (h *SettingsHandler) TestConnection(rawURL string) (bool, string) {
 
 	return true, fmt.Sprintf("Berhasil terhubung (Status: %d %s)", resp.StatusCode, resp.Status)
 }
-

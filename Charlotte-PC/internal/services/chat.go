@@ -117,7 +117,6 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		return "", err
 	}
 
-	// Filter & injeksi On-Demand Dynamic Tools (Local Scripts + MCP) berdasarkan trigger pada prompt user
 	dynamicTools := GetDynamicToolService().MatchToolsForPrompt(prompt)
 	if len(dynamicTools) > 0 {
 		tools = append(tools, dynamicTools...)

@@ -28,29 +28,23 @@ type ModelService struct {
 }
 
 func resolveModelsDir() string {
-	// 1. Cek folder models di working directory saat ini
 	if info, err := os.Stat("models"); err == nil && info.IsDir() {
 		abs, _ := filepath.Abs("models")
 		return abs
 	}
 
-	// 2. Cek folder models relatif terhadap file executable
 	if exePath, err := os.Executable(); err == nil {
 		exeDir := filepath.Dir(exePath)
 		candidate := filepath.Join(exeDir, "models")
 		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
 			return candidate
 		}
-
-		// Cek jika executable berjalan di dalam build/bin
 		parentCandidate := filepath.Join(exeDir, "..", "..", "models")
 		if info, err := os.Stat(parentCandidate); err == nil && info.IsDir() {
 			abs, _ := filepath.Abs(parentCandidate)
 			return abs
 		}
 	}
-
-	// Fallback: buat folder models di CWD
 	_ = os.MkdirAll("models", 0755)
 	abs, _ := filepath.Abs("models")
 	return abs
@@ -64,10 +58,9 @@ func NewModelService() *ModelService {
 	}
 }
 
-// ServeHTTP menyajikan file model .vrm via HTTP route /models/{filename}
 func (s *ModelService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if strings.HasPrefix(r.URL.Path, "/models/") {
-		fileName := strings.TrimPrefix(r.URL.Path, "/models/")
+	if after, ok :=strings.CutPrefix(r.URL.Path, "/models/"); ok  {
+		fileName := after
 		if unescaped, err := url.PathUnescape(fileName); err == nil {
 			fileName = unescaped
 		}
@@ -82,7 +75,6 @@ func (s *ModelService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-// GetModels membaca seluruh file .vrm yang tersimpan di direktori models.
 func (s *ModelService) GetModels() ([]ModelInfo, error) {
 	if err := os.MkdirAll(s.modelsDir, 0755); err != nil {
 		return nil, err
@@ -109,7 +101,6 @@ func (s *ModelService) GetModels() ([]ModelInfo, error) {
 
 			displayName := strings.TrimSuffix(name, filepath.Ext(name))
 			fullPath := filepath.Join(s.modelsDir, name)
-			// URL diakses oleh browser melalui /models/{filename}
 			modelURL := "/models/" + url.PathEscape(name)
 
 			models = append(models, ModelInfo{
@@ -126,8 +117,6 @@ func (s *ModelService) GetModels() ([]ModelInfo, error) {
 	return models, nil
 }
 
-// ImportModel membuka Native File Dialog Windows, menyalin file .vrm ke folder models,
-// dan mengembalikan daftar model yang sudah diperbarui.
 func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf("context Wails belum tersedia")
@@ -148,7 +137,6 @@ func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 	}
 
 	if selectedPath == "" {
-		// User membatalkan pemilihan file
 		return s.GetModels()
 	}
 
@@ -159,7 +147,6 @@ func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 	fileName := filepath.Base(selectedPath)
 	destPath := filepath.Join(s.modelsDir, fileName)
 
-	// Baca file sumber
 	srcFile, err := os.Open(selectedPath)
 	if err != nil {
 		return nil, fmt.Errorf("gagal membaca file model sumber: %w", err)
@@ -168,7 +155,6 @@ func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 		_ = srcFile.Close()
 	}()
 
-	// Tulis file tujuan
 	destFile, err := os.Create(destPath)
 	if err != nil {
 		return nil, fmt.Errorf("gagal membuat file tujuan di folder models: %w", err)
@@ -185,8 +171,6 @@ func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 	return s.GetModels()
 }
 
-// GetModelBase64 membaca file model .vrm dan mengembalikannya dalam bentuk base64 string
-// untuk dimuat dengan aman oleh browser sebagai Blob URL (menghindari error 404 HTML pada Vite dev server).
 func (s *ModelService) GetModelBase64(fileName string) (string, error) {
 	cleanName := filepath.Base(fileName)
 	if !strings.HasSuffix(strings.ToLower(cleanName), ".vrm") {
@@ -202,7 +186,6 @@ func (s *ModelService) GetModelBase64(fileName string) (string, error) {
 	return base64.StdEncoding.EncodeToString(data), nil
 }
 
-// DeleteModel menghapus model dari folder models.
 func (s *ModelService) DeleteModel(fileName string) error {
 	cleanName := filepath.Base(fileName)
 	if !strings.HasSuffix(strings.ToLower(cleanName), ".vrm") {

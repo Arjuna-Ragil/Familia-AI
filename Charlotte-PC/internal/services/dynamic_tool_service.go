@@ -544,7 +544,7 @@ func (s *DynamicToolService) runPolyglotScript(tool CustomToolMeta, rawArgs stri
 	return outStr
 }
 
-// --- MCP (Model Context Protocol) JSON-RPC 2.0 Stdio Client ---
+// MCP (Model Context Protocol)
 
 type jsonRPCRequest struct {
 	JSONRPC string `json:"jsonrpc"`

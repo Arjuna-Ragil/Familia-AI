@@ -13,23 +13,17 @@ import (
 	"github.com/ledongthuc/pdf"
 )
 
-// ExtractDocumentText extracts plain text from a base64 encoded document.
-// Supports .docx, .pdf, and plain text files (.txt, .md, .json, .csv, .log, etc.).
 func ExtractDocumentText(base64Data, fileName string, maxChars int) (string, error) {
 	if base64Data == "" {
 		return "", fmt.Errorf("empty document data")
 	}
-
-	// Strip data URL prefix if present (e.g. "data:application/pdf;base64,...")
 	if idx := strings.Index(base64Data, ","); idx != -1 {
 		base64Data = base64Data[idx+1:]
 	}
-
 	fileBytes, err := base64.StdEncoding.DecodeString(base64Data)
 	if err != nil {
 		return "", fmt.Errorf("failed to decode base64 document: %w", err)
 	}
-
 	ext := strings.ToLower(filepath.Ext(fileName))
 	var extracted string
 
@@ -39,25 +33,20 @@ func ExtractDocumentText(base64Data, fileName string, maxChars int) (string, err
 		if err != nil {
 			return "", fmt.Errorf("failed to parse Word (.docx) file: %w", err)
 		}
-
 	case ".pdf":
 		extracted, err = extractTextFromPdf(fileBytes)
 		if err != nil {
 			return "", fmt.Errorf("failed to parse PDF file: %w", err)
 		}
-
 	default:
-		// Treat as plain text (.txt, .md, .json, .csv, .log, code files, etc.)
 		extracted = string(fileBytes)
 	}
 
-	// Clean excessive blank lines
 	extracted = strings.TrimSpace(extracted)
 	if extracted == "" {
 		return "", fmt.Errorf("dokumen '%s' tidak mengandung teks yang dapat dibaca", fileName)
 	}
 
-	// Apply max character safety cap
 	if maxChars > 0 && len(extracted) > maxChars {
 		extracted = extracted[:maxChars] + fmt.Sprintf(
 			"\n\n[Catatan: Dokumen '%s' terlalu panjang. Hanya menampilkan %d karakter pertama / ~15 halaman]",
@@ -68,7 +57,6 @@ func ExtractDocumentText(base64Data, fileName string, maxChars int) (string, err
 	return extracted, nil
 }
 
-// extractTextFromDocx extracts text from a .docx file in memory using standard archive/zip and encoding/xml.
 func extractTextFromDocx(data []byte) (string, error) {
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -82,7 +70,6 @@ func extractTextFromDocx(data []byte) (string, error) {
 			break
 		}
 	}
-
 	if docXmlFile == nil {
 		return "", fmt.Errorf("word/document.xml not found in .docx archive")
 	}
@@ -98,7 +85,6 @@ func extractTextFromDocx(data []byte) (string, error) {
 	decoder := xml.NewDecoder(rc)
 	var sb strings.Builder
 	inParagraph := false
-
 	for {
 		token, err := decoder.Token()
 		if err != nil {
@@ -107,7 +93,6 @@ func extractTextFromDocx(data []byte) (string, error) {
 			}
 			return "", err
 		}
-
 		switch elem := token.(type) {
 		case xml.StartElement:
 			switch elem.Name.Local {
@@ -121,7 +106,6 @@ func extractTextFromDocx(data []byte) (string, error) {
 			case "tab":
 				sb.WriteString("\t")
 			case "tc":
-				// Table cell separation
 				sb.WriteString(" ")
 			}
 		case xml.EndElement:
@@ -136,14 +120,12 @@ func extractTextFromDocx(data []byte) (string, error) {
 	return sb.String(), nil
 }
 
-// extractTextFromPdf extracts plain text from PDF bytes using github.com/ledongthuc/pdf.
 func extractTextFromPdf(data []byte) (string, error) {
 	pdfReader, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return "", err
 	}
 
-	// Try reader.GetPlainText() first
 	plainTextReader, err := pdfReader.GetPlainText()
 	if err == nil && plainTextReader != nil {
 		var buf bytes.Buffer
@@ -152,7 +134,6 @@ func extractTextFromPdf(data []byte) (string, error) {
 		}
 	}
 
-	// Fallback: iterate over pages
 	var sb strings.Builder
 	numPages := pdfReader.NumPage()
 	for i := 1; i <= numPages; i++ {
@@ -169,4 +150,3 @@ func extractTextFromPdf(data []byte) (string, error) {
 
 	return sb.String(), nil
 }
-
