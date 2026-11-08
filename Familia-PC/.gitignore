@@ -4,8 +4,8 @@ frontend/dist
 memories/
 *.dll
 *.onnx
-model
 .env
 config.json
 models
 scripts
+func_test.go
