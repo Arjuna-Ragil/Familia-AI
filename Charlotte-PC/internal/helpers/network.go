@@ -22,7 +22,7 @@ const (
 func GetTailscaleIP() (string, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
-		return "", fmt.Errorf("gagal membaca network interface: %w", err)
+		return "", fmt.Errorf("failed to read network interface: %w", err)
 	}
 
 	for _, iface := range interfaces {
@@ -62,7 +62,7 @@ func GetTailscaleIP() (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("IP Tailscale tidak ditemukan (pastikan Tailscale sudah aktif)")
+	return "", fmt.Errorf("didn't find Tailscale IP")
 }
 
 func RegisterAgent(serverURL, agentName, deviceName string) (string, error) {
@@ -86,7 +86,7 @@ func RegisterAgent(serverURL, agentName, deviceName string) (string, error) {
 	endpoint := strings.TrimRight(serverURL, "/") + "/api/net/register"
 	resp, err := client.Post(endpoint, "application/json", bytes.NewBuffer(bodyBytes))
 	if err != nil {
-		return tailscaleIP, fmt.Errorf("gagal menghubungi server registrasi: %w", err)
+		return tailscaleIP, fmt.Errorf("failed to contact network server: %w", err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -94,7 +94,7 @@ func RegisterAgent(serverURL, agentName, deviceName string) (string, error) {
 
 	if resp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(resp.Body)
-		return tailscaleIP, fmt.Errorf("registrasi gagal (status %d): %s", resp.StatusCode, string(respBody))
+		return tailscaleIP, fmt.Errorf("registration failed (status %d): %s", resp.StatusCode, string(respBody))
 	}
 
 	return tailscaleIP, nil
@@ -105,7 +105,7 @@ func GetRegisteredAgents(serverURL string) ([]dto.AgentInfo, error) {
 	endpoint := strings.TrimRight(serverURL, "/") + "/api/net/agents"
 	resp, err := client.Get(endpoint)
 	if err != nil {
-		return nil, fmt.Errorf("gagal mengambil daftar agen: %w", err)
+		return nil, fmt.Errorf("failed to read agent list: %w", err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -113,12 +113,12 @@ func GetRegisteredAgents(serverURL string) ([]dto.AgentInfo, error) {
 
 	if resp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("server mengembalikan error (status %d): %s", resp.StatusCode, string(respBody))
+		return nil, fmt.Errorf("server return an error (status %d): %s", resp.StatusCode, string(respBody))
 	}
 
 	var data dto.AgentsResponse
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return nil, fmt.Errorf("gagal membaca response daftar agen: %w", err)
+		return nil, fmt.Errorf("failed to read agent list response: %w", err)
 	}
 
 	return data.Agents, nil
@@ -129,18 +129,18 @@ func SendMessageToAgent(serverURL, sender, receiver, content string) (string, er
 	contentClean := strings.TrimSpace(content)
 
 	if receiverClean == "" {
-		return "", fmt.Errorf("nama agen penerima (receiver) tidak boleh kosong")
+		return "", fmt.Errorf("receiver agent name cannot be empty")
 	}
 	if contentClean == "" {
-		return "", fmt.Errorf("isi pesan (content) tidak boleh kosong")
+		return "", fmt.Errorf("content cannot be empty")
 	}
 	if strings.EqualFold(receiverClean, sender) {
-		return "", fmt.Errorf("tidak dapat mengirim pesan jaringan ke diri sendiri (%s)", sender)
+		return "", fmt.Errorf("cannot send network message to self (%s)", sender)
 	}
 
 	agents, err := GetRegisteredAgents(serverURL)
 	if err != nil {
-		return "", fmt.Errorf("gagal memeriksa daftar agen di server: %w", err)
+		return "", fmt.Errorf("failed to check agent list: %w", err)
 	}
 
 	var matchedAgent *dto.AgentInfo
@@ -158,9 +158,9 @@ func SendMessageToAgent(serverURL, sender, receiver, content string) (string, er
 
 	if matchedAgent == nil {
 		if len(availableNames) == 0 {
-			return fmt.Sprintf("Gagal mengirim pesan: Agen '%s' tidak terdaftar, dan belum ada agen lain yang terdaftar di jaringan Familia saat ini.", receiver), nil
+			return fmt.Sprintf("Failed to send message: Agent '%s' is not on the list, and no other agent is listed in this familia network right now.", receiver), nil
 		}
-		return fmt.Sprintf("Gagal mengirim pesan: Agen '%s' tidak ditemukan di jaringan Familia. Agen yang terdaftar saat ini: %s.", receiver, strings.Join(availableNames, ", ")), nil
+		return fmt.Sprintf("Falied to send message: Agent '%s' is not found on this familia network. The agents that are currently registered: %s.", receiver, strings.Join(availableNames, ", ")), nil
 	}
 
 	reqPayload := dto.SendMessageRequest{
@@ -170,14 +170,14 @@ func SendMessageToAgent(serverURL, sender, receiver, content string) (string, er
 	}
 	reqBytes, err := json.Marshal(reqPayload)
 	if err != nil {
-		return "", fmt.Errorf("gagal membuat payload pesan: %w", err)
+		return "", fmt.Errorf("failed to create message payload: %w", err)
 	}
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	endpoint := strings.TrimRight(serverURL, "/") + "/api/net/messages"
 	resp, err := client.Post(endpoint, "application/json", bytes.NewBuffer(reqBytes))
 	if err != nil {
-		return "", fmt.Errorf("gagal mengirim pesan ke server: %w", err)
+		return "", fmt.Errorf("failed to send message to network server: %w", err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -185,7 +185,7 @@ func SendMessageToAgent(serverURL, sender, receiver, content string) (string, er
 
 	bodyBytes, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("server menolak pengiriman pesan (status %d): %s", resp.StatusCode, string(bodyBytes))
+		return "", fmt.Errorf("server rejected message (status %d): %s", resp.StatusCode, string(bodyBytes))
 	}
 
 	var sendResp dto.SendMessageResponse
@@ -204,7 +204,7 @@ func FetchInboxMessages(serverURL, receiver string) ([]dto.NetworkMessage, error
 
 	resp, err := client.Get(endpoint)
 	if err != nil {
-		return nil, fmt.Errorf("gagal mengambil pesan inbox: %w", err)
+		return nil, fmt.Errorf("failed to fetch inbox messages: %w", err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -212,12 +212,12 @@ func FetchInboxMessages(serverURL, receiver string) ([]dto.NetworkMessage, error
 
 	if resp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("server mengembalikan error saat fetch inbox (status %d): %s", resp.StatusCode, string(respBody))
+		return nil, fmt.Errorf("server return an error while fetching inbox (status %d): %s", resp.StatusCode, string(respBody))
 	}
 
 	var inboxResp dto.InboxResponse
 	if err := json.NewDecoder(resp.Body).Decode(&inboxResp); err != nil {
-		return nil, fmt.Errorf("gagal membaca response inbox: %w", err)
+		return nil, fmt.Errorf("failed to read inbox response: %w", err)
 	}
 
 	return inboxResp.Messages, nil
@@ -257,7 +257,7 @@ func FormatChunkPrompt(chunk []dto.NetworkMessage, batchIndex, totalBatches int)
 			"[Incoming Network Message from sister agent '%s'%s]:\n\"%s\"\n\nPlease inform Juna about this message from %s, or execute the task if %s asked you to do something, then respond concisely.",
 			msg.Sender, timeInfo, msg.Content, msg.Sender, msg.Sender,
 		)
-		displayLabel := fmt.Sprintf("📩 [%s]: %s", msg.Sender, msg.Content)
+		displayLabel := fmt.Sprintf("[%s]: %s", msg.Sender, msg.Content)
 		return prompt, displayLabel
 	}
 
@@ -265,7 +265,7 @@ func FormatChunkPrompt(chunk []dto.NetworkMessage, batchIndex, totalBatches int)
 	var displaySb strings.Builder
 
 	fmt.Fprintf(&sb, "[Pending Inbox Messages - Batch %d of %d (%d messages received while you were offline)]:\n", batchIndex, totalBatches, len(chunk))
-	fmt.Fprintf(&displaySb, "📬 Inbox (Batch %d/%d):\n", batchIndex, totalBatches)
+	fmt.Fprintf(&displaySb, "Inbox (Batch %d/%d):\n", batchIndex, totalBatches)
 
 	for i, msg := range chunk {
 		timeInfo := ""

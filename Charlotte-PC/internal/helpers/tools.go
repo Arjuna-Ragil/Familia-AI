@@ -26,14 +26,6 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 	searchURL := cfg.SearchServerURL
 
 	switch toolCall.Function.Name {
-	case "get_weather":
-		var args map[string]string
-		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
-			location := args["location"]
-			return fmt.Sprintf("The weather in %s is currently 72°F and sunny.", location)
-		}
-		return "Error parsing location"
-
 	case "open_app":
 		var args map[string]string
 		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {

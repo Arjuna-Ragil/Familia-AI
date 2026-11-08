@@ -54,16 +54,16 @@ func (s *NetworkService) StartLifecycle(ctx context.Context) {
 	}
 
 	go func() {
-		log.Println("[Network] Memulai siklus hidup jaringan Familia-AI untuk Charlotte...")
+		log.Println("[Network] Starting Familia-AI network...")
 
 		ip, err := helpers.RegisterAgent(s.cfg.BaseServerURL, helpers.AgentName, helpers.AgentDevice)
 		if err != nil {
-			log.Printf("[Network] Peringatan Registrasi: %v", err)
+			log.Printf("[Network] Warning: %v", err)
 		} else {
 			s.mu.Lock()
 			s.tailscaleIP = ip
 			s.mu.Unlock()
-			log.Printf("[Network] Charlotte berhasil teregistrasi di Kantor Pos (IP Tailscale: %s)", ip)
+			log.Printf("[Network] Agent registered to Familia-AI Central Network (Tailscale IP: %s)", ip)
 		}
 
 		s.ProcessPendingInbox()
@@ -74,17 +74,17 @@ func (s *NetworkService) StartLifecycle(ctx context.Context) {
 func (s *NetworkService) ProcessPendingInbox() {
 	messages, err := helpers.FetchInboxMessages(s.cfg.BaseServerURL, helpers.AgentName)
 	if err != nil {
-		log.Printf("[Network] Gagal mengambil inbox saat startup: %v", err)
+		log.Printf("[Network] Failed to grab messages: %v", err)
 		return
 	}
 
 	if len(messages) == 0 {
-		log.Println("[Network] Kotak surat (inbox) kosong, tidak ada pesan tertunda.")
+		log.Println("[Network] Inbox is empty, no pending messages.")
 		return
 	}
 
 	chunks := helpers.ChunkNetworkMessages(messages, helpers.MaxInboxBatchSize)
-	log.Printf("[Network] Ditemukan %d pesan tertunda di inbox -> dipecah menjadi %d batch (maks %d pesan/batch).",
+	log.Printf("[Network] Found %d unread message in the inbox -> broken into %d batches (maks %d pesan/batch).",
 		len(messages), len(chunks), helpers.MaxInboxBatchSize)
 
 	for i, chunk := range chunks {
@@ -104,13 +104,13 @@ func (s *NetworkService) ProcessPendingInbox() {
 func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 	wsURL, originURL, err := buildWSURL(s.cfg.BaseServerURL, helpers.AgentName)
 	if err != nil {
-		log.Printf("[Network] URL server tidak valid untuk WebSocket: %v", err)
+		log.Printf("[Network] Failed to build WebSocket URL: %v", err)
 		return
 	}
 
 	for {
 		if ctx != nil && ctx.Err() != nil {
-			log.Println("[Network] Context ditutup, menghentikan koneksi WebSocket.")
+			log.Println("[Network] Context closed, stopping WebSocket connection.")
 			return
 		}
 
@@ -124,7 +124,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 			} else if internal.AppCtx != nil {
 				wailsRuntime.EventsEmit(internal.AppCtx, "network_ws_status", false)
 			}
-			log.Printf("[Network] Gagal terhubung ke WebSocket (%s): %v. Mencoba ulang dalam 5 detik...", wsURL, err)
+			log.Printf("[Network] Failed to connect to WebSocket (%s): %v. Trying again in 5 seconds...", wsURL, err)
 			time.Sleep(5 * time.Second)
 			continue
 		}
@@ -138,7 +138,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 			wailsRuntime.EventsEmit(internal.AppCtx, "network_ws_status", true)
 		}
 
-		log.Printf("[Network] Terhubung ke WebSocket Kantor Pos (%s) -> Status: ONLINE", wsURL)
+		log.Printf("[Network] Connected to Familia-AI Central Network (%s) -> Status: ONLINE", wsURL)
 
 		for {
 			var incomingMsg dto.NetworkMessage
@@ -151,7 +151,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 				} else if internal.AppCtx != nil {
 					wailsRuntime.EventsEmit(internal.AppCtx, "network_ws_status", false)
 				}
-				log.Printf("[Network] Koneksi WebSocket terputus: %v. Akan mencoba reconnect...", err)
+				log.Printf("[Network] WebSocket connection lost: %v. Trying again...", err)
 				_ = ws.Close()
 				break
 			}
@@ -160,7 +160,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 				continue
 			}
 
-			log.Printf("[Network] Pesan real-time diterima dari '%s': %s", incomingMsg.Sender, incomingMsg.Content)
+			log.Printf("[Network] Receive incoming message from '%s': %s", incomingMsg.Sender, incomingMsg.Content)
 			prompt, displayLabel := helpers.FormatChunkPrompt([]dto.NetworkMessage{incomingMsg}, 1, 1)
 			payload := map[string]any{
 				"prompt":       prompt,
@@ -202,7 +202,7 @@ func (s *NetworkService) FlushPendingPrompts() {
 	s.pendingPayloads = s.pendingPayloads[:0]
 	s.mu.Unlock()
 
-	log.Printf("[Network] Mengirimkan %d batch pesan tertunda ke antrean UI/LLM...", len(toSend))
+	log.Printf("[Network] Sending %d messages batch to llm", len(toSend))
 	for _, payload := range toSend {
 		wailsRuntime.EventsEmit(internal.AppCtx, "incoming_network_prompt", payload)
 	}

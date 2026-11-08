@@ -66,11 +66,11 @@ func (h *SettingsHandler) TestConnection(rawURL string) (bool, string) {
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get(cleanURL)
 	if err != nil {
-		return false, fmt.Sprintf("Gagal terhubung: %v", err)
+		return false, fmt.Sprintf("Failed to connect: %v", err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
 	}()
 
-	return true, fmt.Sprintf("Berhasil terhubung (Status: %d %s)", resp.StatusCode, resp.Status)
+	return true, fmt.Sprintf("Connected successfully (Status: %d %s)", resp.StatusCode, resp.Status)
 }

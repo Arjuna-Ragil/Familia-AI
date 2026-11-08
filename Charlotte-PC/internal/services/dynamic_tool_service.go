@@ -88,7 +88,7 @@ func resolveScriptsDir() string {
 
 func NewDynamicToolService() *DynamicToolService {
 	dir := resolveScriptsDir()
-	log.Printf("[DynamicToolService] Menggunakan direktori scripts: %s", dir)
+	log.Printf("[DynamicToolService] Using scripts directory: %s", dir)
 	svc := &DynamicToolService{
 		scriptsDir: dir,
 	}
@@ -245,7 +245,7 @@ func (s *DynamicToolService) GetCustomTools() ([]CustomToolMeta, error) {
 
 	entries, err := os.ReadDir(s.scriptsDir)
 	if err != nil {
-		return nil, fmt.Errorf("gagal membaca direktori scripts: %w", err)
+		return nil, fmt.Errorf("failed to read scripts directory: %w", err)
 	}
 
 	var tools []CustomToolMeta
@@ -266,7 +266,7 @@ func (s *DynamicToolService) GetCustomTools() ([]CustomToolMeta, error) {
 		var meta CustomToolMeta
 		meta.Enabled = true
 		if err := json.Unmarshal(data, &meta); err != nil {
-			log.Printf("[DynamicToolService] Gagal parse %s: %v", metaPath, err)
+			log.Printf("[DynamicToolService] Failed to parse %s: %v", metaPath, err)
 			continue
 		}
 
@@ -310,7 +310,7 @@ func (s *DynamicToolService) ToggleCustomTool(folderName string, enabled bool) (
 	data, err := os.ReadFile(metaPath)
 	if err != nil {
 		s.mu.Unlock()
-		return nil, fmt.Errorf("file tool.json tidak ditemukan di %s: %w", cleanFolder, err)
+		return nil, fmt.Errorf("file tool.json not found in %s: %w", cleanFolder, err)
 	}
 
 	var rawMap map[string]any
@@ -398,7 +398,7 @@ func (s *DynamicToolService) MatchToolsForPrompt(userPrompt string) []dto.Tool {
 				log.Printf("[DynamicToolService] Triggered MCP Server: %s", serverKey)
 				mcpTools, err := s.fetchMCPServerTools(serverKey, mcpCfg)
 				if err != nil {
-					log.Printf("[DynamicToolService] Gagal mengambil tools dari MCP server %s: %v", serverKey, err)
+					log.Printf("[DynamicToolService] Failed to fetch tools from MCP server %s: %v", serverKey, err)
 					continue
 				}
 				for _, mt := range mcpTools {
@@ -440,7 +440,7 @@ func (s *DynamicToolService) ExecuteDynamicTool(toolName string, rawArgs string)
 	for _, ct := range customTools {
 		if ct.Name == toolName {
 			if !ct.Enabled {
-				return fmt.Sprintf("Tool '%s' sedang dinonaktifkan di pengaturan.", toolName), true
+				return fmt.Sprintf("Tool '%s' is disabled in the settings.", toolName), true
 			}
 			return s.runPolyglotScript(ct, rawArgs), true
 		}
@@ -451,7 +451,7 @@ func (s *DynamicToolService) ExecuteDynamicTool(toolName string, rawArgs string)
 
 func (s *DynamicToolService) runPolyglotScript(tool CustomToolMeta, rawArgs string) string {
 	if _, err := os.Stat(tool.ScriptPath); err != nil {
-		return fmt.Sprintf("Error: File entrypoint '%s' tidak ditemukan untuk tool '%s'.", tool.Entrypoint, tool.Name)
+		return fmt.Sprintf("Error: File entrypoint '%s' is not found for tool '%s'.", tool.Entrypoint, tool.Name)
 	}
 
 	timeout := time.Duration(tool.TimeoutSeconds) * time.Second
@@ -490,7 +490,7 @@ func (s *DynamicToolService) runPolyglotScript(tool CustomToolMeta, rawArgs stri
 	case ".exe", ".bat", ".cmd":
 		cmd = exec.CommandContext(ctx, tool.ScriptPath, rawArgs)
 	default:
-		return fmt.Sprintf("Error: Ekstensi script '%s' belum didukung.", ext)
+		return fmt.Sprintf("Error: Script extension '%s' is not supported.", ext)
 	}
 
 	cmd.Dir = filepath.Dir(tool.ScriptPath)
@@ -505,7 +505,7 @@ func (s *DynamicToolService) runPolyglotScript(tool CustomToolMeta, rawArgs stri
 	errStr := strings.TrimSpace(stderr.String())
 
 	if ctx.Err() == context.DeadlineExceeded {
-		return fmt.Sprintf("[Tool Timeout: Eksekusi '%s' melebihi batas waktu %d detik]", tool.Name, tool.TimeoutSeconds)
+		return fmt.Sprintf("[Tool Timeout: Execution of '%s' exceeded the time limit of %d seconds]", tool.Name, tool.TimeoutSeconds)
 	}
 
 	if err != nil {
@@ -532,13 +532,13 @@ func (s *DynamicToolService) runPolyglotScript(tool CustomToolMeta, rawArgs stri
 				if structOut.Message != "" {
 					return structOut.Message
 				}
-				return fmt.Sprintf("File '%s' berhasil dibuat di: %s", fileName, structOut.File.FilePath)
+				return fmt.Sprintf("File '%s' successfully created in: %s", fileName, structOut.File.FilePath)
 			}
 		}
 	}
 
 	if outStr == "" {
-		return fmt.Sprintf("Tool '%s' selesai dijalankan (tanpa output teks).", tool.Name)
+		return fmt.Sprintf("Tool '%s' successfully executed (without text output).", tool.Name)
 	}
 
 	return outStr

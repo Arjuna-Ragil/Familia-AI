@@ -44,12 +44,12 @@ func ExtractDocumentText(base64Data, fileName string, maxChars int) (string, err
 
 	extracted = strings.TrimSpace(extracted)
 	if extracted == "" {
-		return "", fmt.Errorf("dokumen '%s' tidak mengandung teks yang dapat dibaca", fileName)
+		return "", fmt.Errorf("document '%s' is empty", fileName)
 	}
 
 	if maxChars > 0 && len(extracted) > maxChars {
 		extracted = extracted[:maxChars] + fmt.Sprintf(
-			"\n\n[Catatan: Dokumen '%s' terlalu panjang. Hanya menampilkan %d karakter pertama / ~15 halaman]",
+			"\n\n[Note: Document '%s' is too long. Only show the first %d characters]",
 			fileName, maxChars,
 		)
 	}

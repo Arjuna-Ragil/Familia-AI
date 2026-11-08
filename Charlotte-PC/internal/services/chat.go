@@ -87,7 +87,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		docText, err := helpers.ExtractDocumentText(documentBase64, documentName, 50000)
 		if err != nil {
 			fmt.Printf("Error extracting document text: %v\n", err)
-			userPromptText = fmt.Sprintf("[Gagal membaca dokumen '%s': %v]\n\n%s", documentName, err, userPromptText)
+			userPromptText = fmt.Sprintf("[Failed to read document '%s': %v]\n\n%s", documentName, err, userPromptText)
 		} else {
 			if strings.TrimSpace(userPromptText) == "" {
 				userPromptText = "Please read, review, and summarize this document."

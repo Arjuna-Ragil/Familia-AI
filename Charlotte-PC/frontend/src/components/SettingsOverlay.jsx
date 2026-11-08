@@ -103,16 +103,6 @@ export default function SettingsOverlay({
             triggerImport={triggerImport}
             isImporting={isImporting}
           />
-          <EndpointsSection
-            config={config}
-            onChange={handleSystemChange}
-            onTestConnection={handleTestConnection}
-            testStatus={testStatus}
-          />
-          <NetworkSection
-            networkStatus={networkStatus}
-            onRefresh={loadNetworkStatus}
-          />
           <VoiceSection
             voiceVolume={voiceVolume}
             setVoiceVolume={setVoiceVolume}
@@ -127,6 +117,16 @@ export default function SettingsOverlay({
             wakeWordSensitivity={wakeWordSensitivity}
             setWakeWordSensitivity={setWakeWordSensitivity}
             characterName={config.persona?.characterName}
+          />
+          <EndpointsSection
+            config={config}
+            onChange={handleSystemChange}
+            onTestConnection={handleTestConnection}
+            testStatus={testStatus}
+          />
+          <NetworkSection
+            networkStatus={networkStatus}
+            onRefresh={loadNetworkStatus}
           />
           <DynamicToolsSection
             customTools={customTools}

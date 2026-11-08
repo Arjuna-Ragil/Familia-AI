@@ -89,7 +89,7 @@ func LoadConfig() (*Config, error) {
 
 	if data, err := os.ReadFile(ConfigFileName); err == nil {
 		if err := json.Unmarshal(data, cfg); err != nil {
-			log.Printf("[Config] Peringatan: gagal parse %s: %v, memakai konfigurasi default.", ConfigFileName, err)
+			log.Printf("[Config] Warning: failed to parse %s: %v, using default configuration.", ConfigFileName, err)
 		}
 	} else {
 		if savedData, err := json.MarshalIndent(cfg, "", "  "); err == nil {
@@ -116,7 +116,7 @@ func SaveConfig(newCfg *Config) error {
 	defer configMu.Unlock()
 
 	if newCfg == nil {
-		return fmt.Errorf("config tidak boleh bernilai nil")
+		return fmt.Errorf("config cannot be nil")
 	}
 
 	if newCfg.MCPServers == nil {
@@ -132,15 +132,15 @@ func SaveConfig(newCfg *Config) error {
 
 	data, err := json.MarshalIndent(newCfg, "", "  ")
 	if err != nil {
-		return fmt.Errorf("gagal marshal konfigurasi: %w", err)
+		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
 	if err := os.WriteFile(ConfigFileName, data, 0644); err != nil {
-		return fmt.Errorf("gagal menyimpan ke %s: %w", ConfigFileName, err)
+		return fmt.Errorf("failed to save config to %s: %w", ConfigFileName, err)
 	}
 
 	AppConfig = newCfg
-	log.Printf("[Config] Konfigurasi berhasil disimpan ke %s", ConfigFileName)
+	log.Printf("[Config] Config saved to %s", ConfigFileName)
 	return nil
 }
 
@@ -194,7 +194,7 @@ func (c *Config) BuildSystemPrompt() string {
 3. If the user hints at looking at the screen or display, use the screenshot tool.
 4. If you don't know something or need fresh web information, use the web_search tool.
 5. When a document is attached, read its content carefully and answer questions, analyze it, or summarize it as requested.
-6. You are connected to the Familia-AI network and have sister agents (such as Clara on mobile and Cimol on server). If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
+6. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
 7. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
 8. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses.
 `)

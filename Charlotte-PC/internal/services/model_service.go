@@ -52,7 +52,7 @@ func resolveModelsDir() string {
 
 func NewModelService() *ModelService {
 	dir := resolveModelsDir()
-	log.Printf("[ModelService] Menggunakan direktori models: %s", dir)
+	log.Printf("[ModelService] Using models directory: %s", dir)
 	return &ModelService{
 		modelsDir: dir,
 	}
@@ -82,7 +82,7 @@ func (s *ModelService) GetModels() ([]ModelInfo, error) {
 
 	entries, err := os.ReadDir(s.modelsDir)
 	if err != nil {
-		return nil, fmt.Errorf("gagal membaca direktori models: %w", err)
+		return nil, fmt.Errorf("failed to read models directory: %w", err)
 	}
 
 	var models []ModelInfo
@@ -113,13 +113,13 @@ func (s *ModelService) GetModels() ([]ModelInfo, error) {
 		}
 	}
 
-	log.Printf("[ModelService] Ditemukan %d model di %s", len(models), s.modelsDir)
+	log.Printf("[ModelService] Found %d models in %s", len(models), s.modelsDir)
 	return models, nil
 }
 
 func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 	if ctx == nil {
-		return nil, fmt.Errorf("context Wails belum tersedia")
+		return nil, fmt.Errorf("wails context is not available")
 	}
 
 	selectedPath, err := wailsRuntime.OpenFileDialog(ctx, wailsRuntime.OpenDialogOptions{
@@ -133,7 +133,7 @@ func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 	})
 
 	if err != nil {
-		return nil, fmt.Errorf("error membuka dialog file: %w", err)
+		return nil, fmt.Errorf("error opening file dialog: %w", err)
 	}
 
 	if selectedPath == "" {
@@ -141,7 +141,7 @@ func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 	}
 
 	if !strings.HasSuffix(strings.ToLower(selectedPath), ".vrm") {
-		return nil, fmt.Errorf("file harus berformat .vrm")
+		return nil, fmt.Errorf("file must be .vrm format")
 	}
 
 	fileName := filepath.Base(selectedPath)
@@ -149,7 +149,7 @@ func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 
 	srcFile, err := os.Open(selectedPath)
 	if err != nil {
-		return nil, fmt.Errorf("gagal membaca file model sumber: %w", err)
+		return nil, fmt.Errorf("failed to read source model file: %w", err)
 	}
 	defer func() {
 		_ = srcFile.Close()
@@ -157,17 +157,17 @@ func (s *ModelService) ImportModel(ctx context.Context) ([]ModelInfo, error) {
 
 	destFile, err := os.Create(destPath)
 	if err != nil {
-		return nil, fmt.Errorf("gagal membuat file tujuan di folder models: %w", err)
+		return nil, fmt.Errorf("failed to create destination file in models folder: %w", err)
 	}
 	defer func() {
 		_ = destFile.Close()
 	}()
 
 	if _, err := io.Copy(destFile, srcFile); err != nil {
-		return nil, fmt.Errorf("gagal menyalin file model: %w", err)
+		return nil, fmt.Errorf("failed to copy model file: %w", err)
 	}
 
-	log.Printf("[ModelService] Model '%s' berhasil di-import ke %s", fileName, destPath)
+	log.Printf("[ModelService] Model '%s' successfully imported to %s", fileName, destPath)
 	return s.GetModels()
 }
 
@@ -180,7 +180,7 @@ func (s *ModelService) GetModelBase64(fileName string) (string, error) {
 	filePath := filepath.Join(s.modelsDir, cleanName)
 	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return "", fmt.Errorf("gagal membaca file model %s: %w", cleanName, err)
+		return "", fmt.Errorf("failed to read model file %s: %w", cleanName, err)
 	}
 
 	return base64.StdEncoding.EncodeToString(data), nil
@@ -189,14 +189,14 @@ func (s *ModelService) GetModelBase64(fileName string) (string, error) {
 func (s *ModelService) DeleteModel(fileName string) error {
 	cleanName := filepath.Base(fileName)
 	if !strings.HasSuffix(strings.ToLower(cleanName), ".vrm") {
-		return fmt.Errorf("file bukan model .vrm")
+		return fmt.Errorf("file is not a .vrm model")
 	}
 
 	targetPath := filepath.Join(s.modelsDir, cleanName)
 	if err := os.Remove(targetPath); err != nil {
-		return fmt.Errorf("gagal menghapus model %s: %w", cleanName, err)
+		return fmt.Errorf("failed to delete model %s: %w", cleanName, err)
 	}
 
-	log.Printf("[ModelService] Model '%s' berhasil dihapus.", cleanName)
+	log.Printf("[ModelService] Model '%s' successfully deleted.", cleanName)
 	return nil
 }
