@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useFamiliaLogic } from './familia/useFamiliaLogic';
 import { useWakeWord } from './useWakeWord';
 import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
@@ -13,22 +13,66 @@ export function useVrmViewerLogic() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [voiceVolume, setVoiceVolume] = useState(() => {
     const saved = localStorage.getItem('familia_voice_vol');
-    return saved !== null ? parseFloat(saved) : 1.0;
+    if (saved === null) {
+      localStorage.setItem('familia_voice_vol', '1.0');
+      return 1.0;
+    }
+    return parseFloat(saved);
   });
   const [voicePitch, setVoicePitch] = useState(() => {
     const saved = localStorage.getItem('familia_voice_pitch');
-    return saved !== null ? parseInt(saved, 10) : 150;
+    if (saved === null) {
+      localStorage.setItem('familia_voice_pitch', '150');
+      return 150;
+    }
+    return parseInt(saved, 10);
   });
   const [wakeWordSensitivity, setWakeWordSensitivity] = useState(() => {
     const saved = localStorage.getItem('familia_wakeword_sens');
-    return saved !== null ? parseFloat(saved) : 0.75;
+    if (saved === null) {
+      localStorage.setItem('familia_wakeword_sens', '0.75');
+      return 0.75;
+    }
+    return parseFloat(saved);
   });
-  const [wakeWord, setWakeWord] = useState(() => localStorage.getItem('familia_wakeword') || '');
-  const [wakeWordEnabled, setWakeWordEnabled] = useState(() => localStorage.getItem('familia_wakeword_enabled') !== 'false');
-  const [characterName, setCharacterName] = useState(() => localStorage.getItem('familia_char_name') || 'Familia');
-  const [userName, setUserName] = useState(() => localStorage.getItem('familia_user_name') || 'You');
+  const [wakeWord, setWakeWord] = useState(() => {
+    const saved = localStorage.getItem('familia_wakeword');
+    if (saved === null) {
+      localStorage.setItem('familia_wakeword', '');
+      return '';
+    }
+    return saved;
+  });
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(() => {
+    const saved = localStorage.getItem('familia_wakeword_enabled');
+    if (saved === null) {
+      localStorage.setItem('familia_wakeword_enabled', 'true');
+      return true;
+    }
+    return saved !== 'false';
+  });
+  const [characterName, setCharacterName] = useState(() => {
+    const saved = localStorage.getItem('familia_char_name');
+    if (saved === null) {
+      localStorage.setItem('familia_char_name', 'Familia');
+      return 'Familia';
+    }
+    return saved;
+  });
+  const [userName, setUserName] = useState(() => {
+    const saved = localStorage.getItem('familia_user_name');
+    if (saved === null) {
+      localStorage.setItem('familia_user_name', 'You');
+      return 'You';
+    }
+    return saved;
+  });
 
   useEffect(() => {
+    if (localStorage.getItem('familia_tts_sid') === null) {
+      localStorage.setItem('familia_tts_sid', '0');
+    }
+
     const loadInitialPersona = async () => {
       try {
         if (window?.go?.handlers?.SettingsHandler?.GetConfig) {
@@ -40,6 +84,11 @@ export function useVrmViewerLogic() {
           if (cfg?.persona?.userName) {
             setUserName(cfg.persona.userName);
             localStorage.setItem('familia_user_name', cfg.persona.userName);
+          }
+          if (cfg?.ttsSid !== undefined) {
+            if (localStorage.getItem('familia_tts_sid') === null || localStorage.getItem('familia_tts_sid') === '0') {
+              localStorage.setItem('familia_tts_sid', String(cfg.ttsSid));
+            }
           }
         }
       } catch (err) {
@@ -60,22 +109,33 @@ export function useVrmViewerLogic() {
     }
   };
 
-  const [models, setModels] = useState([
-    { name: 'Default', url: defaultFallbackModelUrl, isDefault: true }
-  ]);
+  const [models, setModels] = useState([]);
   const [currentModelIndex, setCurrentModelIndex] = useState(0);
-  const [activeModelBlobUrl, setActiveModelBlobUrl] = useState(defaultFallbackModelUrl);
+  const [activeModelBlobUrl, setActiveModelBlobUrl] = useState(null);
+
+  const lastLoadedModelRef = useRef(null);
+  const currentBlobUrlRef = useRef(null);
 
   useEffect(() => {
-    let activeObjectUrl = null;
     let isCancelled = false;
 
     const prepareModel = async () => {
+      if (!models || models.length === 0) return;
       const selectedModel = models[currentModelIndex];
       if (!selectedModel) return;
 
+      const modelKey = selectedModel.isDefault ? '__default__' : (selectedModel.fileName || selectedModel.name);
+      if (lastLoadedModelRef.current === modelKey && activeModelBlobUrl) {
+        return;
+      }
+
       if (selectedModel.isDefault) {
         if (!isCancelled) {
+          lastLoadedModelRef.current = modelKey;
+          if (currentBlobUrlRef.current) {
+            URL.revokeObjectURL(currentBlobUrlRef.current);
+            currentBlobUrlRef.current = null;
+          }
           setActiveModelBlobUrl(selectedModel.url);
         }
         return;
@@ -91,16 +151,25 @@ export function useVrmViewerLogic() {
         if (base64 && !isCancelled) {
           const res = await fetch("data:application/octet-stream;base64," + base64);
           const blob = await res.blob();
-          activeObjectUrl = URL.createObjectURL(blob);
+          const newObjectUrl = URL.createObjectURL(blob);
           if (!isCancelled) {
-            setActiveModelBlobUrl(activeObjectUrl);
+            lastLoadedModelRef.current = modelKey;
+            if (currentBlobUrlRef.current) {
+              URL.revokeObjectURL(currentBlobUrlRef.current);
+            }
+            currentBlobUrlRef.current = newObjectUrl;
+            setActiveModelBlobUrl(newObjectUrl);
+          } else {
+            URL.revokeObjectURL(newObjectUrl);
           }
         } else if (!isCancelled) {
+          lastLoadedModelRef.current = modelKey;
           setActiveModelBlobUrl(selectedModel.url);
         }
       } catch (err) {
         console.error('[useVrmViewerLogic] Failed preparing VRM Blob URL:', err);
         if (!isCancelled) {
+          lastLoadedModelRef.current = modelKey;
           setActiveModelBlobUrl(selectedModel.url);
         }
       }
@@ -110,11 +179,8 @@ export function useVrmViewerLogic() {
 
     return () => {
       isCancelled = true;
-      if (activeObjectUrl) {
-        URL.revokeObjectURL(activeObjectUrl);
-      }
     };
-  }, [currentModelIndex, models]);
+  }, [currentModelIndex, models, activeModelBlobUrl]);
 
   const loadAvailableModels = async () => {
     try {
@@ -129,18 +195,39 @@ export function useVrmViewerLogic() {
         await new Promise(res => setTimeout(res, 200));
       }
 
-      if (backendModels && backendModels.length > 0) {
-        setModels(backendModels.map(m => ({
+      if (Array.isArray(backendModels) && backendModels.length > 0) {
+        const list = backendModels.map(m => ({
           name: m.name,
           fileName: m.fileName,
           url: m.url,
           isDefault: false
-        })));
+        }));
+
+        const savedModel = localStorage.getItem('familia_selected_model');
+        let targetIdx = 0;
+        if (savedModel) {
+          const found = list.findIndex(m => m.fileName === savedModel || m.name === savedModel);
+          if (found !== -1) {
+            targetIdx = found;
+          }
+        }
+
+        localStorage.setItem('familia_selected_model', list[targetIdx].fileName || list[targetIdx].name);
+        setCurrentModelIndex(targetIdx);
+        setModels(list);
       } else {
-        setModels([{ name: 'Default', url: defaultFallbackModelUrl, isDefault: true }]);
+        // Folder models benar-benar kosong atau backend mengembalikan empty list
+        const defaultList = [{ name: 'Default', url: defaultFallbackModelUrl, isDefault: true }];
+        localStorage.setItem('familia_selected_model', 'Default');
+        setCurrentModelIndex(0);
+        setModels(defaultList);
       }
     } catch (err) {
-      console.warn('[useVrmViewerLogic] Failed to load models from backend:', err);
+      console.warn('[useVrmViewerLogic] Failed to load models from backend, using default fallback:', err);
+      const defaultList = [{ name: 'Default', url: defaultFallbackModelUrl, isDefault: true }];
+      localStorage.setItem('familia_selected_model', 'Default');
+      setCurrentModelIndex(0);
+      setModels(defaultList);
     }
   };
 
@@ -153,13 +240,21 @@ export function useVrmViewerLogic() {
       if (window.go?.handlers?.SettingsHandler?.ImportModel) {
         const updated = await window.go.handlers.SettingsHandler.ImportModel();
         if (updated && updated.length > 0) {
-          setModels(updated.map(m => ({
+          const list = updated.map(m => ({
             name: m.name,
             fileName: m.fileName,
             url: m.url,
             isDefault: false
-          })));
-          handleModelChange(updated.length - 1);
+          }));
+          const newIndex = list.length - 1;
+          localStorage.setItem('familia_selected_model', list[newIndex].fileName || list[newIndex].name);
+          lastLoadedModelRef.current = null;
+          setModels(list);
+          setLoadingState('entering');
+          setTimeout(() => {
+            setLoadingState('loading');
+          }, 50);
+          setCurrentModelIndex(newIndex);
         }
       }
     } catch (err) {
@@ -170,9 +265,9 @@ export function useVrmViewerLogic() {
   const handleDeleteModel = async (fileName) => {
     try {
       if (window.go?.handlers?.SettingsHandler?.DeleteModel) {
+        lastLoadedModelRef.current = null;
         await window.go.handlers.SettingsHandler.DeleteModel(fileName);
         await loadAvailableModels();
-        setCurrentModelIndex(0);
       }
     } catch (err) {
       console.error('[useVrmViewerLogic] Failed to delete model:', err);
@@ -217,7 +312,9 @@ export function useVrmViewerLogic() {
   }, []);
 
   const handleModelChange = (index) => {
-    if (index === currentModelIndex) return;
+    if (index === currentModelIndex || !models[index]) return;
+    const model = models[index];
+    localStorage.setItem('familia_selected_model', model.fileName || model.name);
     setLoadingState('entering');
     setTimeout(() => {
       setLoadingState('loading');
@@ -225,14 +322,14 @@ export function useVrmViewerLogic() {
     setCurrentModelIndex(index);
   };
 
-  const handleModelLoad = () => {
+  const handleModelLoad = useCallback(() => {
     setTimeout(() => {
       setLoadingState('exiting');
       setTimeout(() => {
         setLoadingState('hidden');
       }, 700);
     }, 2000);
-  };
+  }, []);
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];

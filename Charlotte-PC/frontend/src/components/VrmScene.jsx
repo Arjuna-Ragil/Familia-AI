@@ -15,6 +15,13 @@ import { loadMixamoAnimation } from '../hooks/useLoadAnimation.js';
 
 export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, onModelLoad }) {
   const containerRef = useRef(null);
+  const onModelLoadRef = useRef(onModelLoad);
+  const onLookStatusChangeRef = useRef(onLookStatusChange);
+
+  useEffect(() => {
+    onModelLoadRef.current = onModelLoad;
+    onLookStatusChangeRef.current = onLookStatusChange;
+  });
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -98,7 +105,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
 
         vrm.scene.rotation.y = Math.PI;
 
-        if (onModelLoad) onModelLoad();
+        if (onModelLoadRef.current) onModelLoadRef.current();
 
         const animUrls = [
           idleAnimUrl1, idleAnimUrl2, idleAnimUrl3, idleAnimUrl4,
@@ -114,7 +121,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
       (progress) => console.log('Loading model...', 100.0 * (progress.loaded / progress.total), '%'),
       (error) => {
         console.error('Error loading VRM:', error);
-        if (onModelLoad) onModelLoad();
+        if (onModelLoadRef.current) onModelLoadRef.current();
       }
     );
 
@@ -138,12 +145,12 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
 
           if (lookState === 0) {
             targetLookPos.set(0, 1.4, -2);
-            if (onLookStatusChange) onLookStatusChange("Looking Forward");
+            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current("Looking Forward");
           } else if (lookState === 2) {
             targetLookPos.set((Math.random() - 0.5) * 2, 1.4 + (Math.random() - 0.5) * 1.5, -2);
-            if (onLookStatusChange) onLookStatusChange("Looking Randomly");
+            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current("Looking Randomly");
           } else if (lookState === 1) {
-            if (onLookStatusChange) onLookStatusChange("Following Mouse");
+            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current("Following Mouse");
           }
         }
 
@@ -315,7 +322,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
       }
       renderer.dispose();
     };
-  }, [analyserRef, onLookStatusChange]);
+  }, [modelUrl]);
 
   return <div ref={containerRef} className="w-full h-full absolute" />;
 }
