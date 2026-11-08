@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { createModel } from 'vosk-browser';
 
-export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.5, enabled = true) => {
+export const useWakeWord = (targetWord = "familia", onWakeWord, threshold = 0.5, enabled = true) => {
     const [status, setStatus] = useState("Memuat model Vosk...");
     const [isListening, setIsListening] = useState(false);
-    
+
     const onWakeWordRef = useRef(onWakeWord);
     useEffect(() => {
         onWakeWordRef.current = onWakeWord;
@@ -31,7 +31,7 @@ export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.
             try {
                 const model = await createModel('/vosk-model.tar.gz');
                 if (isCancelled) return;
-                
+
                 const grammar = JSON.stringify([cleanWord, "[unk]"]);
                 recognizerRef.current = new model.KaldiRecognizer(16000, grammar);
                 recognizerRef.current.setWords(true);
@@ -39,7 +39,7 @@ export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.
                 const triggerEvent = () => {
                     const now = Date.now();
                     if (now - lastTriggerRef.current < 3500) {
-                        return; // Cooldown active, ignore rapid multi-triggers
+                        return;
                     }
                     lastTriggerRef.current = now;
                     if (onWakeWordRef.current) onWakeWordRef.current();
@@ -66,17 +66,17 @@ export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.
                         }
                     }
                 });
-                
+
                 setStatus(`Standby. Say '${cleanWord}'...`);
                 setIsListening(true);
 
-                streamRef.current = await navigator.mediaDevices.getUserMedia({ 
+                streamRef.current = await navigator.mediaDevices.getUserMedia({
                     audio: {
                         echoCancellation: true,
                         autoGainControl: true,
                         noiseSuppression: true,
-                    }, 
-                    video: false 
+                    },
+                    video: false
                 });
                 if (isCancelled) {
                     if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
@@ -84,16 +84,16 @@ export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.
                 }
 
                 audioContextRef.current = new (window.AudioContext)({ sampleRate: 16000 });
-                
+
                 const source = audioContextRef.current.createMediaStreamSource(streamRef.current);
                 processorRef.current = audioContextRef.current.createScriptProcessor(4096, 1, 1);
-                
+
                 source.connect(processorRef.current);
                 processorRef.current.connect(audioContextRef.current.destination);
 
                 processorRef.current.onaudioprocess = (event) => {
                     if (!recognizerRef.current) {
-                        return; 
+                        return;
                     }
 
                     try {
@@ -114,16 +114,16 @@ export const useWakeWord = (targetWord = "charlotte", onWakeWord, threshold = 0.
         return () => {
             isCancelled = true;
             if (processorRef.current) {
-                try { processorRef.current.disconnect(); } catch (_) {}
+                try { processorRef.current.disconnect(); } catch (_) { }
             }
             if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-                try { audioContextRef.current.close(); } catch (_) {}
+                try { audioContextRef.current.close(); } catch (_) { }
             }
             if (streamRef.current) {
-                try { streamRef.current.getTracks().forEach(track => track.stop()); } catch (_) {}
+                try { streamRef.current.getTracks().forEach(track => track.stop()); } catch (_) { }
             }
             if (recognizerRef.current) {
-                try { recognizerRef.current.free(); } catch (_) {}
+                try { recognizerRef.current.free(); } catch (_) { }
             }
         };
     }, [cleanWord, threshold, enabled]);

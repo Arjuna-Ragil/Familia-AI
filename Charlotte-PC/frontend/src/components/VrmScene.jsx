@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-// import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import idleAnimUrl1 from '../assets/model/animations/idle_1.fbx?url';
 import idleAnimUrl2 from '../assets/model/animations/Idle_2.fbx?url';
 import idleAnimUrl3 from '../assets/model/animations/Idle_3.fbx?url';
@@ -52,11 +51,6 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
 
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
     scene.add(ambientLight);
-
-    // const controls = new OrbitControls(camera, renderer.domElement);
-    // controls.screenSpacePanning = true;
-    // controls.target.set(0.0, 1.2, 0.0);
-    // controls.update();
 
     const lookAtTarget = new THREE.Object3D();
     scene.add(lookAtTarget);
@@ -171,8 +165,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
           rightHand: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0, 0.2))
         };
 
-        // 1. Set base pose so un-animated tracks default to procedural pose, not T-pose.
-        // For hips, we need to save the rest position to blend properly.
+        // Set base pose so un-animated tracks default to procedural pose, not T-pose.
         if (!currentVrmRestHipsPos) {
           const hips = currentVrm.humanoid?.getNormalizedBoneNode('hips');
           if (hips) {
@@ -198,17 +191,15 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
           
           if (!isPlayingAnim && nextAnimTime <= 0) {
             isPlayingAnim = true;
-            // Pick a random animation
             currentIdleAction = idleActions[Math.floor(Math.random() * idleActions.length)];
             currentIdleAction.setLoop(THREE.LoopOnce);
             currentIdleAction.clampWhenFinished = true;
-            currentIdleAction.reset().play(); // Play at full weight always!
+            currentIdleAction.reset().play();
           }
           
           if (isPlayingAnim && currentIdleAction) {
             const timeRemaining = currentIdleAction.getClip().duration - currentIdleAction.time;
             
-            // Calculate flawless linear crossfades based purely on clip playback time
             if (timeRemaining <= 0.5) {
                 manualAnimWeight = Math.max(0.0, timeRemaining / 0.5);
             } else if (currentIdleAction.time < 0.5) {
@@ -228,7 +219,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
           mixer.update(deltaTime);
         }
 
-        // 2. Capture pure mixer output
+        // Capture pure mixer output
         const mixerQuats = {};
         const mixerPoss = {};
         const allBlendBones = [...Object.keys(procTargets), 'head', 'neck', 'hips'];
@@ -240,7 +231,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
           }
         }
 
-        // 3. Blend procedural body bones (LookAt doesn't affect these)
+        // Blend procedural body bones
         const procW = 1.0 - manualAnimWeight;
         for (const [boneName, targetQuat] of Object.entries(procTargets)) {
           const node = currentVrm.humanoid?.getNormalizedBoneNode(boneName);
@@ -277,7 +268,7 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
 
         currentVrm.update(deltaTime);
 
-        // 4. Blend head/neck (LookAt overwrote these during vrm.update)
+        // Blend head/neck
         const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
         if (head && mixerQuats['head']) {
           head.quaternion.slerpQuaternions(mixerQuats['head'], head.quaternion, procW);
