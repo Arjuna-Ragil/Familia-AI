@@ -1,4 +1,5 @@
-import { X, Sliders, Check, RefreshCw } from 'lucide-react';
+import { X, Sliders, Check, RefreshCw, Power } from 'lucide-react';
+import { Quit } from '../../wailsjs/runtime/runtime';
 import { useSettingsLogic } from '../hooks/setting/useSettingsLogic';
 import GeneralSection from './settings/GeneralSection';
 import PersonaSection from './settings/PersonaSection';
@@ -80,6 +81,19 @@ export default function SettingsOverlay({
     onConfigSaved,
     onImportModel
   });
+
+  const handleQuitApp = () => {
+    try {
+      Quit();
+    } catch (err) {
+      console.warn('[Settings] Failed to call Quit():', err);
+      if (typeof window !== 'undefined' && window.runtime?.Quit) {
+        window.runtime.Quit();
+      } else {
+        window.close();
+      }
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -178,11 +192,21 @@ export default function SettingsOverlay({
 
         {/* Footer */}
         <div className="px-5 py-3 border-t border-gray-200/80 bg-white/60 flex items-center justify-between">
-          <div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleQuitApp}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-200 border border-red-200/80 hover:border-red-600 active:scale-95 transition-all cursor-pointer shadow-xs group"
+              title="Turn off / Exit Familia"
+            >
+              <Power size={13} className="transition-colors" />
+              <span>Exit</span>
+            </button>
+
             {saveSuccess && (
-              <span className="text-xs font-semibold text-green-600 flex items-center gap-1">
+              <span className="text-xs font-semibold text-green-600 flex items-center gap-1 animate-in fade-in duration-150">
                 <Check size={13} />
-                <span>Saved successfully</span>
+                <span>Saved</span>
               </span>
             )}
           </div>
