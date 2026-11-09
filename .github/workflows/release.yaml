@@ -75,6 +75,6 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            build/bin/*
+            Familia-PC/build/bin/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
