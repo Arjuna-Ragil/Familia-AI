@@ -61,13 +61,6 @@ export default function NetworkSection({
         )}
       </div>
 
-      {errorMessage && (
-        <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
-          <AlertCircle size={14} className="mt-0.5 shrink-0 text-red-500" />
-          <span className="break-all">{errorMessage}</span>
-        </div>
-      )}
-
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         <div className="p-2.5 rounded-lg bg-white border border-gray-200 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-1">
