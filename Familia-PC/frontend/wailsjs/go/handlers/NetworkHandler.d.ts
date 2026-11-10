@@ -9,6 +9,8 @@ export function GetAgents():Promise<Array<dto.AgentInfo>>;
 
 export function GetNetworkStatus():Promise<services.NetworkStatus>;
 
+export function ReconfigureNetwork(arg1:string):Promise<services.NetworkStatus>;
+
 export function RefreshNetwork():Promise<services.NetworkStatus>;
 
 export function SendMessage(arg1:string,arg2:string):Promise<string>;

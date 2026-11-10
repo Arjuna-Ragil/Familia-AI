@@ -14,6 +14,24 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
     loading: false
   });
 
+  const applyStatus = (status) => {
+    if (!status) {
+      setNetworkStatus(prev => ({ ...prev, loading: false }));
+      return;
+    }
+    setNetworkStatus({
+      agentName: status.agentName || characterName || 'Familia',
+      deviceName: status.deviceName || '',
+      tailscaleIp: status.tailscaleIp || '',
+      serverUrl: status.serverUrl || baseServerUrl || '',
+      serverOnline: Boolean(status.serverOnline),
+      wsConnected: Boolean(status.wsConnected),
+      agents: Array.isArray(status.agents) ? status.agents : [],
+      errorMessage: status.errorMessage || '',
+      loading: false
+    });
+  };
+
   const loadNetworkStatus = async (isRefresh = false) => {
     setNetworkStatus(prev => ({ ...prev, loading: true }));
     try {
@@ -23,22 +41,7 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
       } else if (window.go?.handlers?.NetworkHandler?.GetNetworkStatus) {
         status = await window.go.handlers.NetworkHandler.GetNetworkStatus();
       }
-
-      if (status) {
-        setNetworkStatus({
-          agentName: status.agentName || characterName || 'Familia',
-          deviceName: status.deviceName || '',
-          tailscaleIp: status.tailscaleIp || '',
-          serverUrl: status.serverUrl || baseServerUrl || '',
-          serverOnline: Boolean(status.serverOnline),
-          wsConnected: Boolean(status.wsConnected),
-          agents: Array.isArray(status.agents) ? status.agents : [],
-          errorMessage: status.errorMessage || '',
-          loading: false
-        });
-      } else {
-        setNetworkStatus(prev => ({ ...prev, loading: false }));
-      }
+      applyStatus(status);
     } catch (err) {
       console.warn('[Settings] Failed to load network status:', err);
       setNetworkStatus(prev => ({
@@ -49,18 +52,52 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
     }
   };
 
+  const reconfigureNetwork = async (newServerUrl) => {
+    setNetworkStatus(prev => ({ ...prev, loading: true }));
+    try {
+      let status = null;
+      if (window.go?.handlers?.NetworkHandler?.ReconfigureNetwork) {
+        status = await window.go.handlers.NetworkHandler.ReconfigureNetwork(newServerUrl);
+      } else if (window.go?.handlers?.NetworkHandler?.RefreshNetwork) {
+        status = await window.go.handlers.NetworkHandler.RefreshNetwork();
+      }
+      applyStatus(status);
+    } catch (err) {
+      console.warn('[Settings] Failed to reconfigure network:', err);
+      setNetworkStatus(prev => ({
+        ...prev,
+        loading: false,
+        errorMessage: err?.message || String(err)
+      }));
+    }
+  };
+
   useEffect(() => {
     if (isOpen) {
-      loadNetworkStatus(true);
+      loadNetworkStatus(false);
     }
-  }, [isOpen, baseServerUrl]);
+  }, [isOpen]);
 
   useEffect(() => {
     const handleWsStatus = (connected) => {
-      setNetworkStatus(prev => ({
-        ...prev,
-        wsConnected: Boolean(connected)
-      }));
+      const isConn = Boolean(connected);
+      setNetworkStatus(prev => {
+        const selfName = (prev.agentName || characterName || 'familia').toLowerCase();
+        const updatedAgents = Array.isArray(prev.agents)
+          ? prev.agents.map(ag => {
+              if (ag.name?.toLowerCase() === selfName && isConn) {
+                return { ...ag, status: 'online' };
+              }
+              return ag;
+            })
+          : prev.agents;
+
+        return {
+          ...prev,
+          wsConnected: isConn,
+          agents: updatedAgents
+        };
+      });
     };
 
     let cancel;
@@ -84,7 +121,8 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
   return {
     networkStatus,
     setNetworkStatus,
-    loadNetworkStatus
+    loadNetworkStatus,
+    reconfigureNetwork
   };
 }
 

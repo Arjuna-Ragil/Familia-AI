@@ -35,3 +35,7 @@ func (h *NetworkHandler) RefreshNetwork() services.NetworkStatus {
 	return h.NetworkService.RefreshNetwork()
 }
 
+func (h *NetworkHandler) ReconfigureNetwork(newServerURL string) services.NetworkStatus {
+	return h.NetworkService.ReconfigureNetwork(newServerURL)
+}
+

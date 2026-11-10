@@ -143,9 +143,9 @@ export default function NetworkSection({
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {agents.map((agent) => {
-              const isOnline = agent.status?.toLowerCase() === 'online';
               const currentSelfName = (agentName || 'familia').toLowerCase();
               const isSelf = agent.name?.toLowerCase() === currentSelfName;
+              const isOnline = agent.status?.toLowerCase() === 'online' || (isSelf && wsConnected);
 
               return (
                 <div

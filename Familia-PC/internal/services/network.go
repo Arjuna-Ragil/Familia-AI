@@ -35,6 +35,7 @@ type NetworkService struct {
 	wsConnected     bool
 	tailscaleIP     string
 	activeWS        *websocket.Conn
+	reconnectChan   chan struct{}
 }
 
 func NewNetworkService(cfg *internal.Config) *NetworkService {
@@ -47,6 +48,7 @@ func NewNetworkService(cfg *internal.Config) *NetworkService {
 		wsConnected:     false,
 		tailscaleIP:     "",
 		activeWS:        nil,
+		reconnectChan:   make(chan struct{}, 1),
 	}
 }
 
@@ -120,6 +122,13 @@ func (s *NetworkService) ProcessPendingInbox() {
 	}
 }
 
+func (s *NetworkService) sleepOrWake(d time.Duration) {
+	select {
+	case <-s.reconnectChan:
+	case <-time.After(d):
+	}
+}
+
 func (s *NetworkService) ReconnectWebSocket() {
 	s.mu.Lock()
 	if s.activeWS != nil {
@@ -128,6 +137,11 @@ func (s *NetworkService) ReconnectWebSocket() {
 	}
 	s.wsConnected = false
 	s.mu.Unlock()
+
+	select {
+	case s.reconnectChan <- struct{}{}:
+	default:
+	}
 }
 
 func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
@@ -145,7 +159,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 		wsURL, originURL, err := buildWSURL(baseURL, agentName)
 		if err != nil {
 			log.Printf("[Network] Failed to build WebSocket URL (%s): %v. Retrying in 5 seconds...", baseURL, err)
-			time.Sleep(5 * time.Second)
+			s.sleepOrWake(5 * time.Second)
 			continue
 		}
 
@@ -161,8 +175,13 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 				wailsRuntime.EventsEmit(internal.AppCtx, "network_ws_status", false)
 			}
 			log.Printf("[Network] Failed to connect to WebSocket (%s): %v. Trying again in 5 seconds...", wsURL, err)
-			time.Sleep(5 * time.Second)
+			s.sleepOrWake(5 * time.Second)
 			continue
+		}
+
+		select {
+		case <-s.reconnectChan:
+		default:
 		}
 
 		s.mu.Lock()
@@ -212,7 +231,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 			s.emitOrQueuePrompt(payload)
 		}
 
-		time.Sleep(5 * time.Second)
+		s.sleepOrWake(5 * time.Second)
 	}
 }
 
@@ -274,6 +293,7 @@ func (s *NetworkService) IsWsConnected() bool {
 
 func (s *NetworkService) GetNetworkStatus() NetworkStatus {
 	cfg := s.getConfig()
+	agentName := cfg.GetAgentName()
 	tsIP := s.GetTailscaleIP()
 	wsConn := s.IsWsConnected()
 
@@ -284,8 +304,16 @@ func (s *NetworkService) GetNetworkStatus() NetworkStatus {
 		errMsg = err.Error()
 	}
 
+	if wsConn && len(agents) > 0 {
+		for i := range agents {
+			if strings.EqualFold(agents[i].Name, agentName) {
+				agents[i].Status = "online"
+			}
+		}
+	}
+
 	return NetworkStatus{
-		AgentName:    cfg.GetAgentName(),
+		AgentName:    agentName,
 		DeviceName:   cfg.GetDeviceName(),
 		TailscaleIP:  tsIP,
 		ServerURL:    cfg.BaseServerURL,
@@ -306,8 +334,38 @@ func (s *NetworkService) RefreshNetwork() NetworkStatus {
 		s.mu.Unlock()
 	}
 
-	go s.ProcessPendingInbox()
+	if !s.IsWsConnected() {
+		s.ReconnectWebSocket()
+		time.Sleep(300 * time.Millisecond)
+	}
+
+	return s.GetNetworkStatus()
+}
+
+func (s *NetworkService) ReconfigureNetwork(newServerURL string) NetworkStatus {
+	cfg := s.getConfig()
+	cleanedURL := strings.TrimSpace(newServerURL)
+	if cleanedURL != "" {
+		cfg.BaseServerURL = cleanedURL
+	}
+
+	agentName := cfg.GetAgentName()
+	deviceName := cfg.GetDeviceName()
+
+	if cfg.BaseServerURL != "" {
+		if ip, err := helpers.RegisterAgent(cfg.BaseServerURL, agentName, deviceName); err == nil {
+			s.mu.Lock()
+			s.tailscaleIP = ip
+			s.mu.Unlock()
+			log.Printf("[Network] Agent '%s' on '%s' registered to %s (Tailscale IP: %s)", agentName, deviceName, cfg.BaseServerURL, ip)
+		} else {
+			log.Printf("[Network] Warning on reconfigure registration: %v", err)
+		}
+		go s.ProcessPendingInbox()
+	}
+
 	s.ReconnectWebSocket()
+	time.Sleep(300 * time.Millisecond)
 
 	return s.GetNetworkStatus()
 }

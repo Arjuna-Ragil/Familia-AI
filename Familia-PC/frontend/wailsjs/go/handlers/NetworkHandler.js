@@ -14,6 +14,10 @@ export function GetNetworkStatus() {
   return window['go']['handlers']['NetworkHandler']['GetNetworkStatus']();
 }
 
+export function ReconfigureNetwork(arg1) {
+  return window['go']['handlers']['NetworkHandler']['ReconfigureNetwork'](arg1);
+}
+
 export function RefreshNetwork() {
   return window['go']['handlers']['NetworkHandler']['RefreshNetwork']();
 }

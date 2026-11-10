@@ -20,7 +20,7 @@ export function useSettingsLogic({
   const [config, setConfig] = useState(getDefaultConfig);
   const [isImporting, setIsImporting] = useState(false);
 
-  const { networkStatus, loadNetworkStatus } = useNetworkSettings({
+  const { networkStatus, loadNetworkStatus, reconfigureNetwork } = useNetworkSettings({
     isOpen,
     characterName: config.persona?.characterName,
     baseServerUrl: config.baseServerUrl
@@ -46,7 +46,7 @@ export function useSettingsLogic({
     }
   });
   const llmModeSettings = useLlmModeSettings({ config, setConfig, llamaRunner });
-  const sectionSavers = useSectionSavers({ config, setConfig, onConfigSaved });
+  const sectionSavers = useSectionSavers({ config, setConfig, onConfigSaved, reconfigureNetwork });
   useVoiceAutoSave({
     voiceVolume,
     voicePitch,

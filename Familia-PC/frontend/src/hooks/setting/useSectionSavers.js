@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export function useSectionSavers({ config, setConfig, onConfigSaved }) {
+export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigureNetwork }) {
   const [testStatus, setTestStatus] = useState({});
 
   const handleTestConnection = async (type, url) => {
@@ -19,6 +19,9 @@ export function useSectionSavers({ config, setConfig, onConfigSaved }) {
 
   const handleSavePersona = async (newPersona) => {
     try {
+      const prevCharName = (config.persona?.characterName || '').trim().toLowerCase();
+      const nextCharName = (newPersona?.characterName || '').trim().toLowerCase();
+
       const updatedConfig = {
         ...config,
         persona: newPersona
@@ -36,6 +39,10 @@ export function useSectionSavers({ config, setConfig, onConfigSaved }) {
         localStorage.setItem('familia_user_name', newPersona.userName);
       }
 
+      if (prevCharName !== nextCharName && reconfigureNetwork) {
+        await reconfigureNetwork(updatedConfig.baseServerUrl);
+      }
+
       if (onConfigSaved) {
         onConfigSaved(updatedConfig);
       }
@@ -48,6 +55,9 @@ export function useSectionSavers({ config, setConfig, onConfigSaved }) {
 
   const handleSaveEndpoints = async (newEndpoints) => {
     try {
+      const prevBaseUrl = (config.baseServerUrl || '').trim();
+      const nextBaseUrl = (newEndpoints.baseServerUrl || '').trim();
+
       const updatedConfig = {
         ...config,
         baseServerUrl: newEndpoints.baseServerUrl,
@@ -59,6 +69,10 @@ export function useSectionSavers({ config, setConfig, onConfigSaved }) {
 
       if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
         await window.go.handlers.SettingsHandler.SaveConfig(updatedConfig);
+      }
+
+      if (prevBaseUrl !== nextBaseUrl && reconfigureNetwork) {
+        await reconfigureNetwork(newEndpoints.baseServerUrl);
       }
 
       if (onConfigSaved) {
