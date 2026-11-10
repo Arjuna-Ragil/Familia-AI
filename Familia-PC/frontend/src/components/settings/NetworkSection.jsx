@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Radio, RefreshCw, Copy, Check, Server, Bot, AlertCircle, Wifi, WifiOff } from 'lucide-react';
+import { RefreshCw, Copy, Check } from 'lucide-react';
 
 export default function NetworkSection({
   networkStatus = {},
@@ -30,7 +30,6 @@ export default function NetworkSection({
 
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
-      {/* Header */}
       <div className="border-b border-gray-100 pb-2 space-y-1">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold text-gray-700">

@@ -1,4 +1,4 @@
-import { Sliders, Power } from 'lucide-react';
+import { Power } from 'lucide-react';
 
 export default function GeneralSection({ isGhostMode, onQuitApp }) {
   return (

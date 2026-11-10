@@ -110,7 +110,6 @@ export default function CloudModelPresets({
         </button>
       </div>
 
-      {/* Add Cloud Model Form */}
       {showAddForm && (
         <form onSubmit={handleAddSubmit} className="p-2.5 border border-gray-200 bg-white/50 rounded-lg space-y-2 animate-in fade-in duration-150">
           <div className="text-[11px] font-semibold text-gray-700 flex items-center gap-1">

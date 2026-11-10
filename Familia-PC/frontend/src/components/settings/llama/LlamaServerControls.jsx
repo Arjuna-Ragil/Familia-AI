@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Play, Square, RefreshCw, Check, Terminal } from 'lucide-react';
+import { Play, Square, RefreshCw, Terminal } from 'lucide-react';
 
 export default function LlamaServerControls({
   isRunning = false,
@@ -81,4 +81,3 @@ export default function LlamaServerControls({
     </>
   );
 }
-

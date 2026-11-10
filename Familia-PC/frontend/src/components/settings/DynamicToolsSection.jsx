@@ -1,4 +1,4 @@
-import { Terminal, RefreshCw, FolderOpen, Plus, Trash2 } from 'lucide-react';
+import { RefreshCw, FolderOpen, Plus, Trash2 } from 'lucide-react';
 
 export default function DynamicToolsSection({
   customTools = [],
@@ -239,4 +239,3 @@ export default function DynamicToolsSection({
     </div>
   );
 }
-

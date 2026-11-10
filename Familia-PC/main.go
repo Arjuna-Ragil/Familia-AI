@@ -64,6 +64,8 @@ func main() {
 			WindowIsTranslucent:               true,
 			DisableFramelessWindowDecorations: true,
 			WebviewGpuIsDisabled:              false,
+			IsZoomControlEnabled:              false,
+			DisablePinchZoom:                  true,
 		},
 		Mac: &mac.Options{
 			WebviewIsTransparent: true,

@@ -1,5 +1,3 @@
-import { Volume2 } from 'lucide-react';
-
 export default function VoiceSection({
   voiceVolume,
   setVoiceVolume,
@@ -155,4 +153,3 @@ export default function VoiceSection({
     </div>
   );
 }
-

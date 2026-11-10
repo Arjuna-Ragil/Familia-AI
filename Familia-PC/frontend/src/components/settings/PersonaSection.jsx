@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { User, Check, RefreshCw } from 'lucide-react';
+import { Check, RefreshCw } from 'lucide-react';
 
 export default function PersonaSection({ persona, onSave, onChange }) {
   const currentPersona = persona || {};
@@ -154,7 +154,6 @@ export default function PersonaSection({ persona, onSave, onChange }) {
         />
       </div>
 
-      {/* Action Bar (Only shows when dirty or saving/success) */}
       {(isDirty || saveSuccess) && (
         <div className="flex items-center justify-between pt-2 border-t border-gray-100 animate-in fade-in duration-150">
           <div>

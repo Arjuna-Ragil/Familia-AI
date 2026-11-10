@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Server, RefreshCw, Check, AlertCircle } from 'lucide-react';
+import { RefreshCw, Check, AlertCircle } from 'lucide-react';
 
 export default function EndpointsSection({
   config,
@@ -166,7 +166,6 @@ export default function EndpointsSection({
         </div>
       </div>
 
-      {/* Action Bar (Only shows when dirty or saving/success) */}
       {(isDirty || saveSuccess) && (
         <div className="flex items-center justify-between pt-2 border-t border-gray-100 animate-in fade-in duration-150">
           <div>

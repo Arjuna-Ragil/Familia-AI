@@ -59,7 +59,6 @@ export default function LlmRunnerSection({
 
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
-      {/* Header */}
       <div className="flex items-center justify-between border-b border-gray-100 pb-2">
         <div className="flex items-center gap-2 font-semibold text-gray-700">
           <span>LLM Runner</span>

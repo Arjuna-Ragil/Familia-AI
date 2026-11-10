@@ -1,4 +1,4 @@
-import { Box, RefreshCw, Plus, Check, Trash2 } from 'lucide-react';
+import { RefreshCw, Plus, Check, Trash2 } from 'lucide-react';
 
 export default function ModelsSection({
   models = [],
@@ -82,4 +82,3 @@ export default function ModelsSection({
     </div>
   );
 }
-

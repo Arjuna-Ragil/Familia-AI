@@ -613,7 +613,6 @@ func (s *DynamicToolService) fetchMCPServerTools(serverKey string, mcpCfg intern
 
 	reader := bufio.NewReader(stdout)
 
-	// 1. Send initialize
 	initReq := jsonRPCRequest{
 		JSONRPC: "2.0",
 		ID:      1,
@@ -634,13 +633,11 @@ func (s *DynamicToolService) fetchMCPServerTools(serverKey string, mcpCfg intern
 		return nil, err
 	}
 
-	// 2. Send initialized notification
 	_ = sendJSONRPC(stdin, jsonRPCRequest{
 		JSONRPC: "2.0",
 		Method:  "notifications/initialized",
 	})
 
-	// 3. Request tools/list
 	listReq := jsonRPCRequest{
 		JSONRPC: "2.0",
 		ID:      2,
@@ -715,7 +712,6 @@ func (s *DynamicToolService) callMCPServerTool(mcpCfg internal.MCPServerConfig, 
 
 	reader := bufio.NewReader(stdout)
 
-	// 1. Initialize
 	initReq := jsonRPCRequest{
 		JSONRPC: "2.0",
 		ID:      1,
@@ -749,7 +745,6 @@ func (s *DynamicToolService) callMCPServerTool(mcpCfg internal.MCPServerConfig, 
 		parsedArgs = map[string]any{}
 	}
 
-	// 2. Call tools/call
 	callReq := jsonRPCRequest{
 		JSONRPC: "2.0",
 		ID:      2,

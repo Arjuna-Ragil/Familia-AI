@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Layers, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 
 export default function LlamaModelPresets({
   models = [],
@@ -45,7 +45,6 @@ export default function LlamaModelPresets({
         </button>
       </div>
 
-      {/* Add Model Preset Form */}
       {showAddForm && (
         <form onSubmit={handleAddSubmit} className="p-2.5 border rounded-lg space-y-2 animate-in fade-in duration-150">
           <div className="text-[11px] font-semibold flex items-center gap-1">
@@ -97,7 +96,6 @@ export default function LlamaModelPresets({
         </form>
       )}
 
-      {/* Presets Cards */}
       <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
         {models.map((m) => {
           const isActive = m.alias === activeModel;
@@ -160,4 +158,3 @@ export default function LlamaModelPresets({
     </div>
   );
 }
-
