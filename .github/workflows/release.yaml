@@ -59,6 +59,7 @@ jobs:
       - name: Build Wails App (Windows)
         if: runner.os == 'Windows'
         run: |
+          choco install nsis -y
           wails build -platform ${{ matrix.build.platform }} -clean -nsis
           cd build/bin
           mv Familia-PC-amd64-installer.exe Familia-PC-windows-amd64-installer.exe
