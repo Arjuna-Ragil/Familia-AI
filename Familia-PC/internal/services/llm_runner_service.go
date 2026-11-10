@@ -43,6 +43,13 @@ func NewLlmRunnerService(cfg *internal.Config) *LlmRunnerService {
 	}
 }
 
+func (s *LlmRunnerService) getConfig() *internal.Config {
+	if cfg := internal.GetConfig(); cfg != nil {
+		return cfg
+	}
+	return s.cfg
+}
+
 func (s *LlmRunnerService) GetBinaryName() string {
 	if runtime.GOOS == "windows" {
 		return "llama-server.exe"
@@ -92,9 +99,10 @@ func (s *LlmRunnerService) GetLlamaConfig(folderPath string) (dto.LlamaRunnerCon
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	activeCfg := s.getConfig()
 	trimmed := strings.Trim(strings.TrimSpace(folderPath), "\"'")
-	if trimmed == "" && s.cfg != nil && strings.TrimSpace(s.cfg.LlamaPath) != "" {
-		trimmed = strings.Trim(strings.TrimSpace(s.cfg.LlamaPath), "\"'")
+	if trimmed == "" && activeCfg != nil && strings.TrimSpace(activeCfg.LlamaPath) != "" {
+		trimmed = strings.Trim(strings.TrimSpace(activeCfg.LlamaPath), "\"'")
 	}
 
 	valid, resolvedPath, _, err := s.VerifyLlamaPath(trimmed)
@@ -125,8 +133,8 @@ func (s *LlmRunnerService) GetLlamaConfig(folderPath string) (dto.LlamaRunnerCon
 
 	defaultModelAlias := "gemma-4-E4B"
 	defaultModelRepo := "unsloth/gemma-4-E4B-it-GGUF"
-	if s.cfg != nil && strings.TrimSpace(s.cfg.LlmModel) != "" {
-		defaultModelAlias = strings.TrimSpace(s.cfg.LlmModel)
+	if activeCfg != nil && strings.TrimSpace(activeCfg.LlmModel) != "" {
+		defaultModelAlias = strings.TrimSpace(activeCfg.LlmModel)
 	}
 
 	cfg := dto.LlamaRunnerConfig{
@@ -167,14 +175,15 @@ func (s *LlmRunnerService) SaveLlamaConfig(cfg dto.LlamaRunnerConfig) error {
 
 	s.llamaConfig = cfg
 
-	if s.cfg != nil {
+	currentCfg := s.getConfig()
+	if currentCfg != nil {
 		if strings.TrimSpace(cfg.LlamaPath) != "" {
-			s.cfg.LlamaPath = strings.TrimSpace(cfg.LlamaPath)
+			currentCfg.LlamaPath = strings.TrimSpace(cfg.LlamaPath)
 		}
 		if strings.TrimSpace(cfg.ActiveModel) != "" {
-			s.cfg.LlmModel = strings.TrimSpace(cfg.ActiveModel)
+			currentCfg.LlmModel = strings.TrimSpace(cfg.ActiveModel)
 		}
-		_ = internal.SaveConfig(s.cfg)
+		_ = internal.SaveConfig(currentCfg)
 	}
 
 	return nil

@@ -5,6 +5,8 @@ import {services} from '../models';
 
 export function DeleteModel(arg1:string):Promise<void>;
 
+export function GetCloudModels():Promise<Array<internal.CloudModelConfig>>;
+
 export function GetConfig():Promise<internal.Config>;
 
 export function GetCustomTools():Promise<Array<services.CustomToolMeta>>;
@@ -16,6 +18,8 @@ export function GetModels():Promise<Array<services.ModelInfo>>;
 export function ImportModel():Promise<Array<services.ModelInfo>>;
 
 export function OpenScriptsFolder():Promise<void>;
+
+export function SaveCloudModels(arg1:Array<internal.CloudModelConfig>):Promise<void>;
 
 export function SaveConfig(arg1:internal.Config):Promise<void>;
 

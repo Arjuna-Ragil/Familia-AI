@@ -1,10 +1,9 @@
-import { Sliders } from 'lucide-react';
+import { Sliders, Power } from 'lucide-react';
 
-export default function GeneralSection({ isGhostMode }) {
+export default function GeneralSection({ isGhostMode, onQuitApp }) {
   return (
-    <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
+    <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 text-left shadow-sm space-y-3">
       <div className="flex items-center gap-2 font-semibold text-gray-700 border-b border-gray-100 pb-2">
-        <Sliders size={15} />
         <span>General</span>
       </div>
 
@@ -17,7 +16,22 @@ export default function GeneralSection({ isGhostMode }) {
           {isGhostMode ? 'Active' : 'Inactive'}
         </div>
       </div>
+
+      <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+        <div>
+          <div className="font-medium text-gray-800">Quit Application</div>
+          <div className="text-xs text-gray-500">Close all background servers and exit Familia</div>
+        </div>
+        <button
+          type="button"
+          onClick={onQuitApp}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 hover:border-red-400 active:scale-95 transition-all cursor-pointer shadow-xs"
+          title="Turn off / Exit Familia"
+        >
+          <Power size={13} />
+          <span>Exit</span>
+        </button>
+      </div>
     </div>
   );
 }
-

@@ -20,7 +20,6 @@ export default function VoiceSection({
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
       <div className="flex items-center gap-2 font-semibold text-gray-700 border-b border-gray-100 pb-2">
-        <Volume2 size={15} />
         <span>Voice & Audio</span>
       </div>
 
@@ -114,10 +113,10 @@ export default function VoiceSection({
               <div className="font-semibold text-gray-800 text-[11px] tracking-wide uppercase">
                 Wake Word Offline Vocabulary Notice
               </div>
-              <p className="leading-relaxed text-[11px]">
+              <p className="leading-relaxed text-[11px] text-justify">
                 The local speech engine (Vosk) uses an offline English vocabulary. Standard English words or common names work best.
               </p>
-              <p className="leading-relaxed text-[11px] text-gray-500">
+              <p className="leading-relaxed text-[11px] text-justify text-gray-500">
                 If your character uses a unique, fantasy, or non-English name (e.g. anime names), Vosk might not recognize it. In that case, you can set a custom English call name below.
               </p>
               <div className="pt-1 flex flex-wrap gap-1.5 items-center text-[11px]">

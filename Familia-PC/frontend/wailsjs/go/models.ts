@@ -198,6 +198,28 @@ export namespace dto {
 
 export namespace internal {
 	
+	export class CloudModelConfig {
+	    id: string;
+	    alias: string;
+	    provider: string;
+	    endpointUrl: string;
+	    apiKey: string;
+	    model: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CloudModelConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.alias = source["alias"];
+	        this.provider = source["provider"];
+	        this.endpointUrl = source["endpointUrl"];
+	        this.apiKey = source["apiKey"];
+	        this.model = source["model"];
+	    }
+	}
 	export class MCPServerConfig {
 	    name: string;
 	    mentionTag: string;
@@ -249,6 +271,10 @@ export namespace internal {
 	    searchServerUrl: string;
 	    llmServerUrl: string;
 	    llmModel: string;
+	    llmApiKey?: string;
+	    llmProviderMode?: string;
+	    activeCloudModelId?: string;
+	    cloudModels?: CloudModelConfig[];
 	    ttsSid: number;
 	    persona: PersonaConfig;
 	    mcpServers: Record<string, MCPServerConfig>;
@@ -266,6 +292,10 @@ export namespace internal {
 	        this.searchServerUrl = source["searchServerUrl"];
 	        this.llmServerUrl = source["llmServerUrl"];
 	        this.llmModel = source["llmModel"];
+	        this.llmApiKey = source["llmApiKey"];
+	        this.llmProviderMode = source["llmProviderMode"];
+	        this.activeCloudModelId = source["activeCloudModelId"];
+	        this.cloudModels = this.convertValues(source["cloudModels"], CloudModelConfig);
 	        this.ttsSid = source["ttsSid"];
 	        this.persona = this.convertValues(source["persona"], PersonaConfig);
 	        this.mcpServers = this.convertValues(source["mcpServers"], MCPServerConfig, true);

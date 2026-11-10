@@ -41,6 +41,18 @@ func (h *SettingsHandler) SaveConfig(cfg *internal.Config) error {
 	return internal.SaveConfig(cfg)
 }
 
+func (h *SettingsHandler) GetCloudModels() ([]internal.CloudModelConfig, error) {
+	return internal.LoadCloudModels(), nil
+}
+
+func (h *SettingsHandler) SaveCloudModels(models []internal.CloudModelConfig) error {
+	cfg := internal.GetConfig()
+	if cfg != nil {
+		cfg.CloudModels = models
+	}
+	return internal.SaveCloudModels(models)
+}
+
 func (h *SettingsHandler) GetModels() ([]services.ModelInfo, error) {
 	return h.modelService.GetModels()
 }

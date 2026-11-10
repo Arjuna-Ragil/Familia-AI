@@ -1,4 +1,5 @@
-import { X, Sliders, Check, RefreshCw, Power } from 'lucide-react';
+import { useRef, useEffect } from 'react';
+import { X, Sliders } from 'lucide-react';
 import { Quit } from '../../wailsjs/runtime/runtime';
 import { useSettingsLogic } from '../hooks/setting/useSettingsLogic';
 import GeneralSection from './settings/GeneralSection';
@@ -41,8 +42,6 @@ export default function SettingsOverlay({
     newMcp,
     setNewMcp,
     testStatus,
-    isSaving,
-    saveSuccess,
     isImporting,
     loadCustomTools,
     handleToggleScript,
@@ -50,10 +49,9 @@ export default function SettingsOverlay({
     handleAddMcpServer,
     handleToggleMcpServer,
     handleDeleteMcpServer,
-    handlePersonaChange,
-    handleSystemChange,
+    handleSavePersona,
+    handleSaveEndpoints,
     handleTestConnection,
-    handleSave,
     triggerImport,
     networkStatus,
     loadNetworkStatus,
@@ -70,7 +68,11 @@ export default function SettingsOverlay({
     handleStopLlama,
     handleSelectActiveLlamaModel,
     handleAddLlamaModelPreset,
-    handleDeleteLlamaModelPreset
+    handleDeleteLlamaModelPreset,
+    handleSelectCloudModel,
+    handleAddCloudModel,
+    handleDeleteCloudModel,
+    handleLlmProviderModeChange
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -81,6 +83,26 @@ export default function SettingsOverlay({
     onConfigSaved,
     onImportModel
   });
+
+  const scrollContainerRef = useRef(null);
+
+  const handleScroll = (e) => {
+    sessionStorage.setItem('familia_settings_scroll', String(e.currentTarget.scrollTop));
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      const saved = sessionStorage.getItem('familia_settings_scroll');
+      if (saved !== null) {
+        const top = parseInt(saved, 10);
+        requestAnimationFrame(() => {
+          if (scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTop = top;
+          }
+        });
+      }
+    }
+  }, [isOpen]);
 
   const handleQuitApp = () => {
     try {
@@ -117,11 +139,18 @@ export default function SettingsOverlay({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
-          <GeneralSection isGhostMode={isGhostMode} />
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto p-4 space-y-4 text-sm"
+        >
+          <GeneralSection
+            isGhostMode={isGhostMode}
+            onQuitApp={handleQuitApp}
+          />
           <PersonaSection
             persona={config.persona}
-            onChange={handlePersonaChange}
+            onSave={handleSavePersona}
           />
           <ModelsSection
             models={models}
@@ -148,6 +177,8 @@ export default function SettingsOverlay({
             characterName={config.persona?.characterName}
           />
           <LlmRunnerSection
+            llmProviderMode={config.llmProviderMode}
+            onModeChange={handleLlmProviderModeChange}
             llamaConfig={llamaConfig}
             llamaStatus={llamaStatus}
             llamaDetected={llamaDetected}
@@ -163,10 +194,15 @@ export default function SettingsOverlay({
             onSelectActiveModel={handleSelectActiveLlamaModel}
             onAddModelPreset={handleAddLlamaModelPreset}
             onDeleteModelPreset={handleDeleteLlamaModelPreset}
+            cloudModels={config.cloudModels}
+            activeCloudModelId={config.activeCloudModelId}
+            onSelectCloudModel={handleSelectCloudModel}
+            onAddCloudModel={handleAddCloudModel}
+            onDeleteCloudModel={handleDeleteCloudModel}
           />
           <EndpointsSection
             config={config}
-            onChange={handleSystemChange}
+            onSave={handleSaveEndpoints}
             onTestConnection={handleTestConnection}
             testStatus={testStatus}
           />
@@ -188,46 +224,6 @@ export default function SettingsOverlay({
             onToggleMcpServer={handleToggleMcpServer}
             onDeleteMcpServer={handleDeleteMcpServer}
           />
-        </div>
-
-        {/* Footer */}
-        <div className="px-5 py-3 border-t border-gray-200/80 bg-white/60 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleQuitApp}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-200 border border-red-200/80 hover:border-red-600 active:scale-95 transition-all cursor-pointer shadow-xs group"
-              title="Turn off / Exit Familia"
-            >
-              <Power size={13} className="transition-colors" />
-              <span>Exit</span>
-            </button>
-
-            {saveSuccess && (
-              <span className="text-xs font-semibold text-green-600 flex items-center gap-1 animate-in fade-in duration-150">
-                <Check size={13} />
-                <span>Saved</span>
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={isSaving}
-              className="px-4 py-1.5 rounded-lg bg-black text-white text-xs font-medium hover:bg-neutral-800 active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
-            >
-              {isSaving && <RefreshCw size={12} className="animate-spin" />}
-              <span>Save Changes</span>
-            </button>
-          </div>
         </div>
 
       </div>

@@ -63,47 +63,83 @@ export function useMcpAndToolsSettings({ config, setConfig }) {
       .split(/\s+/)
       .filter(Boolean);
 
+    const updatedMcp = {
+      ...(config.mcpServers || {}),
+      [cleanKey]: {
+        name: cleanKey,
+        mentionTag: tag,
+        keywords: kwList,
+        command: newMcp.command.trim(),
+        args: argsList,
+        enabled: true
+      }
+    };
+
     setConfig(prev => ({
       ...prev,
-      mcpServers: {
-        ...(prev.mcpServers || {}),
-        [cleanKey]: {
-          name: cleanKey,
-          mentionTag: tag,
-          keywords: kwList,
-          command: newMcp.command.trim(),
-          args: argsList,
-          enabled: true
-        }
-      }
+      mcpServers: updatedMcp
     }));
+
+    try {
+      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
+        window.go.handlers.SettingsHandler.SaveConfig({
+          ...config,
+          mcpServers: updatedMcp
+        });
+      }
+    } catch (e) {
+      console.warn('[Settings] Failed to auto-save added MCP server:', e);
+    }
 
     setNewMcp({ key: '', mentionTag: '', keywords: '', command: 'npx', args: '' });
     setShowAddMcp(false);
   };
 
   const handleToggleMcpServer = (key, enabled) => {
+    const updatedMcp = {
+      ...(config.mcpServers || {}),
+      [key]: {
+        ...config.mcpServers?.[key],
+        enabled
+      }
+    };
+
     setConfig(prev => ({
       ...prev,
-      mcpServers: {
-        ...(prev.mcpServers || {}),
-        [key]: {
-          ...prev.mcpServers[key],
-          enabled
-        }
-      }
+      mcpServers: updatedMcp
     }));
+
+    try {
+      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
+        window.go.handlers.SettingsHandler.SaveConfig({
+          ...config,
+          mcpServers: updatedMcp
+        });
+      }
+    } catch (e) {
+      console.warn('[Settings] Failed to auto-save toggled MCP server:', e);
+    }
   };
 
   const handleDeleteMcpServer = (key) => {
-    setConfig(prev => {
-      const next = { ...(prev.mcpServers || {}) };
-      delete next[key];
-      return {
-        ...prev,
-        mcpServers: next
-      };
-    });
+    const next = { ...(config.mcpServers || {}) };
+    delete next[key];
+
+    setConfig(prev => ({
+      ...prev,
+      mcpServers: next
+    }));
+
+    try {
+      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
+        window.go.handlers.SettingsHandler.SaveConfig({
+          ...config,
+          mcpServers: next
+        });
+      }
+    } catch (e) {
+      console.warn('[Settings] Failed to auto-save deleted MCP server:', e);
+    }
   };
 
   return {

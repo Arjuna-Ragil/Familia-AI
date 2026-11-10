@@ -32,17 +32,30 @@ type MCPServerConfig struct {
 	Enabled    bool              `json:"enabled"`
 }
 
+type CloudModelConfig struct {
+	ID          string `json:"id"`
+	Alias       string `json:"alias"`
+	Provider    string `json:"provider"`
+	EndpointURL string `json:"endpointUrl"`
+	ApiKey      string `json:"apiKey"`
+	Model       string `json:"model"`
+}
+
 type Config struct {
-	BaseServerURL   string                     `json:"baseServerUrl"`
-	SearchServerURL string                     `json:"searchServerUrl"`
-	LlmServerURL    string                     `json:"llmServerUrl"`
-	LlmModel        string                     `json:"llmModel"`
-	TtsSid          int                        `json:"ttsSid"`
-	Persona         PersonaConfig              `json:"persona"`
-	MCPServers      map[string]MCPServerConfig `json:"mcpServers"`
-	AgentName       string                     `json:"agentName,omitempty"`
-	DeviceName      string                     `json:"deviceName,omitempty"`
-	LlamaPath       string                     `json:"llamaPath,omitempty"`
+	BaseServerURL      string                     `json:"baseServerUrl"`
+	SearchServerURL    string                     `json:"searchServerUrl"`
+	LlmServerURL       string                     `json:"llmServerUrl"`
+	LlmModel           string                     `json:"llmModel"`
+	LlmApiKey          string                     `json:"llmApiKey,omitempty"`
+	LlmProviderMode    string                     `json:"llmProviderMode,omitempty"`
+	ActiveCloudModelId string                     `json:"activeCloudModelId,omitempty"`
+	CloudModels        []CloudModelConfig         `json:"cloudModels,omitempty"`
+	TtsSid             int                        `json:"ttsSid"`
+	Persona            PersonaConfig              `json:"persona"`
+	MCPServers         map[string]MCPServerConfig `json:"mcpServers"`
+	AgentName          string                     `json:"agentName,omitempty"`
+	DeviceName         string                     `json:"deviceName,omitempty"`
+	LlamaPath          string                     `json:"llamaPath,omitempty"`
 }
 
 func (c *Config) GetAgentName() string {
@@ -86,13 +99,71 @@ func (c *Config) GetUserName() string {
 	return "User"
 }
 
+func (c *Config) GetActiveLlmEndpoint() (endpointURL string, model string, apiKey string) {
+	if c == nil {
+		return "http://localhost:8080/v1/chat/completions", "gemma-4-E4B", ""
+	}
+
+	mode := strings.ToLower(strings.TrimSpace(c.LlmProviderMode))
+	if mode == "cloud" && len(c.CloudModels) > 0 {
+		if strings.TrimSpace(c.ActiveCloudModelId) != "" {
+			for _, m := range c.CloudModels {
+				if m.ID == c.ActiveCloudModelId {
+					return m.EndpointURL, m.Model, m.ApiKey
+				}
+			}
+		}
+		for _, m := range c.CloudModels {
+			if m.Model == c.ActiveCloudModelId || m.Alias == c.ActiveCloudModelId {
+				return m.EndpointURL, m.Model, m.ApiKey
+			}
+		}
+		first := c.CloudModels[0]
+		return first.EndpointURL, first.Model, first.ApiKey
+	}
+
+	localURL := strings.TrimSpace(c.LlmServerURL)
+	if localURL == "" {
+		localURL = "http://localhost:8080/v1/chat/completions"
+	}
+	localModel := strings.TrimSpace(c.LlmModel)
+	if localModel == "" {
+		localModel = "gemma-4-E4B"
+	}
+	return localURL, localModel, ""
+}
+
 var (
 	AppConfig *Config
 	AppCtx    context.Context
 	configMu  sync.RWMutex
 )
 
-const ConfigFileName = "config.json"
+const (
+	ConfigFileName      = "config.json"
+	CloudModelsFileName = "cloud_models.json"
+)
+
+func LoadCloudModels() []CloudModelConfig {
+	if data, err := os.ReadFile(CloudModelsFileName); err == nil {
+		var models []CloudModelConfig
+		if err := json.Unmarshal(data, &models); err == nil && models != nil {
+			return models
+		}
+	}
+	return []CloudModelConfig{}
+}
+
+func SaveCloudModels(models []CloudModelConfig) error {
+	if models == nil {
+		models = []CloudModelConfig{}
+	}
+	data, err := json.MarshalIndent(models, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(CloudModelsFileName, data, 0644)
+}
 
 func SetAppContext(ctx context.Context) {
 	AppCtx = ctx
@@ -145,6 +216,16 @@ func LoadConfig() (*Config, error) {
 	if cfg.MCPServers == nil {
 		cfg.MCPServers = make(map[string]MCPServerConfig)
 	}
+	cloudList := LoadCloudModels()
+	if len(cloudList) > 0 {
+		cfg.CloudModels = cloudList
+	} else if cfg.CloudModels == nil {
+		cfg.CloudModels = []CloudModelConfig{}
+	}
+	if strings.TrimSpace(cfg.LlmProviderMode) == "" {
+		cfg.LlmProviderMode = "local"
+	}
+
 	if strings.TrimSpace(cfg.Persona.CharacterName) == "" {
 		cfg.Persona.CharacterName = "Familia"
 	}
@@ -182,6 +263,10 @@ func SaveConfig(newCfg *Config) error {
 
 	if err := os.WriteFile(ConfigFileName, data, 0644); err != nil {
 		return fmt.Errorf("failed to save config to %s: %w", ConfigFileName, err)
+	}
+
+	if newCfg.CloudModels != nil {
+		_ = SaveCloudModels(newCfg.CloudModels)
 	}
 
 	AppConfig = newCfg

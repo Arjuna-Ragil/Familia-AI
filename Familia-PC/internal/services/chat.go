@@ -26,6 +26,13 @@ func NewChatService(cfg *internal.Config) *ChatService {
 	return &ChatService{cfg: cfg}
 }
 
+func (s *ChatService) getConfig() *internal.Config {
+	if cfg := internal.GetConfig(); cfg != nil {
+		return cfg
+	}
+	return s.cfg
+}
+
 func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error) {
 	jsonBody, err := json.Marshal(payload)
 	if err != nil {
@@ -35,17 +42,23 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", s.cfg.LlmServerURL, bytes.NewBuffer(jsonBody))
+	cfg := s.getConfig()
+	endpointURL, _, apiKey := cfg.GetActiveLlmEndpoint()
+
+	req, err := http.NewRequestWithContext(ctx, "POST", endpointURL, bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return nil, err
 	}
 
 	req.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(apiKey) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(apiKey))
+	}
 
 	client := &http.Client{Timeout: time.Minute}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("connection failed to %s: %w", endpointURL, err)
 	}
 	defer func() {
 		err := resp.Body.Close()
@@ -59,13 +72,17 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 		return nil, err
 	}
 
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("LLM API error (status %d) from %s: %s", resp.StatusCode, endpointURL, string(bodyBytes))
+	}
+
 	var llmResponse dto.LLMResponse
 	if err := json.Unmarshal(bodyBytes, &llmResponse); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to parse LLM response from %s: %w (body: %s)", endpointURL, err, string(bodyBytes))
 	}
 
 	if len(llmResponse.Choices) == 0 {
-		return nil, fmt.Errorf("no choices returned from LLM")
+		return nil, fmt.Errorf("no choices returned from LLM (%s)", endpointURL)
 	}
 
 	return &llmResponse, nil
@@ -122,8 +139,10 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		tools = append(tools, dynamicTools...)
 	}
 
+	cfg := s.getConfig()
+	_, activeModel, _ := cfg.GetActiveLlmEndpoint()
 	payload := dto.LLMRequest{
-		Model:    s.cfg.LlmModel,
+		Model:    activeModel,
 		Messages: messages,
 		Tools:    tools,
 	}

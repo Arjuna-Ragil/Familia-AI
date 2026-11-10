@@ -6,6 +6,10 @@ export function DeleteModel(arg1) {
   return window['go']['handlers']['SettingsHandler']['DeleteModel'](arg1);
 }
 
+export function GetCloudModels() {
+  return window['go']['handlers']['SettingsHandler']['GetCloudModels']();
+}
+
 export function GetConfig() {
   return window['go']['handlers']['SettingsHandler']['GetConfig']();
 }
@@ -28,6 +32,10 @@ export function ImportModel() {
 
 export function OpenScriptsFolder() {
   return window['go']['handlers']['SettingsHandler']['OpenScriptsFolder']();
+}
+
+export function SaveCloudModels(arg1) {
+  return window['go']['handlers']['SettingsHandler']['SaveCloudModels'](arg1);
 }
 
 export function SaveConfig(arg1) {

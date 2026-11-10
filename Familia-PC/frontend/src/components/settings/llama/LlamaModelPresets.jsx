@@ -29,7 +29,6 @@ export default function LlamaModelPresets({
       <div className="flex items-center justify-between">
         <div>
           <span className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
-            <Layers size={13} />
             <span>Model Presets (model.ini)</span>
           </span>
           <p className="text-[10px] text-gray-400 text-left">

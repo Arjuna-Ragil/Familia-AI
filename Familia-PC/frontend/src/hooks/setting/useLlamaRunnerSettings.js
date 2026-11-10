@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 
 export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange }) {
@@ -126,11 +126,28 @@ export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange 
     }
   };
 
+  const llamaDebounceRef = useRef(null);
+
   const handleLlamaConfigChange = (field, value) => {
-    setLlamaConfig(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setLlamaConfig(prev => {
+      const updated = {
+        ...prev,
+        [field]: value
+      };
+      if (llamaDebounceRef.current) {
+        clearTimeout(llamaDebounceRef.current);
+      }
+      llamaDebounceRef.current = setTimeout(async () => {
+        try {
+          if (updated.llamaPath && window.go?.handlers?.LlmRunnerHandler?.SaveLlamaConfig) {
+            await window.go.handlers.LlmRunnerHandler.SaveLlamaConfig(updated);
+          }
+        } catch (err) {
+          console.error('[LlmRunner] Auto-save LlamaConfig error:', err);
+        }
+      }, 500);
+      return updated;
+    });
   };
 
   const handleSaveLlamaConfig = async (overrideCfg) => {

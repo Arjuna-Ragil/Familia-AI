@@ -34,7 +34,6 @@ export default function NetworkSection({
       <div className="border-b border-gray-100 pb-2 space-y-1">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold text-gray-700">
-            <Radio size={15} />
             <span>Familia Network & Mesh</span>
           </div>
           {onRefresh && (
@@ -46,12 +45,11 @@ export default function NetworkSection({
               title="Refresh network and agent status"
             >
               <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-              <span>Refresh</span>
             </button>
           )}
         </div>
         {agentName && (
-          <div className="text-[11px] text-gray-500 font-mono flex items-center gap-1.5 pl-6 truncate">
+          <div className="text-[11px] text-gray-500 font-mono flex items-center gap-1.5 text-justify truncate">
             <span className="font-semibold text-gray-700">{agentName}</span>
             <span className="text-gray-400">@</span>
             <span className="text-gray-500 truncate" title={deviceName}>
@@ -97,7 +95,6 @@ export default function NetworkSection({
         <div className="p-2.5 rounded-lg bg-white border border-gray-200 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1">
-              <Server size={12} />
               <span>Network Server</span>
             </span>
             <div className="flex items-center gap-1.5">
@@ -122,7 +119,7 @@ export default function NetworkSection({
               </span>
             </div>
           </div>
-          <div className="text-xs text-gray-600 font-mono truncate mt-1" title={serverUrl}>
+          <div className="text-xs text-gray-600 font-mono truncate mt-1 text-left" title={serverUrl}>
             {serverUrl || 'http://localhost:8081'}
           </div>
         </div>
@@ -131,7 +128,6 @@ export default function NetworkSection({
       <div className="space-y-2 pt-1">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
-            <Bot size={13} />
             <span>Registered Network Agents</span>
           </span>
           <span className="text-[11px] text-gray-500 font-mono">

@@ -9,3 +9,4 @@ config.json
 models
 scripts
 func_test.go
+cloud_models.json

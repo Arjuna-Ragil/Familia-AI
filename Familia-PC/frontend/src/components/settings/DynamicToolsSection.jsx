@@ -18,10 +18,19 @@ export default function DynamicToolsSection({
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
       <div className="flex items-center justify-between border-b border-gray-100 pb-2">
         <div className="flex items-center gap-2 font-semibold text-gray-700">
-          <Terminal size={15} />
           <span>Dynamic Tools & MCP</span>
         </div>
         <div className="flex items-center gap-1.5">
+          {onOpenScriptsFolder && (
+            <button
+              type="button"
+              onClick={onOpenScriptsFolder}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-gray-300 text-gray-700 text-xs font-medium hover:bg-gray-100 active:scale-95 transition-all cursor-pointer"
+            >
+              <FolderOpen size={13} />
+              <span>Open Scripts</span>
+            </button>
+          )}
           {onReloadTools && (
             <button
               type="button"
@@ -32,28 +41,17 @@ export default function DynamicToolsSection({
               <RefreshCw size={13} />
             </button>
           )}
-          {onOpenScriptsFolder && (
-            <button
-              type="button"
-              onClick={onOpenScriptsFolder}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-gray-300 text-gray-700 text-xs font-medium hover:bg-gray-100 active:scale-95 transition-all cursor-pointer"
-            >
-              <FolderOpen size={13} />
-              <span>Open Scripts Folder</span>
-            </button>
-          )}
         </div>
       </div>
 
-      <div className="p-2.5 bg-gray-50 border border-gray-200 rounded-lg text-[11px] text-gray-600 leading-relaxed">
+      <div className="p-2.5 bg-gray-50 border border-gray-200 rounded-lg text-[11px] text-justify text-gray-600 leading-relaxed">
         <span className="font-semibold text-gray-800">On-Demand Activation: </span>
         To keep context window light, custom scripts and MCP servers are only loaded into the prompt when explicitly mentioned (e.g. <code className="bg-white border border-gray-200 px-1 rounded font-mono text-gray-800">@pcinfo</code>) or when their trigger keywords are spoken via microphone.
       </div>
 
-      {/* Local Scripts */}
       <div className="space-y-2">
-        <div className="text-xs font-semibold text-gray-700">
-          Local Scripts (<code className="font-mono text-[11px] text-gray-600">scripts/</code>)
+        <div className="text-xs font-semibold text-gray-700 text-left">
+          Local Scripts
         </div>
 
         {customTools.length === 0 ? (
@@ -61,7 +59,7 @@ export default function DynamicToolsSection({
             No custom scripts found in <code className="font-mono">scripts/</code> directory.
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 text-justify">
             {customTools.map((tool) => (
               <div
                 key={tool.folderName}
@@ -100,10 +98,9 @@ export default function DynamicToolsSection({
         )}
       </div>
 
-      {/* MCP Servers */}
       <div className="pt-2 border-t border-gray-100 space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-gray-700">MCP Servers (Stdio)</span>
+          <span className="text-xs font-semibold text-gray-700">MCP Servers</span>
           <button
             type="button"
             onClick={() => setShowAddMcp(!showAddMcp)}
@@ -194,7 +191,7 @@ export default function DynamicToolsSection({
             No MCP servers configured. Click "Add MCP" to register an external stdio MCP server.
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 text-justify">
             {Object.entries(mcpServers || {}).map(([key, srv]) => (
               <div
                 key={key}

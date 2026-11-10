@@ -13,7 +13,6 @@ export default function ModelsSection({
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
       <div className="flex items-center justify-between border-b border-gray-100 pb-2">
         <div className="flex items-center gap-2 font-semibold text-gray-700">
-          <Box size={15} />
           <span>3D Models</span>
         </div>
         <div className="flex items-center gap-1.5">
