@@ -34,6 +34,7 @@ type NetworkService struct {
 	pendingPayloads []map[string]any
 	wsConnected     bool
 	tailscaleIP     string
+	activeWS        *websocket.Conn
 }
 
 func NewNetworkService(cfg *internal.Config) *NetworkService {
@@ -45,7 +46,15 @@ func NewNetworkService(cfg *internal.Config) *NetworkService {
 		pendingPayloads: make([]map[string]any, 0),
 		wsConnected:     false,
 		tailscaleIP:     "",
+		activeWS:        nil,
 	}
+}
+
+func (s *NetworkService) getConfig() *internal.Config {
+	if cfg := internal.GetConfig(); cfg != nil {
+		return cfg
+	}
+	return s.cfg
 }
 
 func (s *NetworkService) StartLifecycle(ctx context.Context) {
@@ -58,10 +67,11 @@ func (s *NetworkService) StartLifecycle(ctx context.Context) {
 	go func() {
 		log.Println("[Network] Starting Familia-AI network...")
 
-		agentName := s.cfg.GetAgentName()
-		deviceName := s.cfg.GetDeviceName()
+		cfg := s.getConfig()
+		agentName := cfg.GetAgentName()
+		deviceName := cfg.GetDeviceName()
 
-		ip, err := helpers.RegisterAgent(s.cfg.BaseServerURL, agentName, deviceName)
+		ip, err := helpers.RegisterAgent(cfg.BaseServerURL, agentName, deviceName)
 		if err != nil {
 			log.Printf("[Network] Warning: %v", err)
 		} else {
@@ -77,10 +87,11 @@ func (s *NetworkService) StartLifecycle(ctx context.Context) {
 }
 
 func (s *NetworkService) ProcessPendingInbox() {
-	agentName := s.cfg.GetAgentName()
-	userName := s.cfg.GetUserName()
+	cfg := s.getConfig()
+	agentName := cfg.GetAgentName()
+	userName := cfg.GetUserName()
 
-	messages, err := helpers.FetchInboxMessages(s.cfg.BaseServerURL, agentName)
+	messages, err := helpers.FetchInboxMessages(cfg.BaseServerURL, agentName)
 	if err != nil {
 		log.Printf("[Network] Failed to grab messages: %v", err)
 		return
@@ -109,26 +120,40 @@ func (s *NetworkService) ProcessPendingInbox() {
 	}
 }
 
-func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
-	agentName := s.cfg.GetAgentName()
-	userName := s.cfg.GetUserName()
-
-	wsURL, originURL, err := buildWSURL(s.cfg.BaseServerURL, agentName)
-	if err != nil {
-		log.Printf("[Network] Failed to build WebSocket URL: %v", err)
-		return
+func (s *NetworkService) ReconnectWebSocket() {
+	s.mu.Lock()
+	if s.activeWS != nil {
+		_ = s.activeWS.Close()
+		s.activeWS = nil
 	}
+	s.wsConnected = false
+	s.mu.Unlock()
+}
 
+func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 	for {
 		if ctx != nil && ctx.Err() != nil {
 			log.Println("[Network] Context closed, stopping WebSocket connection.")
 			return
 		}
 
+		cfg := s.getConfig()
+		agentName := cfg.GetAgentName()
+		userName := cfg.GetUserName()
+		baseURL := cfg.BaseServerURL
+
+		wsURL, originURL, err := buildWSURL(baseURL, agentName)
+		if err != nil {
+			log.Printf("[Network] Failed to build WebSocket URL (%s): %v. Retrying in 5 seconds...", baseURL, err)
+			time.Sleep(5 * time.Second)
+			continue
+		}
+
 		ws, err := websocket.Dial(wsURL, "", originURL)
 		if err != nil {
 			s.mu.Lock()
 			s.wsConnected = false
+			s.activeWS = nil
 			s.mu.Unlock()
 			if ctx != nil {
 				wailsRuntime.EventsEmit(ctx, "network_ws_status", false)
@@ -141,6 +166,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 		}
 
 		s.mu.Lock()
+		s.activeWS = ws
 		s.wsConnected = true
 		s.mu.Unlock()
 		if ctx != nil {
@@ -156,6 +182,7 @@ func (s *NetworkService) ConnectWebSocket(ctx context.Context) {
 			if err := websocket.JSON.Receive(ws, &incomingMsg); err != nil {
 				s.mu.Lock()
 				s.wsConnected = false
+				s.activeWS = nil
 				s.mu.Unlock()
 				if ctx != nil {
 					wailsRuntime.EventsEmit(ctx, "network_ws_status", false)
@@ -220,7 +247,7 @@ func (s *NetworkService) FlushPendingPrompts() {
 }
 
 func (s *NetworkService) GetAgents() ([]dto.AgentInfo, error) {
-	return helpers.GetRegisteredAgents(s.cfg.BaseServerURL)
+	return helpers.GetRegisteredAgents(s.getConfig().BaseServerURL)
 }
 
 func (s *NetworkService) GetTailscaleIP() string {
@@ -246,10 +273,11 @@ func (s *NetworkService) IsWsConnected() bool {
 }
 
 func (s *NetworkService) GetNetworkStatus() NetworkStatus {
+	cfg := s.getConfig()
 	tsIP := s.GetTailscaleIP()
 	wsConn := s.IsWsConnected()
 
-	agents, err := helpers.GetRegisteredAgents(s.cfg.BaseServerURL)
+	agents, err := helpers.GetRegisteredAgents(cfg.BaseServerURL)
 	serverOnline := err == nil
 	errMsg := ""
 	if err != nil {
@@ -257,10 +285,10 @@ func (s *NetworkService) GetNetworkStatus() NetworkStatus {
 	}
 
 	return NetworkStatus{
-		AgentName:    s.cfg.GetAgentName(),
-		DeviceName:   s.cfg.GetDeviceName(),
+		AgentName:    cfg.GetAgentName(),
+		DeviceName:   cfg.GetDeviceName(),
 		TailscaleIP:  tsIP,
-		ServerURL:    s.cfg.BaseServerURL,
+		ServerURL:    cfg.BaseServerURL,
 		ServerOnline: serverOnline,
 		WsConnected:  wsConn,
 		Agents:       agents,
@@ -269,22 +297,28 @@ func (s *NetworkService) GetNetworkStatus() NetworkStatus {
 }
 
 func (s *NetworkService) RefreshNetwork() NetworkStatus {
-	agentName := s.cfg.GetAgentName()
-	deviceName := s.cfg.GetDeviceName()
-	if ip, err := helpers.RegisterAgent(s.cfg.BaseServerURL, agentName, deviceName); err == nil {
+	cfg := s.getConfig()
+	agentName := cfg.GetAgentName()
+	deviceName := cfg.GetDeviceName()
+	if ip, err := helpers.RegisterAgent(cfg.BaseServerURL, agentName, deviceName); err == nil {
 		s.mu.Lock()
 		s.tailscaleIP = ip
 		s.mu.Unlock()
 	}
+
+	go s.ProcessPendingInbox()
+	s.ReconnectWebSocket()
+
 	return s.GetNetworkStatus()
 }
 
 func (s *NetworkService) SendMessage(receiver, content string) (string, error) {
-	return helpers.SendMessageToAgent(s.cfg.BaseServerURL, s.cfg.GetAgentName(), receiver, content)
+	cfg := s.getConfig()
+	return helpers.SendMessageToAgent(cfg.BaseServerURL, cfg.GetAgentName(), receiver, content)
 }
 
 func buildWSURL(baseServerURL, agentName string) (string, string, error) {
-	trimmed := strings.TrimSpace( strings.TrimRight(baseServerURL, "/") )
+	trimmed := strings.TrimSpace(strings.TrimRight(baseServerURL, "/"))
 	parsed, err := url.Parse(trimmed)
 	if err != nil {
 		return "", "", err
@@ -301,4 +335,3 @@ func buildWSURL(baseServerURL, agentName string) (string, string, error) {
 	originURL := fmt.Sprintf("%s://%s", originScheme, parsed.Host)
 	return wsURL, originURL, nil
 }
-

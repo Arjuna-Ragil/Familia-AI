@@ -32,7 +32,11 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 
 			fileBytes, err := os.ReadFile("tools/apps.json")
 			if err != nil {
-				return "Error: Could not read apps.json"
+				EnsureToolsDirectory()
+				fileBytes, err = os.ReadFile("tools/apps.json")
+				if err != nil {
+					fileBytes = GetDefaultAppsBytes()
+				}
 			}
 
 			var apps map[string]string

@@ -6,6 +6,7 @@ import (
 
 	"Familia/internal"
 	"Familia/internal/handlers"
+	"Familia/internal/helpers"
 	"Familia/internal/services"
 
 	"github.com/wailsapp/wails/v2"
@@ -20,6 +21,8 @@ import (
 var assets embed.FS
 
 func main() {
+	helpers.EnsureToolsDirectory()
+
 	cfg, err := internal.LoadConfig()
 	if err != nil {
 		log.Println("Error loading config:", err)

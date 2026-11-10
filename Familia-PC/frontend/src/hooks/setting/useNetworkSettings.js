@@ -51,9 +51,9 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
 
   useEffect(() => {
     if (isOpen) {
-      loadNetworkStatus();
+      loadNetworkStatus(true);
     }
-  }, [isOpen]);
+  }, [isOpen, baseServerUrl]);
 
   useEffect(() => {
     const handleWsStatus = (connected) => {

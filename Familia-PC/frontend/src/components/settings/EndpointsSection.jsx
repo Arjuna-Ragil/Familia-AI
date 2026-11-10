@@ -156,13 +156,28 @@ export default function EndpointsSection({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Search Server URL</label>
+          <div className="flex justify-between items-center mb-1">
+            <label className="text-xs font-medium text-gray-600">Search Server URL</label>
+            <button
+              type="button"
+              onClick={() => onTestConnection && onTestConnection('search', (draft.searchServerUrl || ''))}
+              className="text-[11px] text-gray-600 hover:text-black underline cursor-pointer"
+            >
+              Test
+            </button>
+          </div>
           <input
             type="text"
             value={draft.searchServerUrl}
             onChange={(e) => handleChange('searchServerUrl', e.target.value)}
             className="w-full px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 focus:outline-none focus:ring-1 focus:ring-black font-mono"
           />
+          {testStatus.search && (
+            <div className={`mt-1 text-[11px] flex items-center gap-1 ${testStatus.search.ok ? 'text-green-600' : 'text-red-500'}`}>
+              {testStatus.search.loading ? <RefreshCw size={11} className="animate-spin" /> : testStatus.search.ok ? <Check size={11} /> : <AlertCircle size={11} />}
+              <span>{testStatus.search.msg || 'Checking...'}</span>
+            </div>
+          )}
         </div>
       </div>
 

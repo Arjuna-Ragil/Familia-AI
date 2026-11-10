@@ -126,12 +126,16 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 
 	fileBytes, err := os.ReadFile("tools/tools.json")
 	if err != nil {
-		return "", err
+		helpers.EnsureToolsDirectory()
+		fileBytes, err = os.ReadFile("tools/tools.json")
+		if err != nil {
+			fileBytes = helpers.GetDefaultToolsBytes()
+		}
 	}
 
 	var tools []dto.Tool
 	if err := json.Unmarshal(fileBytes, &tools); err != nil {
-		return "", err
+		_ = json.Unmarshal(helpers.GetDefaultToolsBytes(), &tools)
 	}
 
 	dynamicTools := GetDynamicToolService().MatchToolsForPrompt(prompt)
