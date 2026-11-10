@@ -326,7 +326,7 @@ func (c *Config) BuildSystemPrompt() string {
 5. When a document is attached, read its content carefully and answer questions, analyze it, or summarize it as requested.
 6. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
 7. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
-8. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses.
+8. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES.
 `)
 	return sb.String()
 }

@@ -1,4 +1,8 @@
+import { useRef, useEffect } from 'react';
 import { X, FileText, ExternalLink, FolderOpen } from 'lucide-react';
+
+let lastScrollTop = null;
+let wasAtBottom = true;
 
 export default function ChatHistoryModal({
   chatHistory = [],
@@ -8,6 +12,35 @@ export default function ChatHistoryModal({
   onOpenFile,
   onOpenFolder
 }) {
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    if (!scrollRef.current) return;
+    const el = scrollRef.current;
+
+    const timer = requestAnimationFrame(() => {
+      if (chatHistory.length === 0) {
+        lastScrollTop = null;
+        wasAtBottom = true;
+        return;
+      }
+
+      if (lastScrollTop === null || wasAtBottom) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        el.scrollTop = lastScrollTop;
+      }
+    });
+
+    return () => cancelAnimationFrame(timer);
+  }, [chatHistory.length]);
+
+  const handleScroll = (e) => {
+    const el = e.currentTarget;
+    lastScrollTop = el.scrollTop;
+    wasAtBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) <= 40;
+  };
+
   return (
     <div className="absolute top-12 left-1/2 -translate-x-1/2 bottom-36 w-7/8 max-w-md bg-white/95 backdrop-blur-md border border-gray-200/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden z-30 pointer-events-auto">
       <div className="p-3.5 bg-gray-100/90 border-b border-gray-200 font-bold text-gray-800 flex justify-between items-center text-sm">
@@ -21,12 +54,16 @@ export default function ChatHistoryModal({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto p-4 flex flex-col gap-3"
+      >
         {chatHistory.length === 0 ? (
           <div className="text-gray-400 text-xs italic text-center py-6">No messages yet.</div>
         ) : (
           chatHistory.map((msg, idx) => (
-            <div key={idx} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
+            <div key={idx} className={`flex flex-col text-justify ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
               <span className="text-xs font-semibold text-gray-500 mb-1">
                 {msg.role === 'user' ? (userName || 'You') : characterName}
               </span>
@@ -75,4 +112,3 @@ export default function ChatHistoryModal({
     </div>
   );
 }
-
