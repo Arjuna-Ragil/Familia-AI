@@ -8,10 +8,12 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strings"
+	"time"
 )
 
 type SttService struct {
-	serverURL string
+	cfg *internal.Config
 }
 
 func NewSttService(cfg *internal.Config) *SttService {
@@ -19,8 +21,27 @@ func NewSttService(cfg *internal.Config) *SttService {
 		cfg = internal.GetConfig()
 	}
 	return &SttService{
-		serverURL: cfg.BaseServerURL + "/api/stt",
+		cfg: cfg,
 	}
+}
+
+func (s *SttService) getEndpoint() string {
+	cfg := internal.GetConfig()
+	if cfg == nil {
+		cfg = s.cfg
+	}
+
+	baseURL := ""
+	if cfg != nil {
+		baseURL = strings.TrimSpace(cfg.BaseServerURL)
+	}
+	if baseURL == "" {
+		baseURL = "http://localhost:8081"
+	}
+	if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
+		baseURL = "http://" + baseURL
+	}
+	return strings.TrimRight(baseURL, "/") + "/api/stt"
 }
 
 type sttResponse struct {
@@ -29,6 +50,8 @@ type sttResponse struct {
 }
 
 func (s *SttService) Transcribe(audioBytes []byte) (string, error) {
+	endpoint := s.getEndpoint()
+
 	var b bytes.Buffer
 	w := multipart.NewWriter(&b)
 
@@ -43,22 +66,19 @@ func (s *SttService) Transcribe(audioBytes []byte) (string, error) {
 		return "", fmt.Errorf("failed to close multipart writer: %w", err)
 	}
 
-	req, err := http.NewRequest("POST", s.serverURL, &b)
+	req, err := http.NewRequest("POST", endpoint, &b)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
 	}
 	req.Header.Set("Content-Type", w.FormDataContentType())
 
-	client := &http.Client{}
+	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("request to STT server failed: %w", err)
+		return "", fmt.Errorf("request to STT server (%s) failed: %w", endpoint, err)
 	}
-	defer func(){
-		err := resp.Body.Close()
-		if err != nil{
-			fmt.Println(err)
-		}
+	defer func() {
+		_ = resp.Body.Close()
 	}()
 
 	body, err := io.ReadAll(resp.Body)

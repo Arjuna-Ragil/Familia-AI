@@ -19,10 +19,21 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+func normalizeURL(raw string, fallback string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		trimmed = fallback
+	}
+	if trimmed != "" && !strings.HasPrefix(trimmed, "http://") && !strings.HasPrefix(trimmed, "https://") {
+		trimmed = "http://" + trimmed
+	}
+	return strings.TrimRight(trimmed, "/")
+}
+
 func ExecuteTool(toolCall dto.ToolCall) string {
 	cfg := internal.GetConfig()
-	serverURL := cfg.BaseServerURL
-	searchURL := cfg.SearchServerURL
+	serverURL := normalizeURL(cfg.BaseServerURL, "http://localhost:8081")
+	searchURL := normalizeURL(cfg.SearchServerURL, "http://localhost:8082")
 
 	switch toolCall.Function.Name {
 	case "open_app":

@@ -48,7 +48,17 @@ func (s *TtsService) Generate(text string, sid int) ([]byte, error) {
 		return nil, fmt.Errorf("failed to encode request: %w", err)
 	}
 
-	endpoint := strings.TrimRight(cfg.BaseServerURL, "/") + "/api/tts"
+	baseURL := ""
+	if cfg != nil {
+		baseURL = strings.TrimSpace(cfg.BaseServerURL)
+	}
+	if baseURL == "" {
+		baseURL = "http://localhost:8081"
+	}
+	if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
+		baseURL = "http://" + baseURL
+	}
+	endpoint := strings.TrimRight(baseURL, "/") + "/api/tts"
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Post(endpoint, "application/json", bytes.NewBuffer(body))

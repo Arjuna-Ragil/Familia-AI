@@ -75,6 +75,10 @@ func (h *SettingsHandler) TestConnection(rawURL string) (bool, string) {
 		return false, "URL tidak boleh kosong"
 	}
 
+	if !strings.HasPrefix(cleanURL, "http://") && !strings.HasPrefix(cleanURL, "https://") {
+		cleanURL = "http://" + cleanURL
+	}
+
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get(cleanURL)
 	if err != nil {

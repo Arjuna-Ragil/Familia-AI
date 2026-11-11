@@ -83,7 +83,12 @@ export default function EndpointsSection({
           <label className="text-xs font-medium text-gray-600">Base Server URL (Familia / Memory / Word)</label>
           <button
             type="button"
-            onClick={() => onTestConnection && onTestConnection('base', (draft.baseServerUrl || '') + '/api/ping')}
+            onClick={() => {
+              const base = (draft.baseServerUrl || '').trim().replace(/\/+$/, '');
+              if (onTestConnection && base) {
+                onTestConnection('base', base + '/api/ping');
+              }
+            }}
             className="text-[11px] text-gray-600 hover:text-black underline cursor-pointer"
           >
             Test

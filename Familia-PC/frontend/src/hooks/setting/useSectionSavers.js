@@ -55,9 +55,6 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigure
 
   const handleSaveEndpoints = async (newEndpoints) => {
     try {
-      const prevBaseUrl = (config.baseServerUrl || '').trim();
-      const nextBaseUrl = (newEndpoints.baseServerUrl || '').trim();
-
       const updatedConfig = {
         ...config,
         baseServerUrl: newEndpoints.baseServerUrl,
@@ -71,7 +68,7 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigure
         await window.go.handlers.SettingsHandler.SaveConfig(updatedConfig);
       }
 
-      if (prevBaseUrl !== nextBaseUrl && reconfigureNetwork) {
+      if (reconfigureNetwork && newEndpoints.baseServerUrl) {
         await reconfigureNetwork(newEndpoints.baseServerUrl);
       }
 
