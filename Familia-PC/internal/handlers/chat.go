@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"Familia/internal/dto"
+	"Familia/internal/helpers"
 	"Familia/internal/services"
 )
 
@@ -17,4 +18,8 @@ func NewChatHandler(chatService *services.ChatService) *ChatHandler {
 
 func (h *ChatHandler) FetchLLM(prompt, imageBase64, documentBase64, documentName string, chatHistory []dto.Message) (string, error) {
 	return h.ChatService.FetchLLM(prompt, imageBase64, documentBase64, documentName, chatHistory)
+}
+
+func (h *ChatHandler) ReceiveWebcamFrame(base64Data, errReason string) {
+	helpers.SetWebcamResult(base64Data, errReason)
 }

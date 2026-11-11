@@ -17,6 +17,7 @@ export default function VrmViewer() {
         displayedText={logic.state.displayedText}
         isLoading={logic.state.isLoading}
         isRecording={logic.state.isRecording}
+        isLooking={logic.isLooking}
         characterName={logic.characterName}
       />
       {logic.showChatLog && !logic.uiHidden && (

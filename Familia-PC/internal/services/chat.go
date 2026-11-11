@@ -177,8 +177,20 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 					ToolCallID: toolCall.ID,
 				}
 
-				if toolCall.Function.Name == "take_screenshot" && len(Result) > 100 {
-					toolMessage.Content = "Screenshot captured successfully."
+				isVisionTool := toolCall.Function.Name == "take_screenshot" || toolCall.Function.Name == "capture_webcam"
+				isImageResult := isVisionTool && len(Result) > 100 && !strings.HasPrefix(Result, "Error") && !strings.HasPrefix(Result, "Webcam vision is currently disabled")
+
+				if isImageResult {
+					toolLabel := "Screenshot"
+					textPrompt := "Here is the screenshot of the display."
+					mimePrefix := "data:image/png;base64,"
+					if toolCall.Function.Name == "capture_webcam" {
+						toolLabel = "Webcam photo"
+						textPrompt = "Here is what was captured from the webcam."
+						mimePrefix = "data:image/jpeg;base64,"
+					}
+
+					toolMessage.Content = fmt.Sprintf("%s captured successfully.", toolLabel)
 					payload.Messages = append(payload.Messages, toolMessage)
 
 					for i, msg := range payload.Messages {
@@ -186,7 +198,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 							if multiContent, ok := msg.Content.([]dto.MultimodalContent); ok {
 								for j, item := range multiContent {
 									if item.Type == "image_url" && len(item.ImageURL.URL) > 100 {
-										multiContent[j].ImageURL.URL = "data:image/png;base64,[PREVIOUS_SCREENSHOT_REMOVED]"
+										multiContent[j].ImageURL.URL = "data:image/jpeg;base64,[PREVIOUS_IMAGE_REMOVED]"
 									}
 								}
 								payload.Messages[i].Content = multiContent
@@ -194,11 +206,18 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 						}
 					}
 
+					var finalURL string
+					if strings.HasPrefix(Result, "data:") {
+						finalURL = Result
+					} else {
+						finalURL = mimePrefix + Result
+					}
+
 					imageMessage := dto.Message{
 						Role: "user",
 						Content: []dto.MultimodalContent{
-							{Type: "image_url", ImageURL: &dto.ImageURL{URL: "data:image/png;base64," + Result}},
-							{Type: "text", Text: "Here is the screenshot of the display."},
+							{Type: "image_url", ImageURL: &dto.ImageURL{URL: finalURL}},
+							{Type: "text", Text: textPrompt},
 						},
 					}
 					payload.Messages = append(payload.Messages, imageMessage)
