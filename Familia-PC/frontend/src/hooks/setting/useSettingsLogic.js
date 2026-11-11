@@ -97,6 +97,7 @@ export function useSettingsLogic({
               llmProviderMode: currentMode,
               activeCloudModelId: activeCloudId,
               ttsSid: backendCfg.ttsSid !== undefined ? backendCfg.ttsSid : (prev.ttsSid || 0),
+              webcamEnabled: backendCfg.webcamEnabled !== undefined ? backendCfg.webcamEnabled : (prev.webcamEnabled !== undefined ? prev.webcamEnabled : true),
               persona: {
                 ...prev.persona,
                 ...(backendCfg.persona || {})

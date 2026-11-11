@@ -3,3 +3,5 @@
 import {dto} from '../models';
 
 export function FetchLLM(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<dto.Message>):Promise<string>;
+
+export function ReceiveWebcamFrame(arg1:string,arg2:string):Promise<void>;

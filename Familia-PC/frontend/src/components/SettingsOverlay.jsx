@@ -72,7 +72,8 @@ export default function SettingsOverlay({
     handleSelectCloudModel,
     handleAddCloudModel,
     handleDeleteCloudModel,
-    handleLlmProviderModeChange
+    handleLlmProviderModeChange,
+    handleToggleWebcam
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -147,6 +148,8 @@ export default function SettingsOverlay({
           <GeneralSection
             isGhostMode={isGhostMode}
             onQuitApp={handleQuitApp}
+            webcamEnabled={config.webcamEnabled !== false}
+            onToggleWebcam={handleToggleWebcam}
           />
           <PersonaSection
             persona={config.persona}

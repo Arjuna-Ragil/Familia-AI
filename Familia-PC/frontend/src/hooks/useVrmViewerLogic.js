@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useFamiliaLogic } from './familia/useFamiliaLogic';
 import { useWakeWord } from './useWakeWord';
+import { useAutonomousWebcam } from './useAutonomousWebcam';
 import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
 import defaultFallbackModelUrl from '../assets/model/default.vrm?url';
 
 export function useVrmViewerLogic() {
   const { state, actions, refs } = useFamiliaLogic();
+  const { isLooking } = useAutonomousWebcam();
   const [showChatLog, setShowChatLog] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
   const [loadingState, setLoadingState] = useState('entering');
@@ -384,7 +386,8 @@ export function useVrmViewerLogic() {
     handleDeleteModel,
     handleModelChange,
     handleModelLoad,
-    handleFileChange
+    handleFileChange,
+    isLooking
   };
 }
 

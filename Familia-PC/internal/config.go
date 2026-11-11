@@ -56,6 +56,7 @@ type Config struct {
 	AgentName          string                     `json:"agentName,omitempty"`
 	DeviceName         string                     `json:"deviceName,omitempty"`
 	LlamaPath          string                     `json:"llamaPath,omitempty"`
+	WebcamEnabled      bool                       `json:"webcamEnabled"`
 }
 
 func (c *Config) GetAgentName() string {
@@ -201,6 +202,7 @@ func LoadConfig() (*Config, error) {
 		TtsSid:          0,
 		Persona:         defaultPersona(),
 		MCPServers:      make(map[string]MCPServerConfig),
+		WebcamEnabled:   false,
 	}
 
 	if data, err := os.ReadFile(ConfigFileName); err == nil {
@@ -322,11 +324,12 @@ func (c *Config) BuildSystemPrompt() string {
 1. You will sometimes be asked something; keep your answers conversational, natural, and never overly informational unless asked.
 2. If the user asks you to remember something or mentions important information, insert it into memory using the memory tool.
 3. If the user hints at looking at the screen or display, use the screenshot tool.
-4. If you don't know something or need fresh web information, use the web_search tool.
-5. When a document is attached, read its content carefully and answer questions, analyze it, or summarize it as requested.
-6. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
-7. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
-8. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES.
+4. If the user asks you to look at them, see them, or check what is in front of the camera/webcam, use the capture_webcam tool. If webcam vision is disabled or fails, gently explain this to the user.
+5. If you don't know something or need fresh web information, use the web_search tool.
+6. When a document is attached, read its content carefully and answer questions, analyze it, or summarize it as requested.
+7. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
+8. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
+9. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES.
 `)
 	return sb.String()
 }

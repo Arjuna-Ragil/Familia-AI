@@ -82,11 +82,34 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigure
     }
   };
 
+  const handleToggleWebcam = async (enabled) => {
+    try {
+      const updatedConfig = {
+        ...config,
+        webcamEnabled: enabled
+      };
+      setConfig(updatedConfig);
+
+      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
+        await window.go.handlers.SettingsHandler.SaveConfig(updatedConfig);
+      }
+
+      if (onConfigSaved) {
+        onConfigSaved(updatedConfig);
+      }
+      return true;
+    } catch (err) {
+      console.error('[Settings] Failed to toggle webcamEnabled:', err);
+      throw err;
+    }
+  };
+
   return {
     testStatus,
     handleTestConnection,
     handleSavePersona,
-    handleSaveEndpoints
+    handleSaveEndpoints,
+    handleToggleWebcam
   };
 }
 

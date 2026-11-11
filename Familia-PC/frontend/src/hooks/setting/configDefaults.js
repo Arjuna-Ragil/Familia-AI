@@ -10,6 +10,7 @@ export function getDefaultConfig() {
     cloudModels: [],
     activeCloudModelId: '',
     ttsSid: 0,
+    webcamEnabled: false,
     persona: {
       characterName: 'Familia',
       userName: 'User',

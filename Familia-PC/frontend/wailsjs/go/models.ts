@@ -281,6 +281,7 @@ export namespace internal {
 	    agentName?: string;
 	    deviceName?: string;
 	    llamaPath?: string;
+	    webcamEnabled: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -302,6 +303,7 @@ export namespace internal {
 	        this.agentName = source["agentName"];
 	        this.deviceName = source["deviceName"];
 	        this.llamaPath = source["llamaPath"];
+	        this.webcamEnabled = source["webcamEnabled"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -14,10 +14,33 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/kbinani/screenshot"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+type WebcamResult struct {
+	Base64 string
+	Error  string
+}
+
+var (
+	webcamMu   sync.Mutex
+	webcamChan chan WebcamResult
+)
+
+func SetWebcamResult(base64Data string, errReason string) {
+	webcamMu.Lock()
+	defer webcamMu.Unlock()
+	if webcamChan != nil {
+		select {
+		case webcamChan <- WebcamResult{Base64: base64Data, Error: errReason}:
+		default:
+		}
+	}
+}
 
 func normalizeURL(raw string, fallback string) string {
 	trimmed := strings.TrimSpace(raw)
@@ -79,6 +102,43 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return "Error encoding screenshot"
 		}
 		return base64.StdEncoding.EncodeToString(buf.Bytes())
+
+	case "capture_webcam":
+		cfg := internal.GetConfig()
+		if cfg != nil && !cfg.WebcamEnabled {
+			return "Webcam vision is currently disabled by the user in Settings. Please ask the user to enable 'Allow Webcam Vision' in Settings -> General if they want you to see them."
+		}
+
+		ctx := internal.AppCtx
+		if ctx == nil {
+			return "Error: App context is not ready to access webcam."
+		}
+
+		resChan := make(chan WebcamResult, 1)
+		webcamMu.Lock()
+		webcamChan = resChan
+		webcamMu.Unlock()
+
+		defer func() {
+			webcamMu.Lock()
+			webcamChan = nil
+			webcamMu.Unlock()
+		}()
+
+		wailsRuntime.EventsEmit(ctx, "request_webcam_frame")
+
+		select {
+		case res := <-resChan:
+			if res.Error != "" {
+				return "Error accessing webcam: " + res.Error
+			}
+			if len(res.Base64) < 100 {
+				return "Error: received empty or invalid webcam image."
+			}
+			return res.Base64
+		case <-time.After(7 * time.Second):
+			return "Error: Webcam capture timed out or camera is unavailable."
+		}
 
 	case "save_memory":
 		reqBody := []byte(toolCall.Function.Arguments)
