@@ -54,6 +54,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.litertlm.android)
+    implementation(libs.vosk.android)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -61,4 +62,17 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+tasks.register("generateVoskUuid") {
+    val modelDir = file("src/main/assets/vosk-model-small-en-us-0.15")
+    val uuidFile = file("src/main/assets/vosk-model-small-en-us-0.15/uuid")
+    doLast {
+        if (modelDir.exists() && !uuidFile.exists()) {
+            uuidFile.writeText("vosk-model-small-en-us-0.15\n")
+        }
+    }
+}
+tasks.named("preBuild") {
+    dependsOn("generateVoskUuid")
 }

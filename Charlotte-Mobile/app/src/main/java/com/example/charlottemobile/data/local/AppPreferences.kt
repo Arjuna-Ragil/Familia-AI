@@ -44,6 +44,23 @@ class AppPreferences(context: Context) {
         get() = prefs.getInt(KEY_TTS_SID, DEFAULT_TTS_SID)
         set(value) = prefs.edit().putInt(KEY_TTS_SID, value).apply()
 
+    var wakeWordEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_WAKE_WORD_ENABLED, value).apply()
+
+    var customWakeWord: String
+        get() = prefs.getString(KEY_CUSTOM_WAKE_WORD, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CUSTOM_WAKE_WORD, value.trim()).apply()
+
+    var wakeWordSensitivity: Float
+        get() = prefs.getFloat(KEY_WAKE_WORD_SENSITIVITY, 0.85f)
+        set(value) = prefs.edit().putFloat(KEY_WAKE_WORD_SENSITIVITY, value).apply()
+
+    fun getEffectiveWakeWord(characterName: String): String {
+        val custom = customWakeWord.trim().lowercase()
+        return if (custom.isNotBlank()) custom else characterName.trim().lowercase()
+    }
+
     fun getSidForModel(modelId: String): Int {
         val key = "tts_sid_${modelId.replace(Regex("[^a-zA-Z0-9_-]"), "_")}"
         return prefs.getInt(key, ttsSid)
@@ -99,6 +116,9 @@ class AppPreferences(context: Context) {
         private const val KEY_TTS_VOLUME = "tts_volume"
         private const val KEY_VOICE_PITCH = "voice_pitch"
         private const val KEY_TTS_SID = "tts_sid"
+        private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
+        private const val KEY_CUSTOM_WAKE_WORD = "custom_wake_word"
+        private const val KEY_WAKE_WORD_SENSITIVITY = "wake_word_sensitivity"
 
         private const val KEY_PERSONA_CHAR_NAME = "persona_char_name"
         private const val KEY_PERSONA_USER_NAME = "persona_user_name"

@@ -13,6 +13,7 @@ lifecycleViewmodelCompose = "2.8.4"
 litertlmAndroid = "latest.release"
 materialIconsExtended = "1.7.8"
 okhttp = "5.5.0"
+voskAndroid = "0.3.75"
 webkit = "1.11.0"
 
 [libraries]
@@ -36,6 +37,7 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlmAndroid" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+vosk-android = { module = "com.alphacephei:vosk-android", version.ref = "voskAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

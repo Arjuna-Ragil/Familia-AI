@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.charlottemobile.data.ai.LlamaEngine
 import com.example.charlottemobile.data.ai.ToolExecutor
 import com.example.charlottemobile.data.audio.NativeAudioPlayer
+import com.example.charlottemobile.data.audio.VoiceListeningState
+import com.example.charlottemobile.data.audio.WakeWordService
 import com.example.charlottemobile.data.local.AppPreferences
 import com.example.charlottemobile.data.local.GgufModelInfo
 import com.example.charlottemobile.data.local.Model3dItem
@@ -20,6 +22,7 @@ import com.example.charlottemobile.data.model.IncomingNetworkBatch
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.NetworkConnectionStatus
 import com.example.charlottemobile.data.network.FamiliaNetworkService
+import com.example.charlottemobile.data.repository.SttClient
 import com.example.charlottemobile.data.repository.fetchTts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +62,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         prefs.savePersona(newPersona)
         _characterPersona.value = newPersona
         showBanner("✓ Persona ${newPersona.characterName} tersimpan")
+        if (wakeWordEnabled && customWakeWord.isBlank()) {
+            startWakeWordListening()
+        }
     }
 
     // 3D Models State (Default: asset:Charlotte.vrm + any imported .vrm/.glb files)
@@ -91,6 +97,71 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun updateVoicePitch(pitch: Int) {
         voicePitch = pitch
         prefs.voicePitch = pitch
+    }
+
+    var wakeWordEnabled by mutableStateOf(prefs.wakeWordEnabled)
+        private set
+
+    var customWakeWord by mutableStateOf(prefs.customWakeWord)
+        private set
+
+    var wakeWordSensitivity by mutableStateOf(prefs.wakeWordSensitivity)
+        private set
+
+    val voiceListeningState: StateFlow<VoiceListeningState> = WakeWordService.listeningState
+
+    fun updateWakeWordEnabled(enabled: Boolean) {
+        wakeWordEnabled = enabled
+        prefs.wakeWordEnabled = enabled
+        if (enabled) {
+            startWakeWordListening()
+            showBanner("Wake Word listening aktif")
+        } else {
+            WakeWordService.stopListening()
+            showBanner("Wake Word listening nonaktif")
+        }
+    }
+
+    fun updateCustomWakeWord(word: String) {
+        customWakeWord = word
+        prefs.customWakeWord = word
+        if (wakeWordEnabled) {
+            startWakeWordListening()
+        }
+    }
+
+    fun updateWakeWordSensitivity(sensitivity: Float) {
+        wakeWordSensitivity = sensitivity
+        prefs.wakeWordSensitivity = sensitivity
+        if (wakeWordEnabled) {
+            startWakeWordListening()
+        }
+    }
+
+    fun startWakeWordListening() {
+        if (!wakeWordEnabled) return
+        val effectiveWord = prefs.getEffectiveWakeWord(_characterPersona.value.characterName)
+        WakeWordService.startListening(
+            context = getApplication(),
+            scope = viewModelScope,
+            effectiveWakeWord = effectiveWord,
+            sensitivity = wakeWordSensitivity
+        ) { wavBytes ->
+            processSpeechAudio(wavBytes)
+        }
+    }
+
+    private fun processSpeechAudio(wavBytes: ByteArray) {
+        viewModelScope.launch {
+            showBanner("Mengirim suara ke Whisper server...")
+            val transcript = SttClient.transcribeAudio(prefs.baseServerUrl, wavBytes)
+            if (!transcript.isNullOrBlank()) {
+                showBanner("Transkrip: \"$transcript\"")
+                sendMessage(transcript)
+            } else {
+                showBanner("Gagal mengenali suara dari Whisper server")
+            }
+        }
     }
 
     var isChangingModel by mutableStateOf(true)
@@ -138,6 +209,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         // Start Familia-AI Autonomous Boot Lifecycle (Tailscale Scan -> Register -> Inbox Drain -> WS)
         FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+
+        if (wakeWordEnabled) {
+            startWakeWordListening()
+        }
 
         // Collect incoming real-time & inbox batches into FIFO queue
         viewModelScope.launch {
@@ -361,7 +436,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun showBanner(msg: String) {
+    fun showBanner(msg: String) {
         viewModelScope.launch {
             _statusBanner.value = msg
             delay(4000)
@@ -373,6 +448,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        WakeWordService.stopListening()
         NativeAudioPlayer.stopPlayback()
         FamiliaNetworkService.stopLifecycle()
     }

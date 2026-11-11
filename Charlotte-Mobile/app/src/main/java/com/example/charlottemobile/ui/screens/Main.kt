@@ -1,5 +1,6 @@
 package com.example.charlottemobile.ui.screens
 
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -10,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +43,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,13 +65,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.charlottemobile.data.audio.VoiceListeningState
 import com.example.charlottemobile.data.model.CharacterPersona
 import com.example.charlottemobile.ui.components.BottomBar
 import com.example.charlottemobile.ui.components.TopBar
@@ -75,6 +83,7 @@ import com.example.charlottemobile.ui.renderer.NativeVrmSceneView
 import com.example.charlottemobile.viewmodel.ChatViewModel
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     modifier: Modifier = Modifier,
@@ -92,6 +101,18 @@ fun MainScreen(
     val statusBanner by chatViewModel.statusBanner.collectAsState()
     val isThinking by chatViewModel.isThinking.collectAsState()
     val personaState by chatViewModel.characterPersona.collectAsState()
+    val voiceListeningState by chatViewModel.voiceListeningState.collectAsState()
+
+    val context = LocalContext.current
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            chatViewModel.updateWakeWordEnabled(true)
+        } else {
+            chatViewModel.showBanner("Izin mikrofon diperlukan untuk Wake Word")
+        }
+    }
 
     var showChatOverlay by remember { mutableStateOf(false) }
     var showSettingsHub by remember { mutableStateOf(false) }
@@ -157,6 +178,24 @@ fun MainScreen(
                     ) {
                         Text(
                             text = statusBanner.orEmpty(),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                // Voice Listening / STT processing visual cue
+                AnimatedVisibility(visible = voiceListeningState == VoiceListeningState.RECORDING_SPEECH || voiceListeningState == VoiceListeningState.PROCESSING_STT) {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xFF18181B))
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (voiceListeningState == VoiceListeningState.RECORDING_SPEECH) "🎙 Mendengarkan suara..." else "⏳ Menerjemahkan ke teks...",
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
@@ -288,6 +327,12 @@ fun MainScreen(
             var searchUrlInput by remember { mutableStateOf(chatViewModel.prefs.searchServerUrl) }
             var ttsSidInput by remember(chatViewModel.currentModelId) {
                 mutableStateOf(chatViewModel.currentTtsSid.toString())
+            }
+            var customWakeWordInput by remember(chatViewModel.customWakeWord) {
+                mutableStateOf(chatViewModel.customWakeWord)
+            }
+            var sensitivityValue by remember(chatViewModel.wakeWordSensitivity) {
+                mutableStateOf(chatViewModel.wakeWordSensitivity)
             }
             var directReceiver by remember { mutableStateOf("charlotte") }
             var directContent by remember { mutableStateOf("") }
@@ -720,11 +765,23 @@ fun MainScreen(
                                     chatViewModel.updateTtsVolume(it)
                                 },
                                 valueRange = 0f..1f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color(0xFF18181B),
-                                    activeTrackColor = Color(0xFF18181B),
-                                    inactiveTrackColor = Color(0xFFE2E8F0)
-                                ),
+                                thumb = {
+                                    SliderDefaults.Thumb(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        thumbSize = DpSize(18.dp, 18.dp),
+                                        colors = SliderDefaults.colors(thumbColor = Color(0xFF18181B))
+                                    )
+                                },
+                                track = { sliderState ->
+                                    SliderDefaults.Track(
+                                        sliderState = sliderState,
+                                        colors = SliderDefaults.colors(
+                                            activeTrackColor = Color(0xFF18181B),
+                                            inactiveTrackColor = Color(0xFFE2E8F0)
+                                        ),
+                                        modifier = Modifier.height(4.dp)
+                                    )
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
 
@@ -756,11 +813,23 @@ fun MainScreen(
                                     chatViewModel.updateVoicePitch(it.toInt())
                                 },
                                 valueRange = 50f..150f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color(0xFF18181B),
-                                    activeTrackColor = Color(0xFF18181B),
-                                    inactiveTrackColor = Color(0xFFE2E8F0)
-                                ),
+                                thumb = {
+                                    SliderDefaults.Thumb(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        thumbSize = DpSize(18.dp, 18.dp),
+                                        colors = SliderDefaults.colors(thumbColor = Color(0xFF18181B))
+                                    )
+                                },
+                                track = { sliderState ->
+                                    SliderDefaults.Track(
+                                        sliderState = sliderState,
+                                        colors = SliderDefaults.colors(
+                                            activeTrackColor = Color(0xFF18181B),
+                                            inactiveTrackColor = Color(0xFFE2E8F0)
+                                        ),
+                                        modifier = Modifier.height(4.dp)
+                                    )
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
 
@@ -827,6 +896,237 @@ fun MainScreen(
                                 fontSize = 12.sp,
                                 color = Color(0xFF64748B)
                             )
+
+                            // Divider between TTS and Wake Word
+                            Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(color = Color(0xFFF1F5F9))
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Wake Word Listening Header Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Wake Word Listening",
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A),
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = "Automatically start listening when call word is spoken.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+
+                                val hasMicPermission = ContextCompat.checkSelfPermission(
+                                    context,
+                                    android.Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (chatViewModel.wakeWordEnabled) Color(0xFF18181B) else Color.White)
+                                        .border(
+                                            1.5.dp,
+                                            if (chatViewModel.wakeWordEnabled) Color(0xFF18181B) else Color(0xFFCBD5E1),
+                                            RoundedCornerShape(6.dp)
+                                        )
+                                        .clickable {
+                                            if (!chatViewModel.wakeWordEnabled) {
+                                                if (hasMicPermission) {
+                                                    chatViewModel.updateWakeWordEnabled(true)
+                                                } else {
+                                                    micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                                }
+                                            } else {
+                                                chatViewModel.updateWakeWordEnabled(false)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (chatViewModel.wakeWordEnabled) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = "Active",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Collapsible Section (Only visible when wakeWordEnabled is true)
+                            AnimatedVisibility(visible = chatViewModel.wakeWordEnabled) {
+                                Column(modifier = Modifier.padding(top = 14.dp)) {
+                                    // Call Name / Wake Word label
+                                    Text(
+                                        text = "Call Name / Wake Word",
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A),
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    // Call Name Input Field
+                                    OutlinedTextField(
+                                        value = customWakeWordInput,
+                                        onValueChange = { input ->
+                                            customWakeWordInput = input.lowercase()
+                                            chatViewModel.updateCustomWakeWord(input)
+                                        },
+                                        placeholder = {
+                                            Text(
+                                                text = personaState.characterName.lowercase(),
+                                                color = Color(0xFF94A3B8),
+                                                fontSize = 13.sp
+                                            )
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color(0xFF18181B),
+                                            unfocusedBorderColor = Color(0xFFD1D5DB),
+                                            focusedTextColor = Color(0xFF000000),
+                                            unfocusedTextColor = Color(0xFF000000)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Leave empty to automatically use character name:\n${personaState.characterName.lowercase()}",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    // WAKE WORD OFFLINE VOCABULARY NOTICE Box
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFFF8FAFC))
+                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                            .padding(14.dp)
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "WAKE WORD OFFLINE VOCABULARY NOTICE",
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF1E293B),
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(
+                                                text = "The local speech engine (Vosk) uses an offline English vocabulary. Standard English words or common names work best.",
+                                                fontSize = 12.sp,
+                                                color = Color(0xFF475569),
+                                                lineHeight = 17.sp
+                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(
+                                                text = "If your character uses a unique, fantasy, or non-English name (e.g. anime names), Vosk might not recognize it. In that case, you can set a custom English call name below.",
+                                                fontSize = 12.sp,
+                                                color = Color(0xFF475569),
+                                                lineHeight = 17.sp
+                                            )
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Quick suggestions:",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Color(0xFF1E293B)
+                                                )
+                                                listOf("assistant", "computer").forEach { suggestion ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(Color.White)
+                                                            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                                                            .clickable {
+                                                                customWakeWordInput = suggestion
+                                                                chatViewModel.updateCustomWakeWord(suggestion)
+                                                            }
+                                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = suggestion,
+                                                            fontSize = 12.sp,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            color = Color(0xFF1E293B)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    // Wake Word Sensitivity
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Wake Word Sensitivity",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                        Text(
+                                            text = "${(sensitivityValue * 100).toInt()}%",
+                                            fontSize = 13.sp,
+                                            color = Color(0xFF64748B)
+                                        )
+                                    }
+                                    Slider(
+                                        value = sensitivityValue,
+                                        onValueChange = {
+                                            sensitivityValue = it
+                                            chatViewModel.updateWakeWordSensitivity(it)
+                                        },
+                                        valueRange = 0.5f..1.0f,
+                                        thumb = {
+                                            SliderDefaults.Thumb(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                thumbSize = DpSize(18.dp, 18.dp),
+                                                colors = SliderDefaults.colors(thumbColor = Color(0xFF18181B))
+                                            )
+                                        },
+                                        track = { sliderState ->
+                                            SliderDefaults.Track(
+                                                sliderState = sliderState,
+                                                colors = SliderDefaults.colors(
+                                                    activeTrackColor = Color(0xFF18181B),
+                                                    inactiveTrackColor = Color(0xFFE2E8F0)
+                                                ),
+                                                modifier = Modifier.height(4.dp)
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
                         }
                     }
 
