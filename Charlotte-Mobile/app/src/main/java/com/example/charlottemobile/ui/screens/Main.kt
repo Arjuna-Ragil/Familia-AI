@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -244,6 +246,9 @@ fun MainScreen(
             var serverUrlInput by remember { mutableStateOf(chatViewModel.prefs.baseServerUrl) }
             var llmUrlInput by remember { mutableStateOf(chatViewModel.prefs.llmServerUrl) }
             var searchUrlInput by remember { mutableStateOf(chatViewModel.prefs.searchServerUrl) }
+            var ttsSidInput by remember(chatViewModel.currentModelId) {
+                mutableStateOf(chatViewModel.currentTtsSid.toString())
+            }
             var directReceiver by remember { mutableStateOf("charlotte") }
             var directContent by remember { mutableStateOf("") }
 
@@ -406,6 +411,47 @@ fun MainScreen(
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // TTS Voice Speaker ID (SID) per Character
+                    Text(
+                        text = "Suara Karakter (TTS Speaker ID / SID)",
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1F2937),
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "Atur SID suara khusus untuk karakter aktif (${chatViewModel.currentModelId.substringAfterLast(':').substringAfterLast('/')}):",
+                        fontSize = 12.sp,
+                        color = Color(0xFF6B7280),
+                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = ttsSidInput,
+                            onValueChange = { input ->
+                                ttsSidInput = input.filter { it.isDigit() }
+                            },
+                            label = { Text("Speaker ID (SID)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        Button(
+                            onClick = {
+                                val sid = ttsSidInput.toIntOrNull() ?: 0
+                                chatViewModel.updateTtsSid(sid)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5))
+                        ) {
+                            Text("Set SID", color = Color.White)
+                        }
+                    }
+
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                     // --- SECTION C: ON-DEVICE AI MODEL PICKER (.LITERTLM) ---
@@ -494,6 +540,8 @@ fun MainScreen(
                     )
                     Button(
                         onClick = {
+                            val newSid = ttsSidInput.toIntOrNull() ?: chatViewModel.currentTtsSid
+                            chatViewModel.updateTtsSid(newSid)
                             chatViewModel.updateServerConfig(serverUrlInput, llmUrlInput, searchUrlInput)
                             showSettingsHub = false
                         },

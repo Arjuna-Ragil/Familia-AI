@@ -57,6 +57,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var currentModelId by mutableStateOf(prefs.selected3dModel)
         private set
 
+    var currentTtsSid by mutableStateOf(prefs.getSidForModel(prefs.selected3dModel))
+        private set
+
+    fun updateTtsSid(sid: Int) {
+        currentTtsSid = sid
+        prefs.setSidForModel(currentModelId, sid)
+        showBanner("Voice SID set to $sid for character")
+    }
+
     var isChangingModel by mutableStateOf(true)
     var isInitialLoad by mutableStateOf(true)
 
@@ -160,6 +169,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         isChangingModel = true
         currentModelId = modelId
         prefs.selected3dModel = modelId
+        currentTtsSid = prefs.getSidForModel(modelId)
     }
 
     fun import3dModelFromPhone(uri: Uri) {
@@ -260,7 +270,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val wavFile = fetchTts(
                     text = result,
                     audioDir = audioDir,
-                    baseServerUrl = prefs.baseServerUrl
+                    baseServerUrl = prefs.baseServerUrl,
+                    sid = currentTtsSid
                 )
 
                 if (wavFile != null && wavFile.exists()) {
