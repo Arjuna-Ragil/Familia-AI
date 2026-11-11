@@ -2,6 +2,7 @@ package com.example.charlottemobile.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.charlottemobile.data.model.CharacterPersona
 
 class AppPreferences(context: Context) {
     private val prefs: SharedPreferences =
@@ -46,6 +47,40 @@ class AppPreferences(context: Context) {
         ttsSid = sid
     }
 
+    fun loadPersona(): CharacterPersona {
+        return CharacterPersona(
+            characterName = prefs.getString(KEY_PERSONA_CHAR_NAME, "Familia") ?: "Familia",
+            userName = prefs.getString(KEY_PERSONA_USER_NAME, "User") ?: "User",
+            personality = prefs.getString(
+                KEY_PERSONA_PERSONALITY,
+                "Chill, relaxed, calm, and easygoing. Speaks naturally and casually without being overly energetic, stiff, or robotic."
+            ) ?: "Chill, relaxed, calm, and easygoing. Speaks naturally and casually without being overly energetic, stiff, or robotic.",
+            visualAppearance = prefs.getString(
+                KEY_PERSONA_APPEARANCE,
+                "Dark hair, casual black hoodie."
+            ) ?: "Dark hair, casual black hoodie.",
+            roleRelationship = prefs.getString(
+                KEY_PERSONA_ROLE,
+                "Help and assist in day-to-day activities, studying, or general tasks."
+            ) ?: "Help and assist in day-to-day activities, studying, or general tasks.",
+            additionalGuidelines = prefs.getString(
+                KEY_PERSONA_GUIDELINES,
+                "Always speak in English in the chat conversation"
+            ) ?: "Always speak in English in the chat conversation"
+        )
+    }
+
+    fun savePersona(persona: CharacterPersona) {
+        prefs.edit()
+            .putString(KEY_PERSONA_CHAR_NAME, persona.characterName.trim())
+            .putString(KEY_PERSONA_USER_NAME, persona.userName.trim())
+            .putString(KEY_PERSONA_PERSONALITY, persona.personality.trim())
+            .putString(KEY_PERSONA_APPEARANCE, persona.visualAppearance.trim())
+            .putString(KEY_PERSONA_ROLE, persona.roleRelationship.trim())
+            .putString(KEY_PERSONA_GUIDELINES, persona.additionalGuidelines.trim())
+            .apply()
+    }
+
     companion object {
         private const val KEY_BASE_SERVER_URL = "base_server_url"
         private const val KEY_SEARCH_SERVER_URL = "search_server_url"
@@ -54,6 +89,13 @@ class AppPreferences(context: Context) {
         private const val KEY_SELECTED_GGUF_PATH = "selected_gguf_path"
         private const val KEY_TTS_ENABLED = "tts_enabled"
         private const val KEY_TTS_SID = "tts_sid"
+
+        private const val KEY_PERSONA_CHAR_NAME = "persona_char_name"
+        private const val KEY_PERSONA_USER_NAME = "persona_user_name"
+        private const val KEY_PERSONA_PERSONALITY = "persona_personality"
+        private const val KEY_PERSONA_APPEARANCE = "persona_appearance"
+        private const val KEY_PERSONA_ROLE = "persona_role"
+        private const val KEY_PERSONA_GUIDELINES = "persona_guidelines"
 
         // Default Familia Server URL on Tailscale port 8089
         const val DEFAULT_BASE_SERVER_URL = "http://100.111.195.90:8089"

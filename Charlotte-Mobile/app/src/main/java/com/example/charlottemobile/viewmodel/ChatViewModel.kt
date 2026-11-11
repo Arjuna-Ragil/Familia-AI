@@ -15,6 +15,7 @@ import com.example.charlottemobile.data.local.GgufModelInfo
 import com.example.charlottemobile.data.local.Model3dItem
 import com.example.charlottemobile.data.local.ModelFileManager
 import com.example.charlottemobile.data.model.AgentInfo
+import com.example.charlottemobile.data.model.CharacterPersona
 import com.example.charlottemobile.data.model.IncomingNetworkBatch
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.NetworkConnectionStatus
@@ -48,6 +49,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (!ttsEnabled) {
             NativeAudioPlayer.stopPlayback()
         }
+    }
+
+    // Character & Persona State
+    private val _characterPersona = MutableStateFlow(prefs.loadPersona())
+    val characterPersona: StateFlow<CharacterPersona> = _characterPersona.asStateFlow()
+
+    fun updatePersona(newPersona: CharacterPersona) {
+        prefs.savePersona(newPersona)
+        _characterPersona.value = newPersona
+        showBanner("✓ Persona ${newPersona.characterName} tersimpan")
     }
 
     // 3D Models State (Default: asset:Charlotte.vrm + any imported .vrm/.glb files)
@@ -259,6 +270,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 chatHistory = historySnapshot,
                 baseServerUrl = prefs.baseServerUrl,
                 searchServerUrl = prefs.searchServerUrl,
+                persona = _characterPersona.value
             )
 
             val assistantMessage = Message(role = "assistant", content = result)

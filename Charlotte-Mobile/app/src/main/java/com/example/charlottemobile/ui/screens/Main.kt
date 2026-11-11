@@ -6,7 +6,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,11 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,8 +43,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,10 +62,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.charlottemobile.data.model.CharacterPersona
 import com.example.charlottemobile.ui.components.BottomBar
 import com.example.charlottemobile.ui.components.TopBar
 import com.example.charlottemobile.ui.renderer.NativeVrmSceneView
 import com.example.charlottemobile.viewmodel.ChatViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun MainScreen(
@@ -71,7 +80,6 @@ fun MainScreen(
     val networkStatus by chatViewModel.networkStatus.collectAsState()
     val tailscaleIp by chatViewModel.tailscaleIp.collectAsState()
     val registeredAgents by chatViewModel.registeredAgents.collectAsState()
-    val pendingQueueCount by chatViewModel.pendingQueueCount.collectAsState()
     val available3dModels by chatViewModel.available3dModels.collectAsState()
     val availableGgufModels by chatViewModel.availableGgufModels.collectAsState()
     val loadedGgufModel by chatViewModel.loadedGgufModel.collectAsState()
@@ -90,7 +98,7 @@ fun MainScreen(
         }
     }
 
-    // File Picker Launcher for importing local AI models (.gguf) from phone storage
+    // File Picker Launcher for importing local AI models (.litertlm) from phone storage
     val pickGgufModelLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -118,11 +126,10 @@ fun MainScreen(
                 .imePadding()
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Wide TopBar with comfortable action buttons (90% opacity)
                 TopBar(
                     modifier = Modifier,
                     ttsEnabled = chatViewModel.ttsEnabled,
-                    networkStatus = networkStatus,
-                    pendingQueueCount = pendingQueueCount,
                     onTtsToggle = { chatViewModel.toggleTts() },
                     onChatHistoryClick = { showChatOverlay = true },
                     onModelSwapClick = { chatViewModel.cycleModel() },
@@ -132,18 +139,20 @@ fun MainScreen(
                     }
                 )
 
+                // Clean neutral status banner
                 AnimatedVisibility(visible = statusBanner != null) {
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF1F2937).copy(alpha = 0.88f))
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xFF0F172A))
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = statusBanner.orEmpty(),
                             color = Color.White,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -151,24 +160,27 @@ fun MainScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Subtitle Bubble
+            // Subtitle Bubble: Clean solid white card with 90% opacity and neutral border
             if (chatResponse.isNotBlank()) {
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.88f))
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = 0.90f))
+                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
                 ) {
                     Text(
                         text = chatResponse,
-                        color = Color(0xFF111827),
+                        color = Color(0xFF0F172A),
                         textAlign = TextAlign.Center,
-                        fontSize = 15.sp
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp
                     )
                 }
             }
 
+            // BottomBar: Solid capsule with 90% opacity and neutral styling
             BottomBar(
                 modifier = Modifier,
                 enabled = !isThinking,
@@ -178,13 +190,15 @@ fun MainScreen(
             )
         }
 
-        // 3. Chat History Modal
+        // 3. Chat History Modal (Solid Neutral Card)
         if (showChatOverlay) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp)
-                    .background(Color.White.copy(alpha = 0.96f), shape = RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFFF8FAFC))
+                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -193,45 +207,45 @@ fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Clara Chat & Familia Log",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = "Log Obrolan & Jaringan",
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF111827)
+                            color = Color(0xFF0F172A)
                         )
                         IconButton(onClick = { showChatOverlay = false }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color(0xFF111827))
+                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color(0xFF0F172A))
                         }
                     }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 8.dp))
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(chatHistory.filter { it.role != "system" }) { msg ->
                             val isUser = msg.role == "user"
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (isUser) Color(0xFFEEF2FF) else Color(0xFFF3F4F6)
-                                    )
-                                    .padding(12.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isUser) Color(0xFFF1F5F9) else Color.White)
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(14.dp))
+                                    .padding(14.dp)
                             ) {
                                 Column {
                                     Text(
                                         text = if (isUser) "JUNA / NETWORK" else "CLARA",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isUser) Color(0xFF4F46E5) else Color(0xFF059669)
+                                        color = if (isUser) Color(0xFF475569) else Color(0xFF0F172A)
                                     )
-                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = msg.content.orEmpty(),
-                                        color = Color(0xFF1F2937),
-                                        fontSize = 14.sp
+                                        color = Color(0xFF0F172A),
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp
                                     )
                                 }
                             }
@@ -241,8 +255,27 @@ fun MainScreen(
             }
         }
 
-        // 4. Clara Settings, Model Picker (.vrm / .gguf) & Familia Network Hub
+        // 4. Clara Settings Hub (Modular Solid Neutral Cards)
         if (showSettingsHub) {
+            val personaState by chatViewModel.characterPersona.collectAsState()
+            var charNameInput by remember(personaState) { mutableStateOf(personaState.characterName) }
+            var userNameInput by remember(personaState) { mutableStateOf(personaState.userName) }
+            var personalityInput by remember(personaState) { mutableStateOf(personaState.personality) }
+            var appearanceInput by remember(personaState) { mutableStateOf(personaState.visualAppearance) }
+            var roleInput by remember(personaState) { mutableStateOf(personaState.roleRelationship) }
+            var guidelinesInput by remember(personaState) { mutableStateOf(personaState.additionalGuidelines) }
+            var showPersonaSavedNotice by remember { mutableStateOf(false) }
+
+            val currentEditingPersona = CharacterPersona(
+                characterName = charNameInput,
+                userName = userNameInput,
+                personality = personalityInput,
+                visualAppearance = appearanceInput,
+                roleRelationship = roleInput,
+                additionalGuidelines = guidelinesInput
+            )
+            val hasPersonaChanges = currentEditingPersona != personaState
+
             var serverUrlInput by remember { mutableStateOf(chatViewModel.prefs.baseServerUrl) }
             var llmUrlInput by remember { mutableStateOf(chatViewModel.prefs.llmServerUrl) }
             var searchUrlInput by remember { mutableStateOf(chatViewModel.prefs.searchServerUrl) }
@@ -255,8 +288,10 @@ fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp)
-                    .background(Color.White.copy(alpha = 0.97f), shape = RoundedCornerShape(20.dp))
+                    .padding(14.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFFF8FAFC))
+                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
             ) {
                 Column(
                     modifier = Modifier
@@ -264,293 +299,666 @@ fun MainScreen(
                         .padding(16.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    // Modal Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Clara & Familia Hub",
+                            text = "Settings",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF111827)
+                            color = Color(0xFF0F172A)
                         )
                         IconButton(onClick = { showSettingsHub = false }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color(0xFF111827))
+                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color(0xFF0F172A))
                         }
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
 
-                    // --- SECTION A: FAMILIA-AI TAILSCALE NETWORK ---
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "1. Jaringan Tailscale & Kantor Pos (:8089)",
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1F2937),
-                            fontSize = 15.sp
-                        )
-                        IconButton(onClick = { chatViewModel.reconnectNetwork() }) {
-                            Icon(
-                                Icons.Filled.Refresh,
-                                contentDescription = "Reconnect",
-                                tint = Color(0xFF4F46E5)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "IP Tailscale Clara: ${tailscaleIp ?: "Belum terdeteksi (Nyalakan VPN Tailscale)"}",
-                        fontSize = 13.sp,
-                        color = Color(0xFF4B5563)
-                    )
-                    Text(
-                        text = "Status WebSocket: $networkStatus",
-                        fontSize = 13.sp,
-                        color = Color(0xFF4B5563)
-                    )
-
-                    val agentsListText = if (registeredAgents.isEmpty()) {
-                        "Belum ada data agen dari server"
-                    } else {
-                        registeredAgents.joinToString(", ") { "${it.name} (${it.status})" }
-                    }
-                    Text(
-                        text = "Agen Terdaftar: $agentsListText",
-                        fontSize = 13.sp,
-                        color = Color(0xFF4B5563),
-                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
-                    )
-
-                    // Direct Message Test Box to Charlotte
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = directReceiver,
-                            onValueChange = { directReceiver = it },
-                            label = { Text("Target Agent") },
-                            modifier = Modifier.width(120.dp),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = directContent,
-                            onValueChange = { directContent = it },
-                            label = { Text("Kirim pesan ke Charlotte...") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            if (directContent.isNotBlank()) {
-                                chatViewModel.sendDirectToAgent(directReceiver, directContent)
-                                directContent = ""
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5))
-                    ) {
-                        Text("Kirim Surat via Kantor Pos", color = Color.White)
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                    // --- SECTION B: 3D MODEL FILE PICKER (.VRM / .GLB) ---
-                    Text(
-                        text = "2. Model 3D Native (.vrm / .glb)",
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1F2937),
-                        fontSize = 15.sp
-                    )
-                    Text(
-                        text = "Aktif: ${chatViewModel.currentModelId.substringAfterLast(':').substringAfterLast('/')}",
-                        fontSize = 13.sp,
-                        color = Color(0xFF4B5563),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
-
-                    OutlinedButton(
-                        onClick = {
-                            pick3dModelLauncher.launch(arrayOf("*/*"))
-                        },
+                    // ==========================================
+                    // CARD 1: CHARACTER & PERSONA (FIRST POSITION)
+                    // ==========================================
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.FileUpload, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Import File 3D (.vrm / .glb) dari HP")
-                    }
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Character & Persona",
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A),
+                                fontSize = 16.sp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                    Column(modifier = Modifier.padding(top = 6.dp)) {
-                        available3dModels.forEach { item ->
-                            val isSelected = item.id == chatViewModel.currentModelId
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 2.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) Color(0xFFEEF2FF) else Color(0xFFF9FAFB))
-                                    .clickable { chatViewModel.select3dModel(item.id) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            // Row: Character Name & User Name side-by-side
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Character Name",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF475569),
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = charNameInput,
+                                        onValueChange = { charNameInput = it },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color(0xFF18181B),
+                                            unfocusedBorderColor = Color(0xFFD1D5DB),
+                                            focusedTextColor = Color(0xFF000000),
+                                            unfocusedTextColor = Color(0xFF000000)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "User Name",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF475569),
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = userNameInput,
+                                        onValueChange = { userNameInput = it },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color(0xFF18181B),
+                                            unfocusedBorderColor = Color(0xFFD1D5DB),
+                                            focusedTextColor = Color(0xFF000000),
+                                            unfocusedTextColor = Color(0xFF000000)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Personality
+                            Text(
+                                text = "Personality",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF475569),
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            OutlinedTextField(
+                                value = personalityInput,
+                                onValueChange = { personalityInput = it },
+                                minLines = 2,
+                                maxLines = 4,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF18181B),
+                                    unfocusedBorderColor = Color(0xFFD1D5DB),
+                                    focusedTextColor = Color(0xFF000000),
+                                    unfocusedTextColor = Color(0xFF000000)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Visual Appearance
+                            Text(
+                                text = "Visual Appearance",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF475569),
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            OutlinedTextField(
+                                value = appearanceInput,
+                                onValueChange = { appearanceInput = it },
+                                minLines = 2,
+                                maxLines = 4,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF18181B),
+                                    unfocusedBorderColor = Color(0xFFD1D5DB),
+                                    focusedTextColor = Color(0xFF000000),
+                                    unfocusedTextColor = Color(0xFF000000)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Role & Working Relationship
+                            Text(
+                                text = "Role & Working Relationship",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF475569),
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            OutlinedTextField(
+                                value = roleInput,
+                                onValueChange = { roleInput = it },
+                                minLines = 2,
+                                maxLines = 4,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF18181B),
+                                    unfocusedBorderColor = Color(0xFFD1D5DB),
+                                    focusedTextColor = Color(0xFF000000),
+                                    unfocusedTextColor = Color(0xFF000000)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Additional Guidelines
+                            Text(
+                                text = "Additional Guidelines",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF475569),
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            OutlinedTextField(
+                                value = guidelinesInput,
+                                onValueChange = { guidelinesInput = it },
+                                minLines = 2,
+                                maxLines = 4,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF18181B),
+                                    unfocusedBorderColor = Color(0xFFD1D5DB),
+                                    focusedTextColor = Color(0xFF000000),
+                                    unfocusedTextColor = Color(0xFF000000)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Dirty State Action Buttons (Cancel & Save)
+                            AnimatedVisibility(visible = hasPersonaChanges) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 14.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            charNameInput = personaState.characterName
+                                            userNameInput = personaState.userName
+                                            personalityInput = personaState.personality
+                                            appearanceInput = personaState.visualAppearance
+                                            roleInput = personaState.roleRelationship
+                                            guidelinesInput = personaState.additionalGuidelines
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, Color(0xFFD1D5DB))
+                                    ) {
+                                        Text("Cancel", color = Color(0xFF475569), fontSize = 13.sp)
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = {
+                                            chatViewModel.updatePersona(currentEditingPersona)
+                                            showPersonaSavedNotice = true
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                    ) {
+                                        Text("Save", color = Color.White, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+
+                            // Temporary Saved notification (fades after 2.5s)
+                            LaunchedEffect(showPersonaSavedNotice) {
+                                if (showPersonaSavedNotice) {
+                                    delay(2500)
+                                    showPersonaSavedNotice = false
+                                }
+                            }
+                            AnimatedVisibility(visible = showPersonaSavedNotice) {
                                 Text(
-                                    text = if (isSelected) "✓ ${item.displayName}" else item.displayName,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) Color(0xFF4F46E5) else Color(0xFF374151)
+                                    text = "✓ Persona saved successfully",
+                                    color = Color(0xFF16A34A),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(top = 8.dp)
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // TTS Voice Speaker ID (SID) per Character
-                    Text(
-                        text = "Suara Karakter (TTS Speaker ID / SID)",
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1F2937),
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = "Atur SID suara khusus untuk karakter aktif (${chatViewModel.currentModelId.substringAfterLast(':').substringAfterLast('/')}):",
-                        fontSize = 12.sp,
-                        color = Color(0xFF6B7280),
-                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = ttsSidInput,
-                            onValueChange = { input ->
-                                ttsSidInput = input.filter { it.isDigit() }
-                            },
-                            label = { Text("Speaker ID (SID)") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                        )
-                        Button(
-                            onClick = {
-                                val sid = ttsSidInput.toIntOrNull() ?: 0
-                                chatViewModel.updateTtsSid(sid)
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5))
-                        ) {
-                            Text("Set SID", color = Color.White)
-                        }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                    // --- SECTION C: ON-DEVICE AI MODEL PICKER (.LITERTLM) ---
-                    Text(
-                        text = "3. Model AI Lokal LiteRT-LM (.litertlm)",
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1F2937),
-                        fontSize = 15.sp
-                    )
-                    Text(
-                        text = loadedGgufModel?.let {
-                            "Aktif: ${it.fileName} (${it.sizeMb} MB | arch: ${it.architecture})"
-                        } ?: "Belum ada file .litertlm dipilih",
-                        fontSize = 13.sp,
-                        color = Color(0xFF4B5563),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
-
-                    OutlinedButton(
-                        onClick = {
-                            pickGgufModelLauncher.launch(arrayOf("*/*"))
-                        },
+                    // ==========================================
+                    // CARD 2: 3D MODELS & VOICE (SID)
+                    // ==========================================
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.FileUpload, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Pilih File Model AI (.litertlm) dari HP")
-                    }
-
-                    if (availableGgufModels.isNotEmpty()) {
-                        Column(modifier = Modifier.padding(top = 6.dp)) {
-                            availableGgufModels.forEach { gguf ->
-                                val isSelected = loadedGgufModel?.filePath == gguf.filePath
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 2.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSelected) Color(0xFFECFDF5) else Color(0xFFF9FAFB))
-                                        .clickable { chatViewModel.selectGgufModel(gguf.filePath) }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "2. Model 3D Native (.vrm / .glb)",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A),
+                                    fontSize = 15.sp
+                                )
+                                Button(
+                                    onClick = { pick3dModelLauncher.launch(arrayOf("*/*")) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
                                 ) {
-                                    Text(
-                                        text = "${if (isSelected) "✓ " else ""}${gguf.fileName} (${gguf.sizeMb} MB)",
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) Color(0xFF059669) else Color(0xFF374151)
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Import VRM", fontSize = 12.sp, color = Color.White)
+                                }
+                            }
+
+                            Text(
+                                text = "Models loaded from local storage / models/3d/ directory.",
+                                fontSize = 12.sp,
+                                color = Color(0xFF64748B),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                            )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                available3dModels.forEach { item ->
+                                    val isSelected = item.id == chatViewModel.currentModelId
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isSelected) Color(0xFFF8FAFC) else Color.White)
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) Color(0xFF18181B) else Color(0xFFE2E8F0),
+                                                shape = RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable { chatViewModel.select3dModel(item.id) }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = item.displayName,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = Color(0xFF0F172A)
+                                            )
+                                            if (isSelected) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(Color(0xFF18181B))
+                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "ACTIVE",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(color = Color(0xFFF1F5F9))
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // TTS Voice Speaker ID (SID) per Character
+                            Text(
+                                text = "Voice Speaker ID (SID)",
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A),
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = "Speaker voice model ID untuk backend TTS (Default: 0).",
+                                fontSize = 12.sp,
+                                color = Color(0xFF64748B),
+                                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = ttsSidInput,
+                                    onValueChange = { input ->
+                                        ttsSidInput = input.filter { it.isDigit() }
+                                    },
+                                    label = { Text("SID Karakter Aktif", fontSize = 12.sp) },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFF18181B),
+                                        unfocusedBorderColor = Color(0xFFD1D5DB)
                                     )
+                                )
+                                Button(
+                                    onClick = {
+                                        val sid = ttsSidInput.toIntOrNull() ?: 0
+                                        chatViewModel.updateTtsSid(sid)
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                ) {
+                                    Text("Set SID", color = Color.White, fontSize = 13.sp)
                                 }
                             }
                         }
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // --- SECTION D: SERVER ENDPOINTS CONFIGURATION ---
-                    Text(
-                        text = "4. Konfigurasi Server Familia",
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1F2937),
-                        fontSize = 15.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = serverUrlInput,
-                        onValueChange = { serverUrlInput = it },
-                        label = { Text("Central Server URL (Port 8089)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = llmUrlInput,
-                        onValueChange = { llmUrlInput = it },
-                        label = { Text("Fallback / Local LLM Completions URL") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = searchUrlInput,
-                        onValueChange = { searchUrlInput = it },
-                        label = { Text("SearXNG Search Server URL (Port 8090)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Button(
-                        onClick = {
-                            val newSid = ttsSidInput.toIntOrNull() ?: chatViewModel.currentTtsSid
-                            chatViewModel.updateTtsSid(newSid)
-                            chatViewModel.updateServerConfig(serverUrlInput, llmUrlInput, searchUrlInput)
-                            showSettingsHub = false
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2937))
+                    // ==========================================
+                    // CARD 3: ON-DEVICE AI MODEL (LiteRT-LM)
+                    // ==========================================
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Simpan & Hubungkan Ulang", color = Color.White)
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "3. Model AI Lokal (.litertlm)",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A),
+                                    fontSize = 15.sp
+                                )
+                                Button(
+                                    onClick = { pickGgufModelLauncher.launch(arrayOf("*/*")) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Add Model", fontSize = 12.sp, color = Color.White)
+                                }
+                            }
+
+                            Text(
+                                text = loadedGgufModel?.let {
+                                    "Aktif: ${it.fileName} (${it.sizeMb} MB | arch: ${it.architecture})"
+                                } ?: "Belum ada model .litertlm dipilih",
+                                fontSize = 12.sp,
+                                color = Color(0xFF64748B),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                            )
+
+                            if (availableGgufModels.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    availableGgufModels.forEach { modelInfo ->
+                                        val isSelected = loadedGgufModel?.filePath == modelInfo.filePath
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (isSelected) Color(0xFFF8FAFC) else Color.White)
+                                                .border(
+                                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                                    color = if (isSelected) Color(0xFF18181B) else Color(0xFFE2E8F0),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                                .clickable { chatViewModel.selectGgufModel(modelInfo.filePath) }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = modelInfo.fileName,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                        color = Color(0xFF0F172A)
+                                                    )
+                                                    Text(
+                                                        text = "${modelInfo.sizeMb} MB | arch: ${modelInfo.architecture}",
+                                                        fontSize = 11.sp,
+                                                        color = Color(0xFF64748B)
+                                                    )
+                                                }
+                                                if (isSelected) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(Color(0xFF18181B))
+                                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "ACTIVE",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color.White
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // ==========================================
+                    // CARD 4: FAMILIA-AI TAILSCALE NETWORK
+                    // ==========================================
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "4. Jaringan Tailscale & Kantor Pos (:8089)",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A),
+                                    fontSize = 15.sp
+                                )
+                                IconButton(
+                                    onClick = { chatViewModel.reconnectNetwork() },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Refresh,
+                                        contentDescription = "Reconnect",
+                                        tint = Color(0xFF0F172A),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "IP Tailscale: ${tailscaleIp ?: "Belum terdeteksi (Nyalakan VPN Tailscale)"}",
+                                fontSize = 13.sp,
+                                color = Color(0xFF475569)
+                            )
+                            Text(
+                                text = "Status WebSocket: $networkStatus",
+                                fontSize = 13.sp,
+                                color = Color(0xFF475569)
+                            )
+
+                            val agentsListText = if (registeredAgents.isEmpty()) {
+                                "Belum ada data agen dari server"
+                            } else {
+                                registeredAgents.joinToString(", ") { "${it.name} (${it.status})" }
+                            }
+                            Text(
+                                text = "Agen Terdaftar: $agentsListText",
+                                fontSize = 13.sp,
+                                color = Color(0xFF64748B),
+                                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+                            )
+
+                            // Direct Message Test Box to Charlotte
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = directReceiver,
+                                    onValueChange = { directReceiver = it },
+                                    label = { Text("Target", fontSize = 12.sp) },
+                                    modifier = Modifier.width(100.dp),
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFF18181B),
+                                        unfocusedBorderColor = Color(0xFFD1D5DB)
+                                    )
+                                )
+                                OutlinedTextField(
+                                    value = directContent,
+                                    onValueChange = { directContent = it },
+                                    label = { Text("Kirim surat ke Charlotte...", fontSize = 12.sp) },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFF18181B),
+                                        unfocusedBorderColor = Color(0xFFD1D5DB)
+                                    )
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    if (directContent.isNotBlank()) {
+                                        chatViewModel.sendDirectToAgent(directReceiver, directContent)
+                                        directContent = ""
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                            ) {
+                                Text("Kirim Surat via Kantor Pos", color = Color.White, fontSize = 13.sp)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // ==========================================
+                    // CARD 5: FAMILIA SERVER ENDPOINTS
+                    // ==========================================
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "5. Konfigurasi Server Familia",
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A),
+                                fontSize = 15.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = serverUrlInput,
+                                onValueChange = { serverUrlInput = it },
+                                label = { Text("Central Server URL (:8089)", fontSize = 12.sp) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF18181B),
+                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = llmUrlInput,
+                                onValueChange = { llmUrlInput = it },
+                                label = { Text("Fallback LLM Completions URL", fontSize = 12.sp) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF18181B),
+                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = searchUrlInput,
+                                onValueChange = { searchUrlInput = it },
+                                label = { Text("SearXNG Search Server URL (:8090)", fontSize = 12.sp) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF18181B),
+                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                )
+                            )
+                            Button(
+                                onClick = {
+                                    val newSid = ttsSidInput.toIntOrNull() ?: chatViewModel.currentTtsSid
+                                    chatViewModel.updateTtsSid(newSid)
+                                    chatViewModel.updateServerConfig(serverUrlInput, llmUrlInput, searchUrlInput)
+                                    showSettingsHub = false
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 14.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                            ) {
+                                Text("Simpan & Hubungkan Ulang", color = Color.White, fontSize = 14.sp)
+                            }
+                        }
                     }
                 }
             }
@@ -569,10 +977,10 @@ fun MainScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = Color(0xFF4F46E5))
+                    CircularProgressIndicator(color = Color(0xFF18181B))
                     Text(
                         text = if (chatViewModel.isInitialLoad) "Waking up Clara..." else "Changing 3D Model...",
-                        color = Color(0xFF111827),
+                        color = Color(0xFF0F172A),
                         modifier = Modifier.padding(top = 16.dp),
                         style = MaterialTheme.typography.titleMedium
                     )
