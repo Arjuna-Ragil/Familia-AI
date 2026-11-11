@@ -30,12 +30,16 @@ data class GgufModelInfo(
 
 object ModelFileManager {
 
-    val builtIn3dModels = listOf(
-        "Charlotte.vrm",
-        "Charlotte-Home.vrm",
-        "Charlotte-formal.vrm",
-        "Charlotte-walk.vrm"
-    )
+    val defaultFallbackModel = "Charlotte.vrm"
+
+    fun cleanModelDisplayName(fileName: String): String {
+        return fileName
+            .replace(Regex("\\.(vrm|glb|wrl|zip)+$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\.(vrm|glb)+$", RegexOption.IGNORE_CASE), "")
+            .replace("_", " ")
+            .trim()
+            .ifBlank { fileName }
+    }
 
     fun get3dModelsDir(context: Context): File {
         val dir = File(context.filesDir, "models/3d")
@@ -53,50 +57,55 @@ object ModelFileManager {
     }
 
     fun listAvailable3dModels(context: Context): List<Model3dItem> {
-        val items = mutableListOf<Model3dItem>()
+        val importedItems = mutableListOf<Model3dItem>()
+        val seenPaths = mutableSetOf<String>()
 
-        // 1. Default built-in Charlotte VRM models in assets/
-        builtIn3dModels.forEachIndexed { index, assetName ->
-            val label = if (index == 0) "$assetName (Default)" else assetName
-            items.add(
-                Model3dItem(
-                    id = "asset:$assetName",
-                    displayName = label,
-                    isBuiltIn = true
-                )
-            )
+        val dirs = listOfNotNull(
+            get3dModelsDir(context),
+            context.getExternalFilesDir("models/3d")
+        )
+
+        for (dir in dirs) {
+            dir.listFiles()
+                ?.filter { it.isFile && (it.name.endsWith(".vrm", true) || it.name.endsWith(".glb", true)) }
+                ?.sortedBy { it.name.lowercase() }
+                ?.forEach { file ->
+                    if (seenPaths.add(file.absolutePath)) {
+                        importedItems.add(
+                            Model3dItem(
+                                id = "file:${file.absolutePath}",
+                                displayName = cleanModelDisplayName(file.name),
+                                isBuiltIn = false
+                            )
+                        )
+                    }
+                }
         }
 
-        // 2. Imported models in internal app storage
-        val internalDir = get3dModelsDir(context)
-        internalDir.listFiles()
-            ?.filter { it.isFile && (it.name.endsWith(".vrm", true) || it.name.endsWith(".glb", true)) }
-            ?.sortedBy { it.name.lowercase() }
-            ?.forEach { file ->
-                items.add(
-                    Model3dItem(
-                        id = "file:${file.absolutePath}",
-                        displayName = "${file.name} (Imported)",
-                        isBuiltIn = false
-                    )
-                )
-            }
+        // If at least one imported model exists, hide all built-in assets!
+        if (importedItems.isNotEmpty()) {
+            return importedItems
+        }
 
-        // 3. Models placed in external app storage (Android/data/.../files/models/3d)
-        context.getExternalFilesDir("models/3d")?.listFiles()
-            ?.filter { it.isFile && (it.name.endsWith(".vrm", true) || it.name.endsWith(".glb", true)) }
-            ?.sortedBy { it.name.lowercase() }
-            ?.forEach { file ->
-                items.add(
-                    Model3dItem(
-                        id = "file:${file.absolutePath}",
-                        displayName = "${file.name} (External)",
-                        isBuiltIn = false
-                    )
-                )
-            }
+        // Fallback: Only return default Charlotte.vrm when no imported models exist
+        return listOf(
+            Model3dItem(
+                id = "asset:$defaultFallbackModel",
+                displayName = "Charlotte",
+                isBuiltIn = true
+            )
+        )
+    }
 
-        return items
+    fun delete3dModel(item: Model3dItem): Boolean {
+        if (item.isBuiltIn) return false
+        val path = item.id.removePrefix("file:")
+        val file = File(path)
+        return try {
+            if (file.exists()) file.delete() else false
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private val supportedLlmExtensions = listOf(".litertlm", ".task", ".bin")
@@ -153,7 +162,7 @@ object ModelFileManager {
                 Result.success(
                     Model3dItem(
                         id = "file:${targetFile.absolutePath}",
-                        displayName = "${targetFile.name} (Imported)",
+                        displayName = cleanModelDisplayName(targetFile.name),
                         isBuiltIn = false
                     )
                 )

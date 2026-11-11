@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun BottomBar(
     modifier: Modifier = Modifier,
+    characterName: String = "Clara",
     enabled: Boolean = true,
     onSendClick: (String) -> Unit
 ) {
@@ -52,7 +53,7 @@ fun BottomBar(
             value = textInput,
             onValueChange = { textInput = it },
             enabled = enabled,
-            placeholder = { Text("Talk to Clara...", color = Color(0xFF94A3B8), fontSize = 14.sp) },
+            placeholder = { Text("Talk to $characterName...", color = Color(0xFF94A3B8), fontSize = 14.sp) },
             shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color(0xFF0F172A),

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -30,7 +31,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +47,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +91,7 @@ fun MainScreen(
     val loadedGgufModel by chatViewModel.loadedGgufModel.collectAsState()
     val statusBanner by chatViewModel.statusBanner.collectAsState()
     val isThinking by chatViewModel.isThinking.collectAsState()
+    val personaState by chatViewModel.characterPersona.collectAsState()
 
     var showChatOverlay by remember { mutableStateOf(false) }
     var showSettingsHub by remember { mutableStateOf(false) }
@@ -183,6 +190,7 @@ fun MainScreen(
             // BottomBar: Solid capsule with 90% opacity and neutral styling
             BottomBar(
                 modifier = Modifier,
+                characterName = personaState.characterName,
                 enabled = !isThinking,
                 onSendClick = { prompt ->
                     chatViewModel.sendMessage(prompt)
@@ -257,7 +265,6 @@ fun MainScreen(
 
         // 4. Clara Settings Hub (Modular Solid Neutral Cards)
         if (showSettingsHub) {
-            val personaState by chatViewModel.characterPersona.collectAsState()
             var charNameInput by remember(personaState) { mutableStateOf(personaState.characterName) }
             var userNameInput by remember(personaState) { mutableStateOf(personaState.userName) }
             var personalityInput by remember(personaState) { mutableStateOf(personaState.personality) }
@@ -546,7 +553,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // ==========================================
-                    // CARD 2: 3D MODELS & VOICE (SID)
+                    // CARD 2: 3D MODELS
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -555,36 +562,57 @@ fun MainScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
+                            // Header Row
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "2. Model 3D Native (.vrm / .glb)",
+                                    text = "3D Models",
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F172A),
-                                    fontSize = 15.sp
+                                    fontSize = 16.sp
                                 )
-                                Button(
-                                    onClick = { pick3dModelLauncher.launch(arrayOf("*/*")) },
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Import VRM", fontSize = 12.sp, color = Color.White)
+                                    IconButton(
+                                        onClick = { chatViewModel.refreshModelLists() },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Refresh,
+                                            contentDescription = "Refresh",
+                                            tint = Color(0xFF64748B),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { pick3dModelLauncher.launch(arrayOf("*/*")) },
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(36.dp)
+                                    ) {
+                                        Text("+ Import VRM", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
                                 }
                             }
 
+                            Spacer(modifier = Modifier.height(8.dp))
+
                             Text(
-                                text = "Models loaded from local storage / models/3d/ directory.",
+                                text = "Models are loaded from the models/ directory",
                                 fontSize = 12.sp,
-                                color = Color(0xFF64748B),
-                                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                                color = Color(0xFF64748B)
                             )
 
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Model Items List
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 available3dModels.forEach { item ->
                                     val isSelected = item.id == chatViewModel.currentModelId
                                     Box(
@@ -598,7 +626,7 @@ fun MainScreen(
                                                 shape = RoundedCornerShape(10.dp)
                                             )
                                             .clickable { chatViewModel.select3dModel(item.id) }
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            .padding(horizontal = 14.dp, vertical = 12.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -607,47 +635,157 @@ fun MainScreen(
                                         ) {
                                             Text(
                                                 text = item.displayName,
-                                                fontSize = 13.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = Color(0xFF0F172A)
+                                                fontSize = 14.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = Color(0xFF0F172A),
+                                                modifier = Modifier.weight(1f)
                                             )
-                                            if (isSelected) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .background(Color(0xFF18181B))
-                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "ACTIVE",
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color.White
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = "Active",
+                                                        tint = Color(0xFF0F172A),
+                                                        modifier = Modifier.size(18.dp)
                                                     )
+                                                }
+                                                if (!item.isBuiltIn) {
+                                                    IconButton(
+                                                        onClick = { chatViewModel.delete3dModel(item) },
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Delete,
+                                                            contentDescription = "Delete Model",
+                                                            tint = Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
+                        }
+                    }
 
-                            Spacer(modifier = Modifier.height(14.dp))
-                            HorizontalDivider(color = Color(0xFFF1F5F9))
-                            Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                            // TTS Voice Speaker ID (SID) per Character
+                    // ==========================================
+                    // CARD 3: VOICE & AUDIO
+                    // ==========================================
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Voice Speaker ID (SID)",
+                                text = "Voice & Audio",
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF0F172A),
-                                fontSize = 14.sp
+                                fontSize = 16.sp
                             )
-                            Text(
-                                text = "Speaker voice model ID untuk backend TTS (Default: 0).",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B),
-                                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // TTS Audio Volume
+                            var volumeValue by remember { mutableStateOf(chatViewModel.ttsVolume) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "TTS Audio Volume",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = "${(volumeValue * 100).toInt()}%",
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF64748B)
+                                )
+                            }
+                            Slider(
+                                value = volumeValue,
+                                onValueChange = {
+                                    volumeValue = it
+                                    chatViewModel.updateTtsVolume(it)
+                                },
+                                valueRange = 0f..1f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color(0xFF18181B),
+                                    activeTrackColor = Color(0xFF18181B),
+                                    inactiveTrackColor = Color(0xFFE2E8F0)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
                             )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Voice Pitch / Detune
+                            var pitchValue by remember { mutableStateOf(chatViewModel.voicePitch.toFloat()) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Voice Pitch / Detune",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = "${pitchValue.toInt()}",
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF64748B)
+                                )
+                            }
+                            Slider(
+                                value = pitchValue,
+                                onValueChange = {
+                                    pitchValue = it
+                                    chatViewModel.updateVoicePitch(it.toInt())
+                                },
+                                valueRange = 50f..150f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color(0xFF18181B),
+                                    activeTrackColor = Color(0xFF18181B),
+                                    inactiveTrackColor = Color(0xFFE2E8F0)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // TTS Sound ID (SID)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "TTS Sound ID (SID)",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = "ID: ${chatViewModel.currentTtsSid}",
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF64748B)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -658,14 +796,17 @@ fun MainScreen(
                                     onValueChange = { input ->
                                         ttsSidInput = input.filter { it.isDigit() }
                                     },
-                                    label = { Text("SID Karakter Aktif", fontSize = 12.sp) },
-                                    modifier = Modifier.weight(1f),
+                                    placeholder = { Text("0") },
                                     singleLine = true,
+                                    shape = RoundedCornerShape(10.dp),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = Color(0xFF18181B),
-                                        unfocusedBorderColor = Color(0xFFD1D5DB)
-                                    )
+                                        unfocusedBorderColor = Color(0xFFD1D5DB),
+                                        focusedTextColor = Color(0xFF000000),
+                                        unfocusedTextColor = Color(0xFF000000)
+                                    ),
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Button(
                                     onClick = {
@@ -673,18 +814,26 @@ fun MainScreen(
                                         chatViewModel.updateTtsSid(sid)
                                     },
                                     shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                                 ) {
                                     Text("Set SID", color = Color.White, fontSize = 13.sp)
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Speaker voice model ID for backend TTS (Default: 0).",
+                                fontSize = 12.sp,
+                                color = Color(0xFF64748B)
+                            )
                         }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // ==========================================
-                    // CARD 3: ON-DEVICE AI MODEL (LiteRT-LM)
+                    // CARD 4: ON-DEVICE AI MODEL (LiteRT-LM)
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -699,7 +848,7 @@ fun MainScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "3. Model AI Lokal (.litertlm)",
+                                    text = "4. Model AI Lokal (.litertlm)",
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F172A),
                                     fontSize = 15.sp
@@ -785,7 +934,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // ==========================================
-                    // CARD 4: FAMILIA-AI TAILSCALE NETWORK
+                    // CARD 5: FAMILIA-AI TAILSCALE NETWORK
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -800,7 +949,7 @@ fun MainScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "4. Jaringan Tailscale & Kantor Pos (:8089)",
+                                    text = "5. Jaringan Tailscale & Kantor Pos (:8089)",
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F172A),
                                     fontSize = 15.sp
@@ -892,7 +1041,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // ==========================================
-                    // CARD 5: FAMILIA SERVER ENDPOINTS
+                    // CARD 6: FAMILIA SERVER ENDPOINTS
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -902,7 +1051,7 @@ fun MainScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "5. Konfigurasi Server Familia",
+                                text = "6. Konfigurasi Server Familia",
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF0F172A),
                                 fontSize = 15.sp

@@ -71,10 +71,26 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var currentTtsSid by mutableStateOf(prefs.getSidForModel(prefs.selected3dModel))
         private set
 
+    var ttsVolume by mutableStateOf(prefs.ttsVolume)
+        private set
+
+    var voicePitch by mutableStateOf(prefs.voicePitch)
+        private set
+
     fun updateTtsSid(sid: Int) {
         currentTtsSid = sid
         prefs.setSidForModel(currentModelId, sid)
         showBanner("Voice SID set to $sid for character")
+    }
+
+    fun updateTtsVolume(volume: Float) {
+        ttsVolume = volume
+        prefs.ttsVolume = volume
+    }
+
+    fun updateVoicePitch(pitch: Int) {
+        voicePitch = pitch
+        prefs.voicePitch = pitch
     }
 
     var isChangingModel by mutableStateOf(true)
@@ -152,11 +168,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _available3dModels.value = models3d
 
         if (models3d.none { it.id == currentModelId }) {
-            currentModelId = AppPreferences.DEFAULT_3D_MODEL
-            prefs.selected3dModel = currentModelId
+            val fallback = models3d.firstOrNull()?.id ?: AppPreferences.DEFAULT_3D_MODEL
+            currentModelId = fallback
+            prefs.selected3dModel = fallback
+            currentTtsSid = prefs.getSidForModel(fallback)
         }
 
         _availableGgufModels.value = ModelFileManager.listAvailableGgufModels(ctx)
+    }
+
+    fun delete3dModel(item: Model3dItem) {
+        val wasCurrent = item.id == currentModelId
+        if (ModelFileManager.delete3dModel(item)) {
+            refreshModelLists()
+            if (wasCurrent) {
+                val nextModel = _available3dModels.value.firstOrNull()?.id ?: AppPreferences.DEFAULT_3D_MODEL
+                select3dModel(nextModel)
+            }
+            showBanner("Model ${item.displayName} dihapus")
+        }
     }
 
     fun on3dModelLoaded() {
@@ -291,6 +321,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     NativeAudioPlayer.playWavWithLipSync(
                         scope = viewModelScope,
                         wavFile = wavFile,
+                        volume = ttsVolume,
                         onStarted = {
                             _isThinking.value = false
                         },

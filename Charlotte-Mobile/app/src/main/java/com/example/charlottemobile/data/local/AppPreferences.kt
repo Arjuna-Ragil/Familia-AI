@@ -32,6 +32,14 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_TTS_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_TTS_ENABLED, value).apply()
 
+    var ttsVolume: Float
+        get() = prefs.getFloat(KEY_TTS_VOLUME, 1.0f)
+        set(value) = prefs.edit().putFloat(KEY_TTS_VOLUME, value).apply()
+
+    var voicePitch: Int
+        get() = prefs.getInt(KEY_VOICE_PITCH, 100)
+        set(value) = prefs.edit().putInt(KEY_VOICE_PITCH, value).apply()
+
     var ttsSid: Int
         get() = prefs.getInt(KEY_TTS_SID, DEFAULT_TTS_SID)
         set(value) = prefs.edit().putInt(KEY_TTS_SID, value).apply()
@@ -88,6 +96,8 @@ class AppPreferences(context: Context) {
         private const val KEY_SELECTED_3D_MODEL = "selected_3d_model"
         private const val KEY_SELECTED_GGUF_PATH = "selected_gguf_path"
         private const val KEY_TTS_ENABLED = "tts_enabled"
+        private const val KEY_TTS_VOLUME = "tts_volume"
+        private const val KEY_VOICE_PITCH = "voice_pitch"
         private const val KEY_TTS_SID = "tts_sid"
 
         private const val KEY_PERSONA_CHAR_NAME = "persona_char_name"
