@@ -131,8 +131,14 @@ object WakeWordService {
                     ByteBuffer.wrap(byteBuffer).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(shortBuffer, 0, readShorts)
                     val readBytes = readShorts * 2
 
-                    when (state) {
+                    when (_listeningState.value) {
                         VoiceListeningState.LISTENING_WAKE_WORD -> {
+                            // If Clara is currently speaking out loud, ignore mic audio to prevent self-triggering
+                            if (NativeAudioPlayer.isSpeaking.value) {
+                                recognizer?.reset()
+                                continue
+                            }
+
                             val accepted = recognizer!!.acceptWaveForm(shortBuffer, readShorts)
                             val resultJsonStr = if (accepted) {
                                 recognizer!!.result
@@ -151,7 +157,6 @@ object WakeWordService {
                                 consecutiveSilenceMs = 0L
                                 speechDurationMs = 0L
 
-                                state = VoiceListeningState.RECORDING_SPEECH
                                 _listeningState.value = VoiceListeningState.RECORDING_SPEECH
                             }
                         }
@@ -173,7 +178,7 @@ object WakeWordService {
 
                             // Stop conditions:
                             // 1. User spoke and then paused for >= 1400ms
-                            // 2. Timeout: 7 seconds max speech
+                            // 2. Timeout: 8 seconds max speech
                             // 3. User never spoke for 4 seconds after wake word
                             val isSilenceAfterSpeech = hasStartedSpeaking && consecutiveSilenceMs >= 1400L
                             val isMaxDurationReached = speechDurationMs >= 8000L
@@ -182,21 +187,26 @@ object WakeWordService {
                             if (isSilenceAfterSpeech || isMaxDurationReached || isIdleTimeout) {
                                 val recordedBytes = speechPcmStream.toByteArray()
                                 speechPcmStream.reset()
+                                recognizer?.reset()
 
                                 if (hasStartedSpeaking && recordedBytes.size > (SAMPLE_RATE * 0.5 * 2)) {
-                                    state = VoiceListeningState.PROCESSING_STT
+                                    // Lock state into PROCESSING_STT so no wake words can be detected while processing
                                     _listeningState.value = VoiceListeningState.PROCESSING_STT
 
                                     val wavBytes = WavUtils.pcmToWav(recordedBytes, sampleRate = SAMPLE_RATE)
                                     withContext(Dispatchers.Main) {
                                         onSpeechRecognized(wavBytes)
                                     }
+                                } else {
+                                    // Idle timeout or short noise: reset and listen again
+                                    _listeningState.value = VoiceListeningState.LISTENING_WAKE_WORD
                                 }
-
-                                recognizer?.reset()
-                                state = VoiceListeningState.LISTENING_WAKE_WORD
-                                _listeningState.value = VoiceListeningState.LISTENING_WAKE_WORD
                             }
+                        }
+
+                        VoiceListeningState.PROCESSING_STT -> {
+                            // In this state (or during LLM/TTS), mic audio is drained to avoid buffer build-up,
+                            // but NOT fed into recognizer. Wake word CANNOT trigger here.
                         }
 
                         else -> Unit
@@ -208,6 +218,12 @@ object WakeWordService {
                 cleanUp()
             }
         }
+    }
+
+    fun resumeListening() {
+        recognizer?.reset()
+        _listeningState.value = VoiceListeningState.LISTENING_WAKE_WORD
+        Log.d(TAG, "WakeWordService resumed listening for wake word")
     }
 
     fun stopListening() {

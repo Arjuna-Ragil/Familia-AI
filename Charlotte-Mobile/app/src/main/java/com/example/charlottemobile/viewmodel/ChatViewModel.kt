@@ -153,13 +153,30 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun processSpeechAudio(wavBytes: ByteArray) {
         viewModelScope.launch {
-            showBanner("Mengirim suara ke Whisper server...")
-            val transcript = SttClient.transcribeAudio(prefs.baseServerUrl, wavBytes)
-            if (!transcript.isNullOrBlank()) {
-                showBanner("Transkrip: \"$transcript\"")
-                sendMessage(transcript)
-            } else {
-                showBanner("Gagal mengenali suara dari Whisper server")
+            try {
+                showBanner("Menerjemahkan suara...")
+                val transcript = SttClient.transcribeAudio(prefs.baseServerUrl, wavBytes)
+                if (!transcript.isNullOrBlank()) {
+                    showBanner("Transkrip: \"$transcript\"")
+                    val userMessage = Message(role = "user", content = transcript)
+                    _chatHistory.value = _chatHistory.value + userMessage
+
+                    // Suspend and wait until both LLM generation and TTS playback finish completely
+                    executePromptWithVoiceSuspend(
+                        prompt = transcript,
+                        historySnapshot = _chatHistory.value.dropLast(1)
+                    )
+                } else {
+                    showBanner("Gagal mengenali suara dari Whisper server")
+                }
+            } catch (e: Exception) {
+                showBanner("Voice error: ${e.message}")
+            } finally {
+                // Cooldown: wait 600ms so any room echo from phone speaker is completely cleared
+                delay(600)
+                if (wakeWordEnabled) {
+                    WakeWordService.resumeListening()
+                }
             }
         }
     }

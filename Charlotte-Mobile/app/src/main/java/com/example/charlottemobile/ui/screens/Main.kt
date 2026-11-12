@@ -1045,9 +1045,9 @@ fun MainScreen(
                                                 lineHeight = 17.sp
                                             )
                                             Spacer(modifier = Modifier.height(10.dp))
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            Column(
+                                                horizontalAlignment = Alignment.Start,
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 Text(
                                                     text = "Quick suggestions:",
@@ -1055,24 +1055,30 @@ fun MainScreen(
                                                     fontWeight = FontWeight.Medium,
                                                     color = Color(0xFF1E293B)
                                                 )
-                                                listOf("assistant", "computer").forEach { suggestion ->
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(Color.White)
-                                                            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
-                                                            .clickable {
-                                                                customWakeWordInput = suggestion
-                                                                chatViewModel.updateCustomWakeWord(suggestion)
-                                                            }
-                                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = suggestion,
-                                                            fontSize = 12.sp,
-                                                            fontFamily = FontFamily.Monospace,
-                                                            color = Color(0xFF1E293B)
-                                                        )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+
+                                                ) {
+                                                    listOf("assistant", "computer").forEach { suggestion ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(Color.White)
+                                                                .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                                                                .clickable {
+                                                                    customWakeWordInput = suggestion
+                                                                    chatViewModel.updateCustomWakeWord(suggestion)
+                                                                }
+                                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = suggestion,
+                                                                fontSize = 12.sp,
+                                                                fontFamily = FontFamily.Monospace,
+                                                                color = Color(0xFF1E293B)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
