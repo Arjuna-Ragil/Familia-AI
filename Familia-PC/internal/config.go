@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -55,8 +56,10 @@ type Config struct {
 	MCPServers         map[string]MCPServerConfig `json:"mcpServers"`
 	AgentName          string                     `json:"agentName,omitempty"`
 	DeviceName         string                     `json:"deviceName,omitempty"`
-	LlamaPath          string                     `json:"llamaPath,omitempty"`
-	WebcamEnabled      bool                       `json:"webcamEnabled"`
+	LlamaPath                string                     `json:"llamaPath,omitempty"`
+	WebcamEnabled            bool                       `json:"webcamEnabled"`
+	ProactiveEnabled         bool                       `json:"proactiveEnabled"`
+	ProactiveIntervalMinutes int                        `json:"proactiveIntervalMinutes"`
 }
 
 func (c *Config) GetAgentName() string {
@@ -199,10 +202,12 @@ func LoadConfig() (*Config, error) {
 		SearchServerURL: getEnv("SEARCH_SERVER_URL", "http://localhost:8082"),
 		LlmServerURL:    getEnv("LLM_SERVER_URL", "http://localhost:8080/v1/chat/completions"),
 		LlmModel:        getEnv("LLM_MODEL", "gemma-4-E4B"),
-		TtsSid:          0,
-		Persona:         defaultPersona(),
-		MCPServers:      make(map[string]MCPServerConfig),
-		WebcamEnabled:   false,
+		TtsSid:                   0,
+		Persona:                  defaultPersona(),
+		MCPServers:               make(map[string]MCPServerConfig),
+		WebcamEnabled:            false,
+		ProactiveEnabled:         false,
+		ProactiveIntervalMinutes: 30,
 	}
 
 	if data, err := os.ReadFile(ConfigFileName); err == nil {
@@ -234,6 +239,9 @@ func LoadConfig() (*Config, error) {
 	if strings.TrimSpace(cfg.Persona.UserName) == "" {
 		cfg.Persona.UserName = "User"
 	}
+	if cfg.ProactiveIntervalMinutes <= 0 {
+		cfg.ProactiveIntervalMinutes = 30
+	}
 
 	AppConfig = cfg
 	return AppConfig, nil
@@ -256,6 +264,9 @@ func SaveConfig(newCfg *Config) error {
 	}
 	if strings.TrimSpace(newCfg.Persona.UserName) == "" {
 		newCfg.Persona.UserName = "User"
+	}
+	if newCfg.ProactiveIntervalMinutes <= 0 {
+		newCfg.ProactiveIntervalMinutes = 30
 	}
 
 	data, err := json.MarshalIndent(newCfg, "", "  ")
@@ -331,5 +342,6 @@ func (c *Config) BuildSystemPrompt() string {
 8. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
 9. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES.
 `)
+	fmt.Fprintf(&sb, "\nCurrent Local Date & Time: %s\n", time.Now().Format("2006-01-02 15:04 MST (Monday)"))
 	return sb.String()
 }

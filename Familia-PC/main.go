@@ -7,6 +7,7 @@ import (
 	"Familia/internal"
 	"Familia/internal/handlers"
 	"Familia/internal/helpers"
+	"Familia/internal/sense"
 	"Familia/internal/services"
 
 	"github.com/wailsapp/wails/v2"
@@ -31,16 +32,27 @@ func main() {
 	networkService := services.NewNetworkService(cfg)
 	networkHandler := handlers.NewNetworkHandler(networkService)
 
+	stateTracker := sense.NewStateTracker()
+	proactiveHandler := handlers.NewProactiveHandler(stateTracker)
+
 	modelService := services.NewModelService()
 	settingsHandler := handlers.NewSettingsHandler(modelService)
+	settingsHandler.SetStateTracker(stateTracker)
 
 	llmRunnerService := services.NewLlmRunnerService(cfg)
 	llmRunnerHandler := handlers.NewLlmRunnerHandler(llmRunnerService)
 
 	app := NewApp(networkService, llmRunnerService)
+	app.SetStateTracker(stateTracker)
 
 	chatService := services.NewChatService(cfg)
+	chatService.SetStateTracker(stateTracker)
 	chatHandler := handlers.NewChatHandler(chatService)
+
+	proactiveService := services.NewProactiveService(cfg, chatService, stateTracker)
+	app.SetProactiveService(proactiveService)
+	proactiveHandler.SetProactiveService(proactiveService)
+	settingsHandler.SetProactiveService(proactiveService)
 
 	ttsService, err := services.NewTtsService(cfg)
 	if err != nil {
@@ -92,6 +104,7 @@ func main() {
 			networkHandler,
 			settingsHandler,
 			llmRunnerHandler,
+			proactiveHandler,
 		},
 	})
 

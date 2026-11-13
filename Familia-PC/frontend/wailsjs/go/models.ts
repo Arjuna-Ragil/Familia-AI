@@ -282,6 +282,8 @@ export namespace internal {
 	    deviceName?: string;
 	    llamaPath?: string;
 	    webcamEnabled: boolean;
+	    proactiveEnabled: boolean;
+	    proactiveIntervalMinutes: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -304,6 +306,8 @@ export namespace internal {
 	        this.deviceName = source["deviceName"];
 	        this.llamaPath = source["llamaPath"];
 	        this.webcamEnabled = source["webcamEnabled"];
+	        this.proactiveEnabled = source["proactiveEnabled"];
+	        this.proactiveIntervalMinutes = source["proactiveIntervalMinutes"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -325,6 +329,166 @@ export namespace internal {
 		}
 	}
 	
+
+}
+
+export namespace sense {
+	
+	export class ActivitySummary {
+	    totalSamples: number;
+	    switchCount: number;
+	    dominantApp: string;
+	    recentApps: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ActivitySummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.totalSamples = source["totalSamples"];
+	        this.switchCount = source["switchCount"];
+	        this.dominantApp = source["dominantApp"];
+	        this.recentApps = source["recentApps"];
+	    }
+	}
+	export class OSSnapshot {
+	    // Go type: time
+	    timestamp: any;
+	    processName: string;
+	    windowTitle: string;
+	    openApps: string[];
+	    idleSeconds: number;
+	    isScreenLocked: boolean;
+	    hasBattery: boolean;
+	    batteryPercent: number;
+	    isCharging: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OSSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.timestamp = this.convertValues(source["timestamp"], null);
+	        this.processName = source["processName"];
+	        this.windowTitle = source["windowTitle"];
+	        this.openApps = source["openApps"];
+	        this.idleSeconds = source["idleSeconds"];
+	        this.isScreenLocked = source["isScreenLocked"];
+	        this.hasBattery = source["hasBattery"];
+	        this.batteryPercent = source["batteryPercent"];
+	        this.isCharging = source["isCharging"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class StateTracker {
+	
+	
+	    static createFrom(source: any = {}) {
+	        return new StateTracker(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	
+	    }
+	}
+	export class TemporalContext {
+	    current: OSSnapshot;
+	    previous?: OSSnapshot;
+	    appSwitched: boolean;
+	    sameAppStreak: number;
+	    // Go type: time
+	    sameAppSince: any;
+	    recentActivity: ActivitySummary;
+	
+	    static createFrom(source: any = {}) {
+	        return new TemporalContext(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.current = this.convertValues(source["current"], OSSnapshot);
+	        this.previous = this.convertValues(source["previous"], OSSnapshot);
+	        this.appSwitched = source["appSwitched"];
+	        this.sameAppStreak = source["sameAppStreak"];
+	        this.sameAppSince = this.convertValues(source["sameAppSince"], null);
+	        this.recentActivity = this.convertValues(source["recentActivity"], ActivitySummary);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class UserInteractionState {
+	    isTyping: boolean;
+	    isRecording: boolean;
+	    isSpeaking: boolean;
+	    // Go type: time
+	    lastUserChatAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new UserInteractionState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.isTyping = source["isTyping"];
+	        this.isRecording = source["isRecording"];
+	        this.isSpeaking = source["isSpeaking"];
+	        this.lastUserChatAt = this.convertValues(source["lastUserChatAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 
 }
 
@@ -425,6 +589,18 @@ export namespace services {
 		    }
 		    return a;
 		}
+	}
+	export class ProactiveService {
+	
+	
+	    static createFrom(source: any = {}) {
+	        return new ProactiveService(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	
+	    }
 	}
 
 }

@@ -43,6 +43,7 @@ export default function SettingsOverlay({
     setNewMcp,
     testStatus,
     isImporting,
+    isProactiveSupported,
     loadCustomTools,
     handleToggleScript,
     handleOpenScriptsFolder,
@@ -73,7 +74,8 @@ export default function SettingsOverlay({
     handleAddCloudModel,
     handleDeleteCloudModel,
     handleLlmProviderModeChange,
-    handleToggleWebcam
+    handleToggleWebcam,
+    handleUpdateProactiveSettings
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -150,6 +152,10 @@ export default function SettingsOverlay({
             onQuitApp={handleQuitApp}
             webcamEnabled={config.webcamEnabled !== false}
             onToggleWebcam={handleToggleWebcam}
+            isProactiveSupported={isProactiveSupported}
+            proactiveEnabled={Boolean(config.proactiveEnabled)}
+            proactiveIntervalMinutes={config.proactiveIntervalMinutes || 30}
+            onUpdateProactive={handleUpdateProactiveSettings}
           />
           <PersonaSection
             persona={config.persona}

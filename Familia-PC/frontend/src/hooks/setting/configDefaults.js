@@ -11,6 +11,8 @@ export function getDefaultConfig() {
     activeCloudModelId: '',
     ttsSid: 0,
     webcamEnabled: false,
+    proactiveEnabled: false,
+    proactiveIntervalMinutes: 30,
     persona: {
       characterName: 'Familia',
       userName: 'User',

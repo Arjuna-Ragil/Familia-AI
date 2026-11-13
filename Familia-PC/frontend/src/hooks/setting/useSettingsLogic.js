@@ -19,6 +19,12 @@ export function useSettingsLogic({
 }) {
   const [config, setConfig] = useState(getDefaultConfig);
   const [isImporting, setIsImporting] = useState(false);
+  const [isProactiveSupported, setIsProactiveSupported] = useState(() => {
+    if (typeof navigator !== 'undefined') {
+      return /win/i.test(navigator.platform || navigator.userAgent || '');
+    }
+    return false;
+  });
 
   const { networkStatus, loadNetworkStatus, reconfigureNetwork } = useNetworkSettings({
     isOpen,
@@ -98,6 +104,8 @@ export function useSettingsLogic({
               activeCloudModelId: activeCloudId,
               ttsSid: backendCfg.ttsSid !== undefined ? backendCfg.ttsSid : (prev.ttsSid || 0),
               webcamEnabled: backendCfg.webcamEnabled !== undefined ? backendCfg.webcamEnabled : (prev.webcamEnabled !== undefined ? prev.webcamEnabled : true),
+              proactiveEnabled: Boolean(backendCfg.proactiveEnabled),
+              proactiveIntervalMinutes: backendCfg.proactiveIntervalMinutes > 0 ? backendCfg.proactiveIntervalMinutes : (prev.proactiveIntervalMinutes || 30),
               persona: {
                 ...prev.persona,
                 ...(backendCfg.persona || {})
@@ -119,6 +127,11 @@ export function useSettingsLogic({
     if (isOpen) {
       loadBackendConfig();
       mcpAndTools.loadCustomTools();
+      if (window.go?.handlers?.ProactiveHandler?.IsPlatformSupported) {
+        window.go.handlers.ProactiveHandler.IsPlatformSupported()
+          .then((supported) => setIsProactiveSupported(Boolean(supported)))
+          .catch(() => {});
+      }
     }
   }, [isOpen]);
 
@@ -138,6 +151,7 @@ export function useSettingsLogic({
     config,
     setConfig,
     isImporting,
+    isProactiveSupported,
     triggerImport,
     networkStatus,
     loadNetworkStatus,
