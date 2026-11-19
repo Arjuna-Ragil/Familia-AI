@@ -35,6 +35,17 @@ const defaultToolsRawJSON = `[
   {
     "type": "function",
     "function": {
+      "name": "capture_webcam",
+      "description": "Takes a photo from the user's webcam/camera to see the user or their physical environment in front of the PC.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "save_memory",
       "description": "Saves a new memory to long-term storage.",
       "parameters": {

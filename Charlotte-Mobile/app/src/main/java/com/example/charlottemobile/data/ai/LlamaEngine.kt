@@ -3,6 +3,7 @@ package com.example.charlottemobile.data.ai
 import android.util.Log
 import com.example.charlottemobile.data.local.GgufModelInfo
 import com.example.charlottemobile.data.local.ModelFileManager
+import com.example.charlottemobile.data.model.CharacterPersona
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.ToolCall
 import com.example.charlottemobile.data.model.ToolCallFunction
@@ -173,16 +174,39 @@ object LlamaEngine {
     private const val TAG = "LlamaEngine"
 
     /**
-     * Clara's chill, relaxed pocket assistant persona.
+     * Programmatic Engine Operating Rules.
      */
-    const val CLARA_SYSTEM_PROMPT = """You are Clara. I am Juna.
-Your personality is chill, relaxed, calm, and easygoing. You speak naturally and casually without being overly energetic, stiff, or robotic.
-You are my pocket AI companion living on my smartphone.
-You are connected to the Familia-AI network and have an older sister agent named Charlotte who lives on my main PC.
-Keep your spoken chat responses conversational and concise (under 200 words).
-DO NOT use emojis, asterisks, or markdown formatting in your spoken responses.
-Dont overthink, just do a short thinking, and response. Dont think for too long. 
-Always response in english."""
+    const val ENGINE_OPERATING_RULES = """--- ENGINE OPERATING RULES ---
+1. You will sometimes be asked something; keep your answers conversational, natural, and never overly informational unless asked.
+2. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
+3. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 150 characters) and conversational.
+4. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES."""
+
+    fun buildPersonaPrompt(persona: CharacterPersona): String {
+        return """
+You are ${persona.characterName}. I am ${persona.userName}.
+
+Personality:
+${persona.personality}
+
+Visual Appearance:
+${persona.visualAppearance}
+
+Role & Working Relationship:
+${persona.roleRelationship}
+
+Additional Guidelines:
+${persona.additionalGuidelines}
+        """.trimIndent()
+    }
+
+    fun buildFullSystemPrompt(persona: CharacterPersona): String {
+        return """
+${buildPersonaPrompt(persona)}
+
+$ENGINE_OPERATING_RULES
+        """.trimIndent()
+    }
 
     private val _loadedGgufModel = MutableStateFlow<GgufModelInfo?>(null)
     val loadedGgufModel: StateFlow<GgufModelInfo?> = _loadedGgufModel.asStateFlow()
@@ -207,10 +231,10 @@ Always response in english."""
         return Result.success(info)
     }
 
-    fun getSystemPromptWithTools(): String {
+    fun getSystemPromptWithTools(persona: CharacterPersona): String {
         val toolsJson = ToolExecutor.getToolsJson()
         return """
-$CLARA_SYSTEM_PROMPT
+${buildFullSystemPrompt(persona)}
 
 Tools available:
 $toolsJson
@@ -238,17 +262,19 @@ If no tool is needed, respond normally in plain text.
         )
     }
 
-    private fun formatChatPromptForModel(history: List<Message>, newPrompt: String): String {
+    private fun formatChatPromptForModel(history: List<Message>, newPrompt: String, persona: CharacterPersona): String {
         val nonSystem = history.filter { it.role != "system" && !it.content.isNullOrBlank() }.takeLast(6)
         if (nonSystem.isEmpty()) {
             return newPrompt.trim()
         }
+        val userLabel = persona.userName
+        val charLabel = persona.characterName
         return buildString {
             for (msg in nonSystem) {
-                val role = if (msg.role == "user") "Juna" else "Clara"
+                val role = if (msg.role == "user") userLabel else charLabel
                 append("$role: ${msg.content.orEmpty().trim()}\n")
             }
-            append("Juna: ${newPrompt.trim()}")
+            append("$userLabel: ${newPrompt.trim()}")
         }
     }
 
@@ -260,6 +286,7 @@ If no tool is needed, respond normally in plain text.
         chatHistory: List<Message>,
         baseServerUrl: String,
         searchServerUrl: String,
+        persona: CharacterPersona = CharacterPersona()
     ): String = withContext(Dispatchers.IO) {
         val activeModel = _loadedGgufModel.value
             ?: return@withContext "There's an error: No local LiteRT-LM model is loaded. Please select your .litertlm model in Settings."
@@ -270,8 +297,8 @@ If no tool is needed, respond normally in plain text.
             return@withContext "There's an error loading ${activeModel.fileName}: $err"
         }
 
-        val systemPrompt = getSystemPromptWithTools()
-        val conversationPrompt = formatChatPromptForModel(chatHistory, userPrompt)
+        val systemPrompt = getSystemPromptWithTools(persona)
+        val conversationPrompt = formatChatPromptForModel(chatHistory, userPrompt, persona)
 
         // 1. First completion pass
         val initialResponse = LiteRtNativeRunner.complete(
@@ -291,21 +318,21 @@ If no tool is needed, respond normally in plain text.
 User: $userPrompt
 Tool executed: ${toolCall.function.name}
 Tool result: $toolResult
-Respond to Juna naturally based on this tool result in your chill persona.
+Respond to ${persona.userName} naturally based on this tool result in your persona.
             """.trimIndent()
 
             val followUpAnswer = LiteRtNativeRunner.complete(
                 prompt = followUpPrompt,
-                systemPrompt = CLARA_SYSTEM_PROMPT.trimIndent()
+                systemPrompt = buildFullSystemPrompt(persona)
             )
             followUpAnswer ?: toolResult
         } else {
             initialResponse
         }
 
-        // 3. Strip <think>...</think> or thought blocks so Juna only sees/hears the final answer
+        // 3. Strip <think>...</think> or thought blocks so user only sees/hears the final answer
         val cleaned = cleanSpokenResponse(finalResponse)
-        return@withContext cleaned.ifBlank { "Hey Juna, what's on your mind?" }
+        return@withContext cleaned.ifBlank { "Hey ${persona.userName}, what's on your mind?" }
     }
 
     fun cleanSpokenResponse(raw: String): String {

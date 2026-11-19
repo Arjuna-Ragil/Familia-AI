@@ -4,6 +4,13 @@ import { X, FileText, ExternalLink, FolderOpen } from 'lucide-react';
 let lastScrollTop = null;
 let wasAtBottom = true;
 
+function formatMessageTime(ts) {
+  if (!ts) return '';
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 export default function ChatHistoryModal({
   chatHistory = [],
   characterName = 'Familia',
@@ -62,10 +69,13 @@ export default function ChatHistoryModal({
         {chatHistory.length === 0 ? (
           <div className="text-gray-400 text-xs italic text-center py-6">No messages yet.</div>
         ) : (
-          chatHistory.map((msg, idx) => (
+          chatHistory.map((msg, idx) => {
+            const timeLabel = formatMessageTime(msg.timestamp);
+            return (
             <div key={idx} className={`flex flex-col text-justify ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-              <span className="text-xs font-semibold text-gray-500 mb-1">
-                {msg.role === 'user' ? (userName || 'You') : characterName}
+              <span className="text-xs font-semibold text-gray-500 mb-1 flex items-center gap-1.5">
+                <span>{msg.role === 'user' ? (userName || 'You') : characterName}</span>
+                {timeLabel && <span className="text-[11px] font-normal text-gray-400">{timeLabel}</span>}
               </span>
               <div
                 className={`px-3 py-2 rounded-lg text-sm max-w-[90%] ${msg.role === 'user' ? 'bg-blue-500 text-white rounded-br-none' : 'bg-gray-200 text-gray-800 rounded-bl-none'
@@ -106,7 +116,8 @@ export default function ChatHistoryModal({
                 </div>
               )}
             </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

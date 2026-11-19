@@ -82,11 +82,11 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigure
     }
   };
 
-  const handleToggleWebcam = async (enabled) => {
+  const saveConfigPatch = async (patch, label) => {
     try {
       const updatedConfig = {
         ...config,
-        webcamEnabled: enabled
+        ...patch
       };
       setConfig(updatedConfig);
 
@@ -99,17 +99,29 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigure
       }
       return true;
     } catch (err) {
-      console.error('[Settings] Failed to toggle webcamEnabled:', err);
+      console.error(`[Settings] Failed to update ${label}:`, err);
       throw err;
     }
   };
+
+  const handleToggleWebcam = (enabled) => saveConfigPatch({ webcamEnabled: enabled }, 'webcamEnabled');
+
+  const handleUpdateProactiveSettings = (enabled, intervalMinutes) =>
+    saveConfigPatch(
+      {
+        proactiveEnabled: Boolean(enabled),
+        proactiveIntervalMinutes: Number(intervalMinutes) || 30
+      },
+      'proactiveSettings'
+    );
 
   return {
     testStatus,
     handleTestConnection,
     handleSavePersona,
     handleSaveEndpoints,
-    handleToggleWebcam
+    handleToggleWebcam,
+    handleUpdateProactiveSettings
   };
 }
 

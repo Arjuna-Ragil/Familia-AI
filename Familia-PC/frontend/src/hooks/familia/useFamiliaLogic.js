@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 import { useAudioPlayer } from './useAudioPlayer';
 import { useTypewriter } from './useTypewriter';
 import { useSpeechRecorder } from './useSpeechRecorder';
@@ -46,6 +47,7 @@ export function useFamiliaLogic() {
     setChatHistory(prev => [...prev, {
       role: 'user',
       content: text,
+      timestamp: Date.now(),
       document: docToSend ? { name: docToSend.name, size: docToSend.size } : null
     }]);
 
@@ -68,6 +70,7 @@ export function useFamiliaLogic() {
         setChatHistory(prev => [...prev, {
           role: 'familia',
           content: reply,
+          timestamp: Date.now(),
           file: fileAttached
         }]);
 
@@ -98,7 +101,8 @@ export function useFamiliaLogic() {
 
     setChatHistory(prev => [...prev, {
       role: 'user',
-      content: displayLabel
+      content: displayLabel,
+      timestamp: Date.now()
     }]);
 
     setIsLoading(true);
@@ -119,6 +123,7 @@ export function useFamiliaLogic() {
         setChatHistory(prev => [...prev, {
           role: 'familia',
           content: reply,
+          timestamp: Date.now(),
           file: fileAttached
         }]);
 
@@ -150,6 +155,73 @@ export function useFamiliaLogic() {
     onProcessItem: processIncomingNetworkPrompt,
     canProcess: canProcessNetwork
   });
+
+  // Report live user/agent interaction state to backend Layer 1 sensor
+  const isUserTyping = inputText.trim().length > 0 && !recorder.isRecording;
+  const isAgentBusy = audio.isSpeaking || typewriter.isTyping || isLoading;
+
+  useEffect(() => {
+    if (window.go?.handlers?.ProactiveHandler?.UpdateInteractionState) {
+      window.go.handlers.ProactiveHandler.UpdateInteractionState(
+        Boolean(isUserTyping),
+        Boolean(recorder.isRecording),
+        Boolean(isAgentBusy)
+      ).catch(() => {});
+    }
+  }, [isUserTyping, recorder.isRecording, isAgentBusy]);
+
+  const proactiveDepsRef = useRef({});
+  proactiveDepsRef.current = {
+    isLoading,
+    isRecording: recorder.isRecording,
+    isSpeaking: audio.isSpeaking,
+    isTyping: typewriter.isTyping,
+    hasDraft: inputText.trim().length > 0,
+    audio,
+    typewriter
+  };
+
+  useEffect(() => {
+    const handleProactiveMessage = (data) => {
+      const msg = data?.message;
+      if (!msg || typeof msg !== 'string') return;
+
+      const deps = proactiveDepsRef.current;
+      if (deps.isLoading || deps.isRecording || deps.isSpeaking || deps.isTyping || deps.hasDraft) {
+        return;
+      }
+
+      setChatHistory(prev => [...prev, {
+        role: 'familia',
+        content: msg,
+        timestamp: data?.timestamp || Date.now()
+      }]);
+
+      if (deps.audio?.ttsEnabled) {
+        deps.audio.playAudio(msg).catch(() => {});
+      }
+
+      deps.typewriter?.startTyping(msg);
+      // Intentionally do NOT set shouldAutoListen(true) on passive proactive greetings
+    };
+
+    let cancelProactive;
+    if (typeof EventsOn === 'function') {
+      cancelProactive = EventsOn('proactive_message', handleProactiveMessage);
+    } else if (window.runtime?.EventsOn) {
+      cancelProactive = window.runtime.EventsOn('proactive_message', handleProactiveMessage);
+    }
+
+    return () => {
+      if (typeof cancelProactive === 'function') {
+        cancelProactive();
+      } else if (typeof EventsOff === 'function') {
+        EventsOff('proactive_message');
+      } else if (window.runtime?.EventsOff) {
+        window.runtime.EventsOff('proactive_message');
+      }
+    };
+  }, []);
 
   // Auto-listen trigger after speech/typing concludes
   useEffect(() => {

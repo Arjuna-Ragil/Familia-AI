@@ -34,6 +34,7 @@ object NativeAudioPlayer {
     fun playWavWithLipSync(
         scope: CoroutineScope,
         wavFile: File,
+        volume: Float = 1.0f,
         onStarted: () -> Unit = {},
         onCompleted: () -> Unit = {}
     ) {
@@ -48,6 +49,7 @@ object NativeAudioPlayer {
                         setDataSource(wavFile.absolutePath)
                         setOnPreparedListener { player ->
                             _isSpeaking.value = true
+                            player.setVolume(volume, volume)
                             onStarted()
                             player.start()
                             startEnvelopeTracking(scope, player, envelope)

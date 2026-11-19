@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"Familia/internal"
+	"Familia/internal/sense"
 	"Familia/internal/services"
 	"fmt"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 type SettingsHandler struct {
 	modelService       *services.ModelService
 	dynamicToolService *services.DynamicToolService
+	stateTracker       *sense.StateTracker
+	proactiveService   *services.ProactiveService
 }
 
 func NewSettingsHandler(modelService *services.ModelService) *SettingsHandler {
@@ -19,6 +22,14 @@ func NewSettingsHandler(modelService *services.ModelService) *SettingsHandler {
 		modelService:       modelService,
 		dynamicToolService: services.GetDynamicToolService(),
 	}
+}
+
+func (h *SettingsHandler) SetStateTracker(tracker *sense.StateTracker) {
+	h.stateTracker = tracker
+}
+
+func (h *SettingsHandler) SetProactiveService(proactiveService *services.ProactiveService) {
+	h.proactiveService = proactiveService
 }
 
 func (h *SettingsHandler) GetCustomTools() ([]services.CustomToolMeta, error) {
@@ -38,7 +49,16 @@ func (h *SettingsHandler) GetConfig() *internal.Config {
 }
 
 func (h *SettingsHandler) SaveConfig(cfg *internal.Config) error {
-	return internal.SaveConfig(cfg)
+	if err := internal.SaveConfig(cfg); err != nil {
+		return err
+	}
+	if h.stateTracker != nil && cfg != nil {
+		h.stateTracker.SetSamplingEnabled(cfg.ProactiveEnabled)
+	}
+	if h.proactiveService != nil && cfg != nil {
+		h.proactiveService.NotifyConfigChanged()
+	}
+	return nil
 }
 
 func (h *SettingsHandler) GetCloudModels() ([]internal.CloudModelConfig, error) {

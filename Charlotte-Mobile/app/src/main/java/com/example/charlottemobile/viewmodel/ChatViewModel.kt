@@ -10,15 +10,19 @@ import androidx.lifecycle.viewModelScope
 import com.example.charlottemobile.data.ai.LlamaEngine
 import com.example.charlottemobile.data.ai.ToolExecutor
 import com.example.charlottemobile.data.audio.NativeAudioPlayer
+import com.example.charlottemobile.data.audio.VoiceListeningState
+import com.example.charlottemobile.data.audio.WakeWordService
 import com.example.charlottemobile.data.local.AppPreferences
 import com.example.charlottemobile.data.local.GgufModelInfo
 import com.example.charlottemobile.data.local.Model3dItem
 import com.example.charlottemobile.data.local.ModelFileManager
 import com.example.charlottemobile.data.model.AgentInfo
+import com.example.charlottemobile.data.model.CharacterPersona
 import com.example.charlottemobile.data.model.IncomingNetworkBatch
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.NetworkConnectionStatus
 import com.example.charlottemobile.data.network.FamiliaNetworkService
+import com.example.charlottemobile.data.repository.SttClient
 import com.example.charlottemobile.data.repository.fetchTts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,12 +54,132 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Character & Persona State
+    private val _characterPersona = MutableStateFlow(prefs.loadPersona())
+    val characterPersona: StateFlow<CharacterPersona> = _characterPersona.asStateFlow()
+
+    fun updatePersona(newPersona: CharacterPersona) {
+        prefs.savePersona(newPersona)
+        _characterPersona.value = newPersona
+        showBanner("✓ Persona ${newPersona.characterName} tersimpan")
+        if (wakeWordEnabled && customWakeWord.isBlank()) {
+            startWakeWordListening()
+        }
+    }
+
     // 3D Models State (Default: asset:Charlotte.vrm + any imported .vrm/.glb files)
     private val _available3dModels = MutableStateFlow<List<Model3dItem>>(emptyList())
     val available3dModels: StateFlow<List<Model3dItem>> = _available3dModels.asStateFlow()
 
     var currentModelId by mutableStateOf(prefs.selected3dModel)
         private set
+
+    var currentTtsSid by mutableStateOf(prefs.getSidForModel(prefs.selected3dModel))
+        private set
+
+    var ttsVolume by mutableStateOf(prefs.ttsVolume)
+        private set
+
+    var voicePitch by mutableStateOf(prefs.voicePitch)
+        private set
+
+    fun updateTtsSid(sid: Int) {
+        currentTtsSid = sid
+        prefs.setSidForModel(currentModelId, sid)
+        showBanner("Voice SID set to $sid for character")
+    }
+
+    fun updateTtsVolume(volume: Float) {
+        ttsVolume = volume
+        prefs.ttsVolume = volume
+    }
+
+    fun updateVoicePitch(pitch: Int) {
+        voicePitch = pitch
+        prefs.voicePitch = pitch
+    }
+
+    var wakeWordEnabled by mutableStateOf(prefs.wakeWordEnabled)
+        private set
+
+    var customWakeWord by mutableStateOf(prefs.customWakeWord)
+        private set
+
+    var wakeWordSensitivity by mutableStateOf(prefs.wakeWordSensitivity)
+        private set
+
+    val voiceListeningState: StateFlow<VoiceListeningState> = WakeWordService.listeningState
+
+    fun updateWakeWordEnabled(enabled: Boolean) {
+        wakeWordEnabled = enabled
+        prefs.wakeWordEnabled = enabled
+        if (enabled) {
+            startWakeWordListening()
+            showBanner("Wake Word listening aktif")
+        } else {
+            WakeWordService.stopListening()
+            showBanner("Wake Word listening nonaktif")
+        }
+    }
+
+    fun updateCustomWakeWord(word: String) {
+        customWakeWord = word
+        prefs.customWakeWord = word
+        if (wakeWordEnabled) {
+            startWakeWordListening()
+        }
+    }
+
+    fun updateWakeWordSensitivity(sensitivity: Float) {
+        wakeWordSensitivity = sensitivity
+        prefs.wakeWordSensitivity = sensitivity
+        if (wakeWordEnabled) {
+            startWakeWordListening()
+        }
+    }
+
+    fun startWakeWordListening() {
+        if (!wakeWordEnabled) return
+        val effectiveWord = prefs.getEffectiveWakeWord(_characterPersona.value.characterName)
+        WakeWordService.startListening(
+            context = getApplication(),
+            scope = viewModelScope,
+            effectiveWakeWord = effectiveWord,
+            sensitivity = wakeWordSensitivity
+        ) { wavBytes ->
+            processSpeechAudio(wavBytes)
+        }
+    }
+
+    private fun processSpeechAudio(wavBytes: ByteArray) {
+        viewModelScope.launch {
+            try {
+                showBanner("Menerjemahkan suara...")
+                val transcript = SttClient.transcribeAudio(prefs.baseServerUrl, wavBytes)
+                if (!transcript.isNullOrBlank()) {
+                    showBanner("Transkrip: \"$transcript\"")
+                    val userMessage = Message(role = "user", content = transcript)
+                    _chatHistory.value = _chatHistory.value + userMessage
+
+                    // Suspend and wait until both LLM generation and TTS playback finish completely
+                    executePromptWithVoiceSuspend(
+                        prompt = transcript,
+                        historySnapshot = _chatHistory.value.dropLast(1)
+                    )
+                } else {
+                    showBanner("Gagal mengenali suara dari Whisper server")
+                }
+            } catch (e: Exception) {
+                showBanner("Voice error: ${e.message}")
+            } finally {
+                // Cooldown: wait 600ms so any room echo from phone speaker is completely cleared
+                delay(600)
+                if (wakeWordEnabled) {
+                    WakeWordService.resumeListening()
+                }
+            }
+        }
+    }
 
     var isChangingModel by mutableStateOf(true)
     var isInitialLoad by mutableStateOf(true)
@@ -103,6 +227,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // Start Familia-AI Autonomous Boot Lifecycle (Tailscale Scan -> Register -> Inbox Drain -> WS)
         FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
 
+        if (wakeWordEnabled) {
+            startWakeWordListening()
+        }
+
         // Collect incoming real-time & inbox batches into FIFO queue
         viewModelScope.launch {
             FamiliaNetworkService.incomingBatches.collect { batch ->
@@ -132,11 +260,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _available3dModels.value = models3d
 
         if (models3d.none { it.id == currentModelId }) {
-            currentModelId = AppPreferences.DEFAULT_3D_MODEL
-            prefs.selected3dModel = currentModelId
+            val fallback = models3d.firstOrNull()?.id ?: AppPreferences.DEFAULT_3D_MODEL
+            currentModelId = fallback
+            prefs.selected3dModel = fallback
+            currentTtsSid = prefs.getSidForModel(fallback)
         }
 
         _availableGgufModels.value = ModelFileManager.listAvailableGgufModels(ctx)
+    }
+
+    fun delete3dModel(item: Model3dItem) {
+        val wasCurrent = item.id == currentModelId
+        if (ModelFileManager.delete3dModel(item)) {
+            refreshModelLists()
+            if (wasCurrent) {
+                val nextModel = _available3dModels.value.firstOrNull()?.id ?: AppPreferences.DEFAULT_3D_MODEL
+                select3dModel(nextModel)
+            }
+            showBanner("Model ${item.displayName} dihapus")
+        }
     }
 
     fun on3dModelLoaded() {
@@ -160,6 +302,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         isChangingModel = true
         currentModelId = modelId
         prefs.selected3dModel = modelId
+        currentTtsSid = prefs.getSidForModel(modelId)
     }
 
     fun import3dModelFromPhone(uri: Uri) {
@@ -249,6 +392,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 chatHistory = historySnapshot,
                 baseServerUrl = prefs.baseServerUrl,
                 searchServerUrl = prefs.searchServerUrl,
+                persona = _characterPersona.value
             )
 
             val assistantMessage = Message(role = "assistant", content = result)
@@ -260,7 +404,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val wavFile = fetchTts(
                     text = result,
                     audioDir = audioDir,
-                    baseServerUrl = prefs.baseServerUrl
+                    baseServerUrl = prefs.baseServerUrl,
+                    sid = currentTtsSid
                 )
 
                 if (wavFile != null && wavFile.exists()) {
@@ -268,6 +413,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     NativeAudioPlayer.playWavWithLipSync(
                         scope = viewModelScope,
                         wavFile = wavFile,
+                        volume = ttsVolume,
                         onStarted = {
                             _isThinking.value = false
                         },
@@ -307,7 +453,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun showBanner(msg: String) {
+    fun showBanner(msg: String) {
         viewModelScope.launch {
             _statusBanner.value = msg
             delay(4000)
@@ -319,6 +465,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        WakeWordService.stopListening()
         NativeAudioPlayer.stopPlayback()
         FamiliaNetworkService.stopLifecycle()
     }

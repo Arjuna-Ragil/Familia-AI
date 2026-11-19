@@ -13,3 +13,11 @@ export function OpenFolder(arg1) {
 export function RegisterHotKey(arg1) {
   return window['go']['main']['App']['RegisterHotKey'](arg1);
 }
+
+export function SetProactiveService(arg1) {
+  return window['go']['main']['App']['SetProactiveService'](arg1);
+}
+
+export function SetStateTracker(arg1) {
+  return window['go']['main']['App']['SetStateTracker'](arg1);
+}

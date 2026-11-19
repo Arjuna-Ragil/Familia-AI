@@ -15,13 +15,15 @@ import java.io.FileOutputStream
 suspend fun fetchTts(
     text: String,
     audioDir: File,
-    baseServerUrl: String = "http://100.111.195.90:8089"
+    baseServerUrl: String = "http://100.111.195.90:8089",
+    sid: Int = 0
 ): File? = withContext(Dispatchers.IO) {
     try {
         val remoteAudioUrl = "${baseServerUrl.trimEnd('/')}/api/tts"
 
         val jsonObj = buildJsonObject {
             put("text", text.replace("\n", " ").trim())
+            put("sid", sid)
         }
         val jsonBody = Json.encodeToString(jsonObj)
         val requestBody = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())

@@ -42,6 +42,14 @@ export function SaveConfig(arg1) {
   return window['go']['handlers']['SettingsHandler']['SaveConfig'](arg1);
 }
 
+export function SetProactiveService(arg1) {
+  return window['go']['handlers']['SettingsHandler']['SetProactiveService'](arg1);
+}
+
+export function SetStateTracker(arg1) {
+  return window['go']['handlers']['SettingsHandler']['SetStateTracker'](arg1);
+}
+
 export function TestConnection(arg1) {
   return window['go']['handlers']['SettingsHandler']['TestConnection'](arg1);
 }

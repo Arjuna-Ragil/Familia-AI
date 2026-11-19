@@ -7,6 +7,7 @@ import (
 
 	"Familia/internal"
 	"Familia/internal/helpers"
+	"Familia/internal/sense"
 	"Familia/internal/services"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -21,6 +22,8 @@ type App struct {
 	hk               *hotkey.Hotkey
 	networkService   *services.NetworkService
 	llmRunnerService *services.LlmRunnerService
+	stateTracker     *sense.StateTracker
+	proactiveService *services.ProactiveService
 }
 
 // NewApp creates a new App application struct
@@ -31,12 +34,29 @@ func NewApp(networkService *services.NetworkService, llmRunnerService *services.
 	}
 }
 
+func (a *App) SetStateTracker(tracker *sense.StateTracker) {
+	a.stateTracker = tracker
+}
+
+func (a *App) SetProactiveService(proactiveService *services.ProactiveService) {
+	a.proactiveService = proactiveService
+}
+
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	internal.SetAppContext(ctx)
 
 	if a.networkService != nil {
 		a.networkService.StartLifecycle(ctx)
+	}
+
+	if a.stateTracker != nil {
+		cfg := internal.GetConfig()
+		a.stateTracker.Start(ctx, cfg != nil && cfg.ProactiveEnabled)
+	}
+
+	if a.proactiveService != nil {
+		a.proactiveService.Start(ctx)
 	}
 
 	a.initPlatformWindow()
