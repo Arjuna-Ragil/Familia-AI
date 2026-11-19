@@ -46,6 +46,12 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	internal.SetAppContext(ctx)
 
+	if workspaceDir, err := helpers.EnsureWorkspaceDir(); err != nil {
+		log.Printf("[Workspace] Failed to initialize workspace folder: %v", err)
+	} else {
+		log.Printf("[Workspace] Workspace ready at: %s", workspaceDir)
+	}
+
 	if a.networkService != nil {
 		a.networkService.StartLifecycle(ctx)
 	}

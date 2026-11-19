@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import { X, Sliders } from 'lucide-react';
+import { X, Sliders, Move } from 'lucide-react';
 import { Quit } from '../../wailsjs/runtime/runtime';
 import { useSettingsLogic } from '../hooks/setting/useSettingsLogic';
 import GeneralSection from './settings/GeneralSection';
@@ -54,6 +54,7 @@ export default function SettingsOverlay({
     handleSaveEndpoints,
     handleTestConnection,
     triggerImport,
+    handleOpenWorkspaceFolder,
     networkStatus,
     loadNetworkStatus,
     llamaConfig,
@@ -123,7 +124,7 @@ export default function SettingsOverlay({
   if (!isOpen) return null;
 
   return (
-    <div className="absolute inset-0 z-40 bg-black/30 backdrop-blur-sm flex items-center justify-center p-3 pointer-events-auto">
+    <div className="absolute inset-0 z-40 flex items-center justify-center p-3 pointer-events-auto">
       <div className="w-full max-w-xl max-h-[92vh] bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/60 flex flex-col overflow-hidden text-gray-800 animate-in fade-in zoom-in-95 duration-200">
 
         {/* Header */}
@@ -132,13 +133,22 @@ export default function SettingsOverlay({
             <Sliders size={18} className="text-gray-700" />
             <h2 className="font-bold text-base text-gray-800">Settings</h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-black/5 transition-colors cursor-pointer"
-            title="Close"
-          >
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-1">
+            <div
+              style={{ "--wails-draggable": "drag" }}
+              className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-black/5 active:scale-95 transition-all cursor-grab active:cursor-grabbing"
+              title="Drag to move window"
+            >
+              <Move size={16} />
+            </div>
+            <button
+              onClick={onClose}
+              className="p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-black/5 transition-colors cursor-pointer"
+              title="Close"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Content */}
@@ -156,6 +166,7 @@ export default function SettingsOverlay({
             proactiveEnabled={Boolean(config.proactiveEnabled)}
             proactiveIntervalMinutes={config.proactiveIntervalMinutes || 30}
             onUpdateProactive={handleUpdateProactiveSettings}
+            onOpenWorkspaceFolder={handleOpenWorkspaceFolder}
           />
           <PersonaSection
             persona={config.persona}

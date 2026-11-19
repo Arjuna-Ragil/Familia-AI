@@ -147,12 +147,23 @@ export function useSettingsLogic({
     }
   };
 
+  const handleOpenWorkspaceFolder = async () => {
+    try {
+      if (window.go?.handlers?.SettingsHandler?.OpenWorkspaceFolder) {
+        await window.go.handlers.SettingsHandler.OpenWorkspaceFolder();
+      }
+    } catch (err) {
+      console.error('[Settings] Failed to open workspace folder:', err);
+    }
+  };
+
   return {
     config,
     setConfig,
     isImporting,
     isProactiveSupported,
     triggerImport,
+    handleOpenWorkspaceFolder,
     networkStatus,
     loadNetworkStatus,
     ...mcpAndTools,

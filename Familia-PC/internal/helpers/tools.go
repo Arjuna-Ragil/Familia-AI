@@ -301,12 +301,8 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return "Error reading document response: " + err.Error()
 		}
 
-		homeDir, err := os.UserHomeDir()
+		targetDir, err := EnsureWorkspaceDir()
 		if err != nil {
-			homeDir = "."
-		}
-		targetDir := filepath.Join(homeDir, "Documents", "Familia")
-		if err := os.MkdirAll(targetDir, 0755); err != nil {
 			return "Error creating directory for documents: " + err.Error()
 		}
 

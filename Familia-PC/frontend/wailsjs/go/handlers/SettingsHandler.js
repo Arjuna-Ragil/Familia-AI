@@ -34,6 +34,10 @@ export function OpenScriptsFolder() {
   return window['go']['handlers']['SettingsHandler']['OpenScriptsFolder']();
 }
 
+export function OpenWorkspaceFolder() {
+  return window['go']['handlers']['SettingsHandler']['OpenWorkspaceFolder']();
+}
+
 export function SaveCloudModels(arg1) {
   return window['go']['handlers']['SettingsHandler']['SaveCloudModels'](arg1);
 }

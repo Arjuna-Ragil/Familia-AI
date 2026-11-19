@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"Familia/internal"
+	"Familia/internal/helpers"
 	"Familia/internal/sense"
 	"Familia/internal/services"
 	"fmt"
@@ -42,6 +43,14 @@ func (h *SettingsHandler) ToggleCustomTool(folderName string, enabled bool) ([]s
 
 func (h *SettingsHandler) OpenScriptsFolder() error {
 	return h.dynamicToolService.OpenScriptsFolder()
+}
+
+func (h *SettingsHandler) OpenWorkspaceFolder() error {
+	dir, err := helpers.EnsureWorkspaceDir()
+	if err != nil {
+		return err
+	}
+	return helpers.OpenFolder(dir)
 }
 
 func (h *SettingsHandler) GetConfig() *internal.Config {

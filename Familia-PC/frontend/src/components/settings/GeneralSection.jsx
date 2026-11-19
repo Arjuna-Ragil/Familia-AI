@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Power, Camera, Sparkles, AlertTriangle, Play } from 'lucide-react';
+import { Power, Camera, Sparkles, AlertTriangle, FolderOpen } from 'lucide-react';
 
 const PROACTIVE_INTERVAL_OPTIONS = [5, 10, 15, 30, 45, 60];
 
@@ -11,24 +10,9 @@ export default function GeneralSection({
   isProactiveSupported = false,
   proactiveEnabled = false,
   proactiveIntervalMinutes = 30,
-  onUpdateProactive
+  onUpdateProactive,
+  onOpenWorkspaceFolder
 }) {
-  const [isTestingProactive, setIsTestingProactive] = useState(false);
-  const [proactiveTestResult, setProactiveTestResult] = useState('');
-
-  const handleTestProactiveNow = async () => {
-    if (!window.go?.handlers?.ProactiveHandler?.TriggerProactiveCheckNow || isTestingProactive) return;
-    setIsTestingProactive(true);
-    setProactiveTestResult('Running proactive evaluation...');
-    try {
-      const res = await window.go.handlers.ProactiveHandler.TriggerProactiveCheckNow();
-      setProactiveTestResult(res || 'Done');
-    } catch (err) {
-      setProactiveTestResult(`Error: ${err?.message || err}`);
-    } finally {
-      setIsTestingProactive(false);
-    }
-  };
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 text-left shadow-sm space-y-3">
       <div className="flex items-center gap-2 font-semibold text-gray-700 border-b border-gray-100 pb-2">
@@ -80,46 +64,22 @@ export default function GeneralSection({
           </div>
 
           {proactiveEnabled && (
-            <div className="space-y-2.5 pl-1">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-medium text-gray-700">Check Interval</div>
-                  <div className="text-[11px] text-gray-500">How often background context checks run</div>
-                </div>
-                <select
-                  value={proactiveIntervalMinutes}
-                  onChange={(e) => onUpdateProactive && onUpdateProactive(proactiveEnabled, parseInt(e.target.value, 10))}
-                  className="px-2.5 py-1 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 focus:outline-none focus:ring-1 focus:ring-black cursor-pointer"
-                >
-                  {PROACTIVE_INTERVAL_OPTIONS.map((mins) => (
-                    <option key={mins} value={mins}>
-                      Every {mins} min
-                    </option>
-                  ))}
-                </select>
+            <div className="flex items-center justify-between pl-1">
+              <div>
+                <div className="text-xs font-medium text-gray-700">Check Interval</div>
+                <div className="text-[11px] text-gray-500">How often background context checks run</div>
               </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-medium text-gray-700">Manual Check (Testing)</div>
-                  <div className="text-[11px] text-gray-500">Run gatekeeper and proactive LLM check now</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleTestProactiveNow}
-                  disabled={isTestingProactive}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 disabled:opacity-50 cursor-pointer shrink-0"
-                >
-                  <Play size={11} />
-                  <span>{isTestingProactive ? 'Checking...' : 'Test Proactive Now'}</span>
-                </button>
-              </div>
-
-              {proactiveTestResult && (
-                <div className="text-[11px] text-gray-600 bg-gray-100/80 border border-gray-200 rounded-lg px-2.5 py-1.5 break-words">
-                  {proactiveTestResult}
-                </div>
-              )}
+              <select
+                value={proactiveIntervalMinutes}
+                onChange={(e) => onUpdateProactive && onUpdateProactive(proactiveEnabled, parseInt(e.target.value, 10))}
+                className="px-2.5 py-1 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 focus:outline-none focus:ring-1 focus:ring-black cursor-pointer"
+              >
+                {PROACTIVE_INTERVAL_OPTIONS.map((mins) => (
+                  <option key={mins} value={mins}>
+                    Every {mins} min
+                  </option>
+                ))}
+              </select>
             </div>
           )}
 
@@ -131,6 +91,25 @@ export default function GeneralSection({
           </div>
         </div>
       )}
+
+      <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+        <div>
+          <div className="font-medium text-gray-800 flex items-center gap-1.5">
+            <FolderOpen size={15} className="text-gray-600" />
+            <span>Workspace Folder</span>
+          </div>
+          <div className="text-xs text-gray-500">Quick access to Documents/Familia</div>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenWorkspaceFolder}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 active:scale-95 transition-all cursor-pointer shrink-0"
+          title="Open Documents/Familia folder"
+        >
+          <FolderOpen size={13} />
+          <span>Open Folder</span>
+        </button>
+      </div>
 
       <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
         <div>
