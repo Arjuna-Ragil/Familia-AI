@@ -53,6 +53,15 @@ func normalizeURL(raw string, fallback string) string {
 	return strings.TrimRight(trimmed, "/")
 }
 
+func resolveToolPathArg(path, filePath, filepathAlias, filename string) string {
+	for _, candidate := range []string{path, filePath, filepathAlias, filename} {
+		if strings.TrimSpace(candidate) != "" {
+			return candidate
+		}
+	}
+	return ""
+}
+
 func ExecuteTool(toolCall dto.ToolCall) string {
 	cfg := internal.GetConfig()
 	serverURL := normalizeURL(cfg.BaseServerURL, "http://localhost:8081")
@@ -301,7 +310,7 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return "Error reading document response: " + err.Error()
 		}
 
-		targetDir, err := EnsureWorkspaceDir()
+		targetDir, err := EnsureHomeWorkspaceDir()
 		if err != nil {
 			return "Error creating directory for documents: " + err.Error()
 		}
@@ -340,15 +349,17 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 
 	case "list_workspace_files":
 		var args struct {
-			Path     string `json:"path"`
-			MaxDepth int    `json:"max_depth"`
+			Path          string `json:"path"`
+			FilePath      string `json:"file_path"`
+			FilepathAlias string `json:"filepath"`
+			MaxDepth      int    `json:"max_depth"`
 		}
 		if strings.TrimSpace(toolCall.Function.Arguments) != "" {
 			if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
 				return "Error parsing list_workspace_files arguments: " + err.Error()
 			}
 		}
-		res, err := ListWorkspaceFiles(args.Path, args.MaxDepth)
+		res, err := ListWorkspaceFiles(resolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, ""), args.MaxDepth)
 		if err != nil {
 			return "Error listing workspace files: " + err.Error()
 		}
@@ -356,14 +367,17 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 
 	case "read_workspace_file":
 		var args struct {
-			Path      string `json:"path"`
-			StartLine int    `json:"start_line"`
-			EndLine   int    `json:"end_line"`
+			Path          string `json:"path"`
+			FilePath      string `json:"file_path"`
+			FilepathAlias string `json:"filepath"`
+			Filename      string `json:"filename"`
+			StartLine     int    `json:"start_line"`
+			EndLine       int    `json:"end_line"`
 		}
 		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
 			return "Error parsing read_workspace_file arguments: " + err.Error()
 		}
-		res, err := ReadWorkspaceFile(args.Path, args.StartLine, args.EndLine)
+		res, err := ReadWorkspaceFile(resolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, args.Filename), args.StartLine, args.EndLine)
 		if err != nil {
 			return "Error reading workspace file: " + err.Error()
 		}
@@ -371,13 +385,15 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 
 	case "search_workspace":
 		var args struct {
-			Query string `json:"query"`
-			Path  string `json:"path"`
+			Query         string `json:"query"`
+			Path          string `json:"path"`
+			FilePath      string `json:"file_path"`
+			FilepathAlias string `json:"filepath"`
 		}
 		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
 			return "Error parsing search_workspace arguments: " + err.Error()
 		}
-		res, err := SearchWorkspace(args.Query, args.Path)
+		res, err := SearchWorkspace(args.Query, resolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, ""))
 		if err != nil {
 			return "Error searching workspace: " + err.Error()
 		}
@@ -385,14 +401,17 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 
 	case "write_workspace_file":
 		var args struct {
-			Path      string `json:"path"`
-			Content   string `json:"content"`
-			Overwrite bool   `json:"overwrite"`
+			Path          string `json:"path"`
+			FilePath      string `json:"file_path"`
+			FilepathAlias string `json:"filepath"`
+			Filename      string `json:"filename"`
+			Content       string `json:"content"`
+			Overwrite     bool   `json:"overwrite"`
 		}
 		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
 			return "Error parsing write_workspace_file arguments: " + err.Error()
 		}
-		res, err := WriteWorkspaceFile(args.Path, args.Content, args.Overwrite)
+		res, err := WriteWorkspaceFile(resolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, args.Filename), args.Content, args.Overwrite)
 		if err != nil {
 			return "Error writing workspace file: " + err.Error()
 		}
@@ -400,15 +419,18 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 
 	case "edit_workspace_file":
 		var args struct {
-			Path        string `json:"path"`
-			Target      string `json:"target"`
-			Replacement string `json:"replacement"`
-			ReplaceAll  bool   `json:"replace_all"`
+			Path          string `json:"path"`
+			FilePath      string `json:"file_path"`
+			FilepathAlias string `json:"filepath"`
+			Filename      string `json:"filename"`
+			Target        string `json:"target"`
+			Replacement   string `json:"replacement"`
+			ReplaceAll    bool   `json:"replace_all"`
 		}
 		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
 			return "Error parsing edit_workspace_file arguments: " + err.Error()
 		}
-		res, err := EditWorkspaceFile(args.Path, args.Target, args.Replacement, args.ReplaceAll)
+		res, err := EditWorkspaceFile(resolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, args.Filename), args.Target, args.Replacement, args.ReplaceAll)
 		if err != nil {
 			return "Error editing workspace file: " + err.Error()
 		}
@@ -447,6 +469,21 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		res, err := DeleteWorkspaceItems(args.Paths)
 		if err != nil {
 			return "Error deleting workspace item(s): " + err.Error()
+		}
+		return res
+
+	case "select_focus_folder":
+		var args struct {
+			Action string `json:"action"`
+		}
+		if strings.TrimSpace(toolCall.Function.Arguments) != "" {
+			if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+				return "Error parsing select_focus_folder arguments: " + err.Error()
+			}
+		}
+		res, err := SelectFocusFolder(args.Action)
+		if err != nil {
+			return "Error selecting focus folder: " + err.Error()
 		}
 		return res
 

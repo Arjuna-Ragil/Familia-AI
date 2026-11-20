@@ -284,6 +284,7 @@ export namespace internal {
 	    webcamEnabled: boolean;
 	    proactiveEnabled: boolean;
 	    proactiveIntervalMinutes: number;
+	    focusFolder: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -308,6 +309,7 @@ export namespace internal {
 	        this.webcamEnabled = source["webcamEnabled"];
 	        this.proactiveEnabled = source["proactiveEnabled"];
 	        this.proactiveIntervalMinutes = source["proactiveIntervalMinutes"];
+	        this.focusFolder = source["focusFolder"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

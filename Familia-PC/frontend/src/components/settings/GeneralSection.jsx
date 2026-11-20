@@ -1,4 +1,4 @@
-import { Power, Camera, Sparkles, AlertTriangle, FolderOpen } from 'lucide-react';
+import { Power, Camera, Sparkles, AlertTriangle, FolderOpen, RotateCcw } from 'lucide-react';
 
 const PROACTIVE_INTERVAL_OPTIONS = [5, 10, 15, 30, 45, 60];
 
@@ -11,7 +11,9 @@ export default function GeneralSection({
   proactiveEnabled = false,
   proactiveIntervalMinutes = 30,
   onUpdateProactive,
-  onOpenWorkspaceFolder
+  onOpenWorkspaceFolder,
+  focusFolder = '',
+  onResetFocusFolder
 }) {
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 text-left shadow-sm space-y-3">
@@ -92,23 +94,40 @@ export default function GeneralSection({
         </div>
       )}
 
-      <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
-        <div>
-          <div className="font-medium text-gray-800 flex items-center gap-1.5">
-            <FolderOpen size={15} className="text-gray-600" />
-            <span>Workspace Folder</span>
+      <div className="pt-2 border-t border-gray-100 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="font-medium text-gray-800 flex items-center gap-1.5">
+              <FolderOpen size={15} className="text-gray-600 shrink-0" />
+              <span>Workspace Folder</span>
+            </div>
+            <div className="text-xs text-gray-500 truncate" title={focusFolder || 'Documents/Familia'}>
+              {focusFolder ? `Focus: ${focusFolder}` : 'Default: Documents/Familia'}
+            </div>
           </div>
-          <div className="text-xs text-gray-500">Quick access to Documents/Familia</div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {focusFolder && (
+              <button
+                type="button"
+                onClick={onResetFocusFolder}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 active:scale-95 transition-all cursor-pointer"
+                title="Reset focus folder back to Documents/Familia"
+              >
+                <RotateCcw size={12} />
+                <span>Reset</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenWorkspaceFolder}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 active:scale-95 transition-all cursor-pointer"
+              title={focusFolder ? `Open ${focusFolder}` : 'Open Documents/Familia folder'}
+            >
+              <FolderOpen size={13} />
+              <span>Open Folder</span>
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={onOpenWorkspaceFolder}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 active:scale-95 transition-all cursor-pointer shrink-0"
-          title="Open Documents/Familia folder"
-        >
-          <FolderOpen size={13} />
-          <span>Open Folder</span>
-        </button>
       </div>
 
       <div className="pt-2 border-t border-gray-100 flex items-center justify-between">

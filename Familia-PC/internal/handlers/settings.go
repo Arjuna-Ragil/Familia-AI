@@ -53,6 +53,11 @@ func (h *SettingsHandler) OpenWorkspaceFolder() error {
 	return helpers.OpenFolder(dir)
 }
 
+func (h *SettingsHandler) ResetFocusFolder() error {
+	_, err := helpers.SelectFocusFolder("reset")
+	return err
+}
+
 func (h *SettingsHandler) GetConfig() *internal.Config {
 	return internal.GetConfig()
 }

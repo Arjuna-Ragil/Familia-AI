@@ -38,6 +38,10 @@ export function OpenWorkspaceFolder() {
   return window['go']['handlers']['SettingsHandler']['OpenWorkspaceFolder']();
 }
 
+export function ResetFocusFolder() {
+  return window['go']['handlers']['SettingsHandler']['ResetFocusFolder']();
+}
+
 export function SaveCloudModels(arg1) {
   return window['go']['handlers']['SettingsHandler']['SaveCloudModels'](arg1);
 }

@@ -55,6 +55,7 @@ export default function SettingsOverlay({
     handleTestConnection,
     triggerImport,
     handleOpenWorkspaceFolder,
+    handleResetFocusFolder,
     networkStatus,
     loadNetworkStatus,
     llamaConfig,
@@ -167,6 +168,8 @@ export default function SettingsOverlay({
             proactiveIntervalMinutes={config.proactiveIntervalMinutes || 30}
             onUpdateProactive={handleUpdateProactiveSettings}
             onOpenWorkspaceFolder={handleOpenWorkspaceFolder}
+            focusFolder={config.focusFolder || ''}
+            onResetFocusFolder={handleResetFocusFolder}
           />
           <PersonaSection
             persona={config.persona}

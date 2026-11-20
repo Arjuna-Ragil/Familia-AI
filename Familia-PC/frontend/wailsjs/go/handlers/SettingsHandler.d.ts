@@ -22,6 +22,8 @@ export function OpenScriptsFolder():Promise<void>;
 
 export function OpenWorkspaceFolder():Promise<void>;
 
+export function ResetFocusFolder():Promise<void>;
+
 export function SaveCloudModels(arg1:Array<internal.CloudModelConfig>):Promise<void>;
 
 export function SaveConfig(arg1:internal.Config):Promise<void>;

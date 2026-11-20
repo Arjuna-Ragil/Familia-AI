@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"Familia/internal"
 	"bufio"
 	"bytes"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -26,8 +29,8 @@ const (
 	workspaceTrashDirName = ".trash"
 )
 
-// home workspace folder (~/Documents/Familia).
-func GetWorkspaceDir() (string, error) {
+// GetHomeWorkspaceDir returns Charlotte's default personal home folder (~/Documents/Familia).
+func GetHomeWorkspaceDir() (string, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil || strings.TrimSpace(homeDir) == "" {
 		homeDir = "."
@@ -35,15 +38,38 @@ func GetWorkspaceDir() (string, error) {
 	return filepath.Clean(filepath.Join(homeDir, "Documents", "Familia")), nil
 }
 
-func EnsureWorkspaceDir() (string, error) {
-	dir, err := GetWorkspaceDir()
+// EnsureHomeWorkspaceDir creates ~/Documents/Familia if missing and returns its path.
+func EnsureHomeWorkspaceDir() (string, error) {
+	dir, err := GetHomeWorkspaceDir()
 	if err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		return "", fmt.Errorf("failed to create workspace directory: %w", err)
+		return "", fmt.Errorf("failed to create home workspace directory: %w", err)
 	}
 	return dir, nil
+}
+
+// GetWorkspaceDir returns the active workspace root: FocusFolder when set,
+// otherwise the default personal home folder (~/Documents/Familia).
+func GetWorkspaceDir() (string, error) {
+	if focus := internal.GetFocusFolder(); focus != "" {
+		cleaned := filepath.Clean(focus)
+		info, err := os.Stat(cleaned)
+		if err != nil || !info.IsDir() {
+			return "", fmt.Errorf("focus folder '%s' does not exist or is not a directory; ask the user to select a new folder or reset via select_focus_folder", cleaned)
+		}
+		return cleaned, nil
+	}
+	return GetHomeWorkspaceDir()
+}
+
+// EnsureWorkspaceDir ensures the active workspace root exists (creating ~/Documents/Familia if needed).
+func EnsureWorkspaceDir() (string, error) {
+	if focus := internal.GetFocusFolder(); focus != "" {
+		return GetWorkspaceDir()
+	}
+	return EnsureHomeWorkspaceDir()
 }
 
 // rejecting path traversal attempts outside the root.
@@ -531,8 +557,11 @@ func EditWorkspaceFile(relativePath, targetText, replacementText string, replace
 	if err := validatePlainTextWriteExt(relativePath); err != nil {
 		return "", err
 	}
-	if targetText == "" {
-		return "", fmt.Errorf("target text cannot be empty; provide exact existing text to replace")
+	if targetText == "" && !replaceAll {
+		return "", fmt.Errorf("target text cannot be empty (or set replace_all=true to replace the entire file)")
+	}
+	if isBinaryBytes([]byte(replacementText)) {
+		return "", fmt.Errorf("binary content cannot be written with edit_workspace_file")
 	}
 
 	info, err := os.Stat(target)
@@ -566,21 +595,25 @@ func EditWorkspaceFile(relativePath, targetText, replacementText string, replace
 	}
 	displayRel := filepath.ToSlash(rel)
 
-	matchCount := strings.Count(normContent, normTarget)
-	if matchCount == 0 {
-		return "", fmt.Errorf("target text not found in '%s'; call read_workspace_file to verify exact text and do not include line-number prefixes (e.g. '12: ')", displayRel)
-	}
-	if matchCount > 1 && !replaceAll {
-		return "", fmt.Errorf("target text matched %d places in '%s'; include 1-3 surrounding lines for a unique match or set replace_all=true", matchCount, displayRel)
-	}
-
 	var updated string
 	replacedCount := 1
-	if replaceAll {
-		updated = strings.ReplaceAll(normContent, normTarget, normReplacement)
-		replacedCount = matchCount
+	if targetText == "" && replaceAll {
+		updated = normReplacement
 	} else {
-		updated = strings.Replace(normContent, normTarget, normReplacement, 1)
+		matchCount := strings.Count(normContent, normTarget)
+		if matchCount == 0 {
+			return "", fmt.Errorf("target text not found in '%s'; call read_workspace_file to verify exact text and do not include line-number prefixes (e.g. '12: ')", displayRel)
+		}
+		if matchCount > 1 && !replaceAll {
+			return "", fmt.Errorf("target text matched %d places in '%s'; include 1-3 surrounding lines for a unique match or set replace_all=true", matchCount, displayRel)
+		}
+
+		if replaceAll {
+			updated = strings.ReplaceAll(normContent, normTarget, normReplacement)
+			replacedCount = matchCount
+		} else {
+			updated = strings.Replace(normContent, normTarget, normReplacement, 1)
+		}
 	}
 
 	if hasCRLF {
@@ -783,4 +816,71 @@ func DeleteWorkspaceItems(paths []string) (string, error) {
 	}
 
 	return formatBatchOperationResult("moved to .trash", deleted, failures)
+}
+
+var pickFocusDirectoryFn = func() (string, error) {
+	if internal.AppCtx == nil {
+		return "", fmt.Errorf("app context is not ready to open folder dialog")
+	}
+	return wailsRuntime.OpenDirectoryDialog(internal.AppCtx, wailsRuntime.OpenDialogOptions{
+		Title: "Select Focus Folder for Charlotte",
+	})
+}
+
+// SelectFocusFolder performs a Human-in-the-Loop folder selection ("pick") or resets back to ~/Documents/Familia ("reset").
+func SelectFocusFolder(action string) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(action))
+	if normalized == "" {
+		normalized = "pick"
+	}
+
+	cfg := internal.GetConfig()
+	if cfg == nil {
+		return "", fmt.Errorf("failed to load application config")
+	}
+
+	switch normalized {
+	case "reset":
+		cfg.FocusFolder = ""
+		if err := internal.SaveConfig(cfg); err != nil {
+			return "", fmt.Errorf("failed to reset focus folder: %w", err)
+		}
+		if internal.AppCtx != nil {
+			wailsRuntime.EventsEmit(internal.AppCtx, "focus_folder_changed", "")
+		}
+		homeDir, _ := EnsureHomeWorkspaceDir()
+		return fmt.Sprintf("Successfully reset focus folder back to default workspace: %s", homeDir), nil
+
+	case "pick":
+		selected, err := pickFocusDirectoryFn()
+		if err != nil {
+			return "", fmt.Errorf("failed to open folder picker: %w", err)
+		}
+		trimmed := strings.TrimSpace(selected)
+		if trimmed == "" {
+			current := internal.GetFocusFolder()
+			if current == "" {
+				current, _ = GetHomeWorkspaceDir()
+			}
+			return fmt.Sprintf("User cancelled folder selection; active workspace remains: %s", current), nil
+		}
+
+		cleaned := filepath.Clean(trimmed)
+		info, statErr := os.Stat(cleaned)
+		if statErr != nil || !info.IsDir() {
+			return "", fmt.Errorf("selected path '%s' is not a valid directory", cleaned)
+		}
+
+		cfg.FocusFolder = cleaned
+		if err := internal.SaveConfig(cfg); err != nil {
+			return "", fmt.Errorf("failed to save focus folder: %w", err)
+		}
+		if internal.AppCtx != nil {
+			wailsRuntime.EventsEmit(internal.AppCtx, "focus_folder_changed", cleaned)
+		}
+		return fmt.Sprintf("Successfully set focus folder to: %s", cleaned), nil
+
+	default:
+		return "", fmt.Errorf("invalid select_focus_folder action '%s'; use 'pick' or 'reset'", action)
+	}
 }

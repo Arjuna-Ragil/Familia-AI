@@ -228,7 +228,7 @@ const defaultToolsRawJSON = `[
     "type": "function",
     "function": {
       "name": "write_workspace_file",
-      "description": "Creates or overwrites any plain-text file (such as .md, .txt, .html, .css, .js, .json, .py) inside Documents/Familia, automatically creating subfolders specified in path. For .docx files, always use create_word_document instead.",
+      "description": "Creates or overwrites any plain-text file (such as .md, .txt, .html, .css, .js, .json, .py) inside the active workspace, automatically creating subfolders specified in path. Keep initial writes concise and modular (for large files, write a clean base and expand via edit_workspace_file so JSON arguments don't get truncated). For .docx files, always use create_word_document instead.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -271,10 +271,10 @@ const defaultToolsRawJSON = `[
           },
           "replace_all": {
             "type": "boolean",
-            "description": "Set to true to replace all occurrences instead of requiring a unique single match (defaults to false)"
+            "description": "Set to true to replace all occurrences of target (or replace the entire file if target is omitted); defaults to false"
           }
         },
-        "required": ["path", "target", "replacement"]
+        "required": ["path", "replacement"]
       }
     }
   },
@@ -342,6 +342,24 @@ const defaultToolsRawJSON = `[
           }
         },
         "required": ["paths"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "select_focus_folder",
+      "description": "Prompts the user with a native folder picker dialog (action='pick') to focus all workspace tools onto a specific project directory, or clears it back to the default Documents/Familia workspace (action='reset'). Call this only when the user asks to work on or switch to another folder, or return to the default folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["pick", "reset"],
+            "description": "Use 'pick' to open the folder selection dialog for the user, or 'reset' to revert back to Documents/Familia"
+          }
+        },
+        "required": ["action"]
       }
     }
   }

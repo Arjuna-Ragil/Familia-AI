@@ -13,12 +13,22 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
 const MaxRecentHistory = 6
+
+var (
+	mdBulletRe     = regexp.MustCompile(`(?m)^([ \t]*)\*[ \t]+`)
+	mdBoldItalicRe = regexp.MustCompile(`\*\*\*([^\n]+?)\*\*\*`)
+	mdBoldRe       = regexp.MustCompile(`\*\*([^\n]+?)\*\*`)
+	mdItalicRe     = regexp.MustCompile(`\*([^\s*][^*\n]*?[^\s*]|[^\s*])\*`)
+	multiSpaceRe   = regexp.MustCompile(`[ \t]{2,}`)
+	multiNewlineRe = regexp.MustCompile(`\n{3,}`)
+)
 
 type ChatService struct {
 	cfg             *internal.Config
@@ -110,7 +120,7 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
 	cfg := s.getConfig()
@@ -126,7 +136,7 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(apiKey))
 	}
 
-	client := &http.Client{Timeout: time.Minute}
+	client := &http.Client{Timeout: 3 * time.Minute}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("connection failed to %s: %w", endpointURL, err)
@@ -278,6 +288,13 @@ func (s *ChatService) runToolLoop(payload dto.LLMRequest, maxSteps int, allowDyn
 						preview = preview[:200] + "..."
 					}
 					log.Printf("%s Tool called: %s -> %s", prefix, toolCall.Function.Name, preview)
+					if strings.HasPrefix(result, "Error") {
+						rawArgs := strings.ReplaceAll(strings.TrimSpace(toolCall.Function.Arguments), "\n", " ")
+						if len(rawArgs) > 240 {
+							rawArgs = rawArgs[:160] + " ... " + rawArgs[len(rawArgs)-80:]
+						}
+						log.Printf("%s Tool error args (%s, len=%d): %s", prefix, toolCall.Function.Name, len(toolCall.Function.Arguments), rawArgs)
+					}
 				}
 				payload.Messages = appendToolResult(payload.Messages, toolCall, result)
 			}
@@ -351,8 +368,54 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		return "", err
 	}
 
+	reply = SanitizeSpokenReply(reply)
 	s.updateRecentHistory(chatHistory, prompt, reply)
 	return reply, nil
+}
+
+func isEmojiRune(r rune) bool {
+	return (r >= 0x1F300 && r <= 0x1FAFF) ||
+		(r >= 0x2600 && r <= 0x27BF) ||
+		(r >= 0x2300 && r <= 0x23FF) ||
+		(r >= 0x2B50 && r <= 0x2B55) ||
+		(r >= 0xFE00 && r <= 0xFE0F) ||
+		(r >= 0xE0020 && r <= 0xE007F) ||
+		r == 0x200D ||
+		r == 0x20E3
+}
+
+func stripEmojis(s string) string {
+	var sb strings.Builder
+	sb.Grow(len(s))
+	for _, r := range s {
+		if !isEmojiRune(r) {
+			sb.WriteRune(r)
+		}
+	}
+	return sb.String()
+}
+
+// SanitizeSpokenReply strips markdown asterisk emphasis/bullets and Unicode emojis
+// while preserving intentional '*' usage such as multiplication (a * b) or pointers (*http.Request).
+func SanitizeSpokenReply(raw string) string {
+	cleaned := strings.ReplaceAll(raw, "\r\n", "\n")
+	cleaned = mdBulletRe.ReplaceAllString(cleaned, "$1- ")
+	cleaned = mdBoldItalicRe.ReplaceAllString(cleaned, "$1")
+	cleaned = mdBoldRe.ReplaceAllString(cleaned, "$1")
+	cleaned = mdItalicRe.ReplaceAllString(cleaned, "$1")
+	cleaned = stripEmojis(cleaned)
+
+	lines := strings.Split(cleaned, "\n")
+	for i, line := range lines {
+		leading := len(line) - len(strings.TrimLeft(line, " \t"))
+		prefix := line[:leading]
+		rest := strings.TrimRight(line[leading:], " \t")
+		rest = multiSpaceRe.ReplaceAllString(rest, " ")
+		lines[i] = prefix + rest
+	}
+	cleaned = strings.Join(lines, "\n")
+	cleaned = multiNewlineRe.ReplaceAllString(cleaned, "\n\n")
+	return strings.TrimSpace(cleaned)
 }
 
 func IsSilentDecision(raw string) bool {
@@ -459,5 +522,5 @@ You are running a quiet proactive check-in. You are NOT replying to a user promp
 	if IsSilentDecision(rawReply) {
 		return "", false, nil
 	}
-	return strings.TrimSpace(rawReply), true, nil
+	return SanitizeSpokenReply(rawReply), true, nil
 }

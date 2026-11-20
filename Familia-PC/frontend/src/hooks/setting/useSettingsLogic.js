@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 import { getDefaultConfig } from './configDefaults';
 import { useVoiceAutoSave } from './useVoiceAutoSave';
 import { useSectionSavers } from './useSectionSavers';
@@ -157,6 +158,40 @@ export function useSettingsLogic({
     }
   };
 
+  const handleResetFocusFolder = async () => {
+    try {
+      if (window.go?.handlers?.SettingsHandler?.ResetFocusFolder) {
+        await window.go.handlers.SettingsHandler.ResetFocusFolder();
+      }
+      setConfig(prev => ({ ...prev, focusFolder: '' }));
+    } catch (err) {
+      console.error('[Settings] Failed to reset focus folder:', err);
+    }
+  };
+
+  useEffect(() => {
+    const handleFocusChanged = (newPath) => {
+      setConfig(prev => ({ ...prev, focusFolder: typeof newPath === 'string' ? newPath : '' }));
+    };
+
+    let cancel;
+    if (typeof EventsOn === 'function') {
+      cancel = EventsOn('focus_folder_changed', handleFocusChanged);
+    } else if (window.runtime?.EventsOn) {
+      cancel = window.runtime.EventsOn('focus_folder_changed', handleFocusChanged);
+    }
+
+    return () => {
+      if (typeof cancel === 'function') {
+        cancel();
+      } else if (typeof EventsOff === 'function') {
+        EventsOff('focus_folder_changed');
+      } else if (window.runtime?.EventsOff) {
+        window.runtime.EventsOff('focus_folder_changed');
+      }
+    };
+  }, []);
+
   return {
     config,
     setConfig,
@@ -164,6 +199,7 @@ export function useSettingsLogic({
     isProactiveSupported,
     triggerImport,
     handleOpenWorkspaceFolder,
+    handleResetFocusFolder,
     networkStatus,
     loadNetworkStatus,
     ...mcpAndTools,

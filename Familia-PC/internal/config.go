@@ -60,6 +60,7 @@ type Config struct {
 	WebcamEnabled            bool                       `json:"webcamEnabled"`
 	ProactiveEnabled         bool                       `json:"proactiveEnabled"`
 	ProactiveIntervalMinutes int                        `json:"proactiveIntervalMinutes"`
+	FocusFolder              string                     `json:"focusFolder"`
 }
 
 func (c *Config) GetAgentName() string {
@@ -287,6 +288,16 @@ func SaveConfig(newCfg *Config) error {
 	return nil
 }
 
+// GetFocusFolder returns the active focus folder path if config is loaded, or empty string otherwise.
+func GetFocusFolder() string {
+	configMu.RLock()
+	defer configMu.RUnlock()
+	if AppConfig == nil {
+		return ""
+	}
+	return strings.TrimSpace(AppConfig.FocusFolder)
+}
+
 func GetConfig() *Config {
 	configMu.RLock()
 	if AppConfig != nil {
@@ -313,7 +324,13 @@ func (c *Config) BuildSystemPrompt() string {
 	appearance := strings.TrimSpace(c.Persona.Appearance)
 	rolePurpose := strings.TrimSpace(c.Persona.RolePurpose)
 	additional := strings.TrimSpace(c.Persona.AdditionalNotes)
+	focusFolder := strings.TrimSpace(c.FocusFolder)
 	configMu.RUnlock()
+
+	workspaceScopeDesc := "your default personal workspace at Documents/Familia"
+	if focusFolder != "" {
+		workspaceScopeDesc = fmt.Sprintf("an external Focus Folder at '%s' (temporary override for file tools)", focusFolder)
+	}
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "You are %s. I am %s.\n", charName, userName)
@@ -339,9 +356,9 @@ func (c *Config) BuildSystemPrompt() string {
 5. If you don't know something or need fresh web information, use the web_search tool.
 6. When a document is attached, read its content carefully and answer questions, analyze it, or summarize it as requested.
 7. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
-8. You have your own dedicated workspace folder at Documents/Familia. Use list_workspace_files, search_workspace, read_workspace_file, write_workspace_file, edit_workspace_file, move_workspace_item, and delete_workspace_item to browse, search, read, create, edit, move/rename, and soft-delete files or folders inside it (for .docx documents, keep using create_word_document). Never claim you created, updated, edited, moved, or deleted a file unless you actually called the tool and received a "Successfully..." confirmation in this turn.
-9. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
-10. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES.
+`)
+	fmt.Fprintf(&sb, "8. Your active workspace for list_workspace_files, search_workspace, read_workspace_file, write_workspace_file, edit_workspace_file, move_workspace_item, and delete_workspace_item is currently %s. Never claim you created, updated, edited, moved, or deleted a file unless you actually called the tool and received a \"Successfully...\" confirmation in this turn. For .docx documents, keep using create_word_document (which ALWAYS saves to Documents/Familia). If the user asks to focus on a different project folder or return to your default workspace, call select_focus_folder.\n", workspaceScopeDesc)
+	sb.WriteString(`9. For spoken chat responses, keep them concise (under 200 characters), plain text, and conversational.
 `)
 	fmt.Fprintf(&sb, "\nCurrent Local Date & Time: %s\n", time.Now().Format("2006-01-02 15:04 MST (Monday)"))
 	return sb.String()
