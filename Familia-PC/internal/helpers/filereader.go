@@ -24,8 +24,14 @@ func ExtractDocumentText(base64Data, fileName string, maxChars int) (string, err
 	if err != nil {
 		return "", fmt.Errorf("failed to decode base64 document: %w", err)
 	}
+	return ExtractDocumentBytesText(fileBytes, fileName, maxChars)
+}
+
+// extracts text from raw .docx, .pdf, or plain-text bytes.
+func ExtractDocumentBytesText(fileBytes []byte, fileName string, maxChars int) (string, error) {
 	ext := strings.ToLower(filepath.Ext(fileName))
 	var extracted string
+	var err error
 
 	switch ext {
 	case ".docx":

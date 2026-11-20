@@ -339,8 +339,9 @@ func (c *Config) BuildSystemPrompt() string {
 5. If you don't know something or need fresh web information, use the web_search tool.
 6. When a document is attached, read its content carefully and answer questions, analyze it, or summarize it as requested.
 7. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
-8. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
-9. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES.
+8. You have your own dedicated workspace folder at Documents/Familia. Use list_workspace_files, search_workspace, read_workspace_file, write_workspace_file, edit_workspace_file, move_workspace_item, and delete_workspace_item to browse, search, read, create, edit, move/rename, and soft-delete files or folders inside it (for .docx documents, keep using create_word_document). Never claim you created, updated, edited, moved, or deleted a file unless you actually called the tool and received a "Successfully..." confirmation in this turn.
+9. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
+10. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES.
 `)
 	fmt.Fprintf(&sb, "\nCurrent Local Date & Time: %s\n", time.Now().Format("2006-01-02 15:04 MST (Monday)"))
 	return sb.String()

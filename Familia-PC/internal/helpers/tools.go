@@ -338,6 +338,118 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		}
 		return resMsg
 
+	case "list_workspace_files":
+		var args struct {
+			Path     string `json:"path"`
+			MaxDepth int    `json:"max_depth"`
+		}
+		if strings.TrimSpace(toolCall.Function.Arguments) != "" {
+			if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+				return "Error parsing list_workspace_files arguments: " + err.Error()
+			}
+		}
+		res, err := ListWorkspaceFiles(args.Path, args.MaxDepth)
+		if err != nil {
+			return "Error listing workspace files: " + err.Error()
+		}
+		return res
+
+	case "read_workspace_file":
+		var args struct {
+			Path      string `json:"path"`
+			StartLine int    `json:"start_line"`
+			EndLine   int    `json:"end_line"`
+		}
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing read_workspace_file arguments: " + err.Error()
+		}
+		res, err := ReadWorkspaceFile(args.Path, args.StartLine, args.EndLine)
+		if err != nil {
+			return "Error reading workspace file: " + err.Error()
+		}
+		return res
+
+	case "search_workspace":
+		var args struct {
+			Query string `json:"query"`
+			Path  string `json:"path"`
+		}
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing search_workspace arguments: " + err.Error()
+		}
+		res, err := SearchWorkspace(args.Query, args.Path)
+		if err != nil {
+			return "Error searching workspace: " + err.Error()
+		}
+		return res
+
+	case "write_workspace_file":
+		var args struct {
+			Path      string `json:"path"`
+			Content   string `json:"content"`
+			Overwrite bool   `json:"overwrite"`
+		}
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing write_workspace_file arguments: " + err.Error()
+		}
+		res, err := WriteWorkspaceFile(args.Path, args.Content, args.Overwrite)
+		if err != nil {
+			return "Error writing workspace file: " + err.Error()
+		}
+		return res
+
+	case "edit_workspace_file":
+		var args struct {
+			Path        string `json:"path"`
+			Target      string `json:"target"`
+			Replacement string `json:"replacement"`
+			ReplaceAll  bool   `json:"replace_all"`
+		}
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing edit_workspace_file arguments: " + err.Error()
+		}
+		res, err := EditWorkspaceFile(args.Path, args.Target, args.Replacement, args.ReplaceAll)
+		if err != nil {
+			return "Error editing workspace file: " + err.Error()
+		}
+		return res
+
+	case "move_workspace_item":
+		var args struct {
+			Items       []WorkspaceMoveItem `json:"items"`
+			Source      string              `json:"source"`
+			Destination string              `json:"destination"`
+			Overwrite   bool                `json:"overwrite"`
+		}
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing move_workspace_item arguments: " + err.Error()
+		}
+		if len(args.Items) == 0 && (strings.TrimSpace(args.Source) != "" || strings.TrimSpace(args.Destination) != "") {
+			args.Items = []WorkspaceMoveItem{{Source: args.Source, Destination: args.Destination}}
+		}
+		res, err := MoveWorkspaceItems(args.Items, args.Overwrite)
+		if err != nil {
+			return "Error moving workspace item(s): " + err.Error()
+		}
+		return res
+
+	case "delete_workspace_item":
+		var args struct {
+			Paths []string `json:"paths"`
+			Path  string   `json:"path"`
+		}
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing delete_workspace_item arguments: " + err.Error()
+		}
+		if len(args.Paths) == 0 && strings.TrimSpace(args.Path) != "" {
+			args.Paths = []string{args.Path}
+		}
+		res, err := DeleteWorkspaceItems(args.Paths)
+		if err != nil {
+			return "Error deleting workspace item(s): " + err.Error()
+		}
+		return res
+
 	default:
 		return "Unknown tool called"
 	}

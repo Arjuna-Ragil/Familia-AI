@@ -258,7 +258,9 @@ func (s *ChatService) runToolLoop(payload dto.LLMRequest, maxSteps int, allowDyn
 
 			for _, toolCall := range responseMsg.ToolCalls {
 				var result string
+				prefix := "[Proactive]"
 				if allowDynamicTools {
+					prefix = "[Chat]"
 					if dynResult, handled := GetDynamicToolService().ExecuteDynamicTool(toolCall.Function.Name, toolCall.Function.Arguments); handled {
 						result = dynResult
 					} else {
@@ -266,11 +268,16 @@ func (s *ChatService) runToolLoop(payload dto.LLMRequest, maxSteps int, allowDyn
 					}
 				} else {
 					result = helpers.ExecuteTool(toolCall)
-					if toolCall.Function.Name == "take_screenshot" || toolCall.Function.Name == "capture_webcam" {
-						log.Printf("[Proactive] Vision tool called: %s (captured=%v, payload omitted)", toolCall.Function.Name, len(result) > 100 && !strings.HasPrefix(result, "Error"))
-					} else {
-						log.Printf("[Proactive] Tool called: %s -> %s", toolCall.Function.Name, result)
+				}
+
+				if toolCall.Function.Name == "take_screenshot" || toolCall.Function.Name == "capture_webcam" {
+					log.Printf("%s Vision tool called: %s (captured=%v, payload omitted)", prefix, toolCall.Function.Name, len(result) > 100 && !strings.HasPrefix(result, "Error"))
+				} else {
+					preview := strings.ReplaceAll(strings.TrimSpace(result), "\n", " ")
+					if len(preview) > 200 {
+						preview = preview[:200] + "..."
 					}
+					log.Printf("%s Tool called: %s -> %s", prefix, toolCall.Function.Name, preview)
 				}
 				payload.Messages = appendToolResult(payload.Messages, toolCall, result)
 			}
@@ -339,7 +346,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		Tools:    tools,
 	}
 
-	reply, err := s.runToolLoop(payload, 5, true)
+	reply, err := s.runToolLoop(payload, 10, true)
 	if err != nil {
 		return "", err
 	}

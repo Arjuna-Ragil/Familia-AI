@@ -157,6 +157,193 @@ const defaultToolsRawJSON = `[
         "required": ["receiver", "content"]
       }
     }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_workspace_files",
+      "description": "Lists files and folders inside your dedicated workspace folder (Documents/Familia) recursively up to max_depth.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Optional subfolder path relative to Documents/Familia (leave empty for root)"
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "Maximum folder recursion depth (default 3, max 6)"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "read_workspace_file",
+      "description": "Reads text content from a file in your workspace folder (Documents/Familia). Supports plain-text files (.md, .txt, .json, code) as well as extracting text from .docx and .pdf files, with line-based pagination.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Relative file path inside Documents/Familia (e.g., notes/todo.md or report.docx)"
+          },
+          "start_line": {
+            "type": "integer",
+            "description": "Optional 1-based starting line number (defaults to 1)"
+          },
+          "end_line": {
+            "type": "integer",
+            "description": "Optional 1-based ending line number (defaults to up to 250 lines from start_line)"
+          }
+        },
+        "required": ["path"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_workspace",
+      "description": "Searches inside Documents/Familia by filename across all files (including .docx and .pdf) and by line content across plain-text files.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive keyword or filename substring to search for"
+          },
+          "path": {
+            "type": "string",
+            "description": "Optional subfolder path relative to Documents/Familia to narrow the search"
+          }
+        },
+        "required": ["query"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "write_workspace_file",
+      "description": "Creates or overwrites any plain-text file (such as .md, .txt, .html, .css, .js, .json, .py) inside Documents/Familia, automatically creating subfolders specified in path. For .docx files, always use create_word_document instead.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Relative file path including extension inside Documents/Familia (e.g., notes/todo.md or web/index.html)"
+          },
+          "content": {
+            "type": "string",
+            "description": "Complete plain-text content to write into the file"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Set to true to overwrite an existing file (defaults to false)"
+          }
+        },
+        "required": ["path", "content"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "edit_workspace_file",
+      "description": "Edits an existing plain-text file inside Documents/Familia using exact text matching (target -> replacement). Call read_workspace_file first to inspect the exact lines, and do NOT include line-number prefixes (like '12: ') in target.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Relative file path inside Documents/Familia"
+          },
+          "target": {
+            "type": "string",
+            "description": "Exact existing text block to replace (include 1-3 surrounding lines if needed to match uniquely; omit line-number prefixes)"
+          },
+          "replacement": {
+            "type": "string",
+            "description": "New replacement text (or empty string to delete the target block)"
+          },
+          "replace_all": {
+            "type": "boolean",
+            "description": "Set to true to replace all occurrences instead of requiring a unique single match (defaults to false)"
+          }
+        },
+        "required": ["path", "target", "replacement"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "move_workspace_item",
+      "description": "Moves or renames one or more files or folders inside Documents/Familia in a single batch (automatically creating missing destination parent folders). Supports plain-text files, .docx, .pdf, and entire folders.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "List of {source, destination} moves to execute",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "description": "Existing relative path inside Documents/Familia"
+                },
+                "destination": {
+                  "type": "string",
+                  "description": "New relative path inside Documents/Familia"
+                }
+              },
+              "required": ["source", "destination"]
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "Optional single-item fallback source path if items is omitted"
+          },
+          "destination": {
+            "type": "string",
+            "description": "Optional single-item fallback destination path if items is omitted"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Set to true to overwrite an existing destination file (defaults to false)"
+          }
+        },
+        "required": ["items"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delete_workspace_item",
+      "description": "Soft-deletes one or more files or folders inside Documents/Familia by moving them into Documents/Familia/.trash/ so they can still be recovered by the user if needed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "description": "List of existing relative paths inside Documents/Familia to move to .trash",
+            "items": {
+              "type": "string"
+            }
+          },
+          "path": {
+            "type": "string",
+            "description": "Optional single-item fallback relative path if paths is omitted"
+          }
+        },
+        "required": ["paths"]
+      }
+    }
   }
 ]`
 
