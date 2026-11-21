@@ -1,5 +1,5 @@
-import { useRef, useEffect } from 'react';
-import { X, Sliders, Move } from 'lucide-react';
+import { useRef, useEffect, useState } from 'react';
+import { X, Sliders, Move, Settings, User, Server, Wrench } from 'lucide-react';
 import { Quit } from '../../wailsjs/runtime/runtime';
 import { useSettingsLogic } from '../hooks/setting/useSettingsLogic';
 import GeneralSection from './settings/GeneralSection';
@@ -10,6 +10,13 @@ import NetworkSection from './settings/NetworkSection';
 import VoiceSection from './settings/VoiceSection';
 import DynamicToolsSection from './settings/DynamicToolsSection';
 import LlmRunnerSection from './settings/LlmRunnerSection';
+
+const SETTINGS_TABS = [
+  { id: 'general', label: 'General', icon: Settings },
+  { id: 'character', label: 'Character', icon: User },
+  { id: 'ai_server', label: 'AI & Server', icon: Server },
+  { id: 'tools_mcp', label: 'Tools & MCP', icon: Wrench }
+];
 
 export default function SettingsOverlay({
   isOpen,
@@ -89,25 +96,33 @@ export default function SettingsOverlay({
     onImportModel
   });
 
+  const [activeTab, setActiveTab] = useState(() => {
+    const saved = sessionStorage.getItem('familia_settings_tab');
+    return SETTINGS_TABS.some(t => t.id === saved) ? saved : 'general';
+  });
+
   const scrollContainerRef = useRef(null);
 
   const handleScroll = (e) => {
-    sessionStorage.setItem('familia_settings_scroll', String(e.currentTarget.scrollTop));
+    sessionStorage.setItem(`familia_settings_scroll_${activeTab}`, String(e.currentTarget.scrollTop));
+  };
+
+  const handleSelectTab = (tabId) => {
+    setActiveTab(tabId);
+    sessionStorage.setItem('familia_settings_tab', tabId);
   };
 
   useEffect(() => {
     if (isOpen) {
-      const saved = sessionStorage.getItem('familia_settings_scroll');
-      if (saved !== null) {
-        const top = parseInt(saved, 10);
-        requestAnimationFrame(() => {
-          if (scrollContainerRef.current) {
-            scrollContainerRef.current.scrollTop = top;
-          }
-        });
-      }
+      const saved = sessionStorage.getItem(`familia_settings_scroll_${activeTab}`);
+      const top = saved !== null ? parseInt(saved, 10) : 0;
+      requestAnimationFrame(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = Number.isNaN(top) ? 0 : top;
+        }
+      });
     }
-  }, [isOpen]);
+  }, [isOpen, activeTab]);
 
   const handleQuitApp = () => {
     try {
@@ -125,11 +140,11 @@ export default function SettingsOverlay({
   if (!isOpen) return null;
 
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center p-3 pointer-events-auto">
-      <div className="w-full max-w-xl max-h-[92vh] bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/60 flex flex-col overflow-hidden text-gray-800 animate-in fade-in zoom-in-95 duration-200">
+    <div className="absolute inset-0 z-40 flex items-center justify-center pointer-events-auto">
+      <div className="w-full max-w-xl h-full bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/60 flex flex-col overflow-hidden text-gray-800 animate-in fade-in zoom-in-95 duration-200">
 
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-gray-200/80 flex items-center justify-between bg-white/60">
+        <div className="px-5 py-3.5 border-b border-gray-200/80 flex items-center justify-between bg-white/60 shrink-0">
           <div className="flex items-center gap-2">
             <Sliders size={18} className="text-gray-700" />
             <h2 className="font-bold text-base text-gray-800">Settings</h2>
@@ -152,101 +167,139 @@ export default function SettingsOverlay({
           </div>
         </div>
 
+        {/* Category Tabs */}
+        <div className="mx-4 py-2 border-b border-gray-200/80 bg-white/40 flex items-center gap-1.5 overflow-x-auto shrink-0">
+          {SETTINGS_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleSelectTab(tab.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-gray-900 text-white shadow-xs'
+                    : 'text-gray-600 hover:text-gray-900 hover:bg-black/5'
+                }`}
+              >
+                <Icon size={13} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Content */}
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
           className="flex-1 overflow-y-auto p-4 space-y-4 text-sm"
         >
-          <GeneralSection
-            isGhostMode={isGhostMode}
-            onQuitApp={handleQuitApp}
-            webcamEnabled={config.webcamEnabled !== false}
-            onToggleWebcam={handleToggleWebcam}
-            isProactiveSupported={isProactiveSupported}
-            proactiveEnabled={Boolean(config.proactiveEnabled)}
-            proactiveIntervalMinutes={config.proactiveIntervalMinutes || 30}
-            onUpdateProactive={handleUpdateProactiveSettings}
-            onOpenWorkspaceFolder={handleOpenWorkspaceFolder}
-            focusFolder={config.focusFolder || ''}
-            onResetFocusFolder={handleResetFocusFolder}
-          />
-          <PersonaSection
-            persona={config.persona}
-            onSave={handleSavePersona}
-          />
-          <ModelsSection
-            models={models}
-            currentModelIndex={currentModelIndex}
-            onSelectModel={onSelectModel}
-            onDeleteModel={onDeleteModel}
-            onReloadModels={onReloadModels}
-            triggerImport={triggerImport}
-            isImporting={isImporting}
-          />
-          <VoiceSection
-            voiceVolume={voiceVolume}
-            setVoiceVolume={setVoiceVolume}
-            voicePitch={voicePitch}
-            setVoicePitch={setVoicePitch}
-            ttsSid={config.ttsSid}
-            onSidChange={(newSid) => setConfig(prev => ({ ...prev, ttsSid: newSid }))}
-            wakeWordEnabled={wakeWordEnabled}
-            setWakeWordEnabled={setWakeWordEnabled}
-            wakeWord={wakeWord}
-            setWakeWord={setWakeWord}
-            wakeWordSensitivity={wakeWordSensitivity}
-            setWakeWordSensitivity={setWakeWordSensitivity}
-            characterName={config.persona?.characterName}
-          />
-          <LlmRunnerSection
-            llmProviderMode={config.llmProviderMode}
-            onModeChange={handleLlmProviderModeChange}
-            llamaConfig={llamaConfig}
-            llamaStatus={llamaStatus}
-            llamaDetected={llamaDetected}
-            llamaPathError={llamaPathError}
-            llamaLoading={llamaLoading}
-            llamaActionMsg={llamaActionMsg}
-            onSelectFolder={handleSelectLlamaFolder}
-            onPathChange={(p) => handleLlamaConfigChange('llamaPath', p)}
-            onVerifyPath={verifyAndLoadLlamaFolder}
-            onConfigChange={handleLlamaConfigChange}
-            onStartServer={handleStartLlama}
-            onStopServer={handleStopLlama}
-            onSelectActiveModel={handleSelectActiveLlamaModel}
-            onAddModelPreset={handleAddLlamaModelPreset}
-            onDeleteModelPreset={handleDeleteLlamaModelPreset}
-            cloudModels={config.cloudModels}
-            activeCloudModelId={config.activeCloudModelId}
-            onSelectCloudModel={handleSelectCloudModel}
-            onAddCloudModel={handleAddCloudModel}
-            onDeleteCloudModel={handleDeleteCloudModel}
-          />
-          <EndpointsSection
-            config={config}
-            onSave={handleSaveEndpoints}
-            onTestConnection={handleTestConnection}
-            testStatus={testStatus}
-          />
-          <NetworkSection
-            networkStatus={networkStatus}
-            onRefresh={loadNetworkStatus}
-          />
-          <DynamicToolsSection
-            customTools={customTools}
-            onReloadTools={loadCustomTools}
-            onOpenScriptsFolder={handleOpenScriptsFolder}
-            onToggleScript={handleToggleScript}
-            mcpServers={config.mcpServers}
-            showAddMcp={showAddMcp}
-            setShowAddMcp={setShowAddMcp}
-            newMcp={newMcp}
-            setNewMcp={setNewMcp}
-            onAddMcpServer={handleAddMcpServer}
-            onToggleMcpServer={handleToggleMcpServer}
-            onDeleteMcpServer={handleDeleteMcpServer}
-          />
+          {activeTab === 'general' && (
+            <GeneralSection
+              isGhostMode={isGhostMode}
+              onQuitApp={handleQuitApp}
+              webcamEnabled={config.webcamEnabled !== false}
+              onToggleWebcam={handleToggleWebcam}
+              isProactiveSupported={isProactiveSupported}
+              proactiveEnabled={Boolean(config.proactiveEnabled)}
+              proactiveIntervalMinutes={config.proactiveIntervalMinutes || 30}
+              onUpdateProactive={handleUpdateProactiveSettings}
+              onOpenWorkspaceFolder={handleOpenWorkspaceFolder}
+              focusFolder={config.focusFolder || ''}
+              onResetFocusFolder={handleResetFocusFolder}
+            />
+          )}
+
+          {activeTab === 'character' && (
+            <>
+              <PersonaSection
+                persona={config.persona}
+                onSave={handleSavePersona}
+              />
+              <ModelsSection
+                models={models}
+                currentModelIndex={currentModelIndex}
+                onSelectModel={onSelectModel}
+                onDeleteModel={onDeleteModel}
+                onReloadModels={onReloadModels}
+                triggerImport={triggerImport}
+                isImporting={isImporting}
+              />
+              <VoiceSection
+                voiceVolume={voiceVolume}
+                setVoiceVolume={setVoiceVolume}
+                voicePitch={voicePitch}
+                setVoicePitch={setVoicePitch}
+                ttsSid={config.ttsSid}
+                onSidChange={(newSid) => setConfig(prev => ({ ...prev, ttsSid: newSid }))}
+                wakeWordEnabled={wakeWordEnabled}
+                setWakeWordEnabled={setWakeWordEnabled}
+                wakeWord={wakeWord}
+                setWakeWord={setWakeWord}
+                wakeWordSensitivity={wakeWordSensitivity}
+                setWakeWordSensitivity={setWakeWordSensitivity}
+                characterName={config.persona?.characterName}
+              />
+            </>
+          )}
+
+          {activeTab === 'ai_server' && (
+            <>
+              <LlmRunnerSection
+                llmProviderMode={config.llmProviderMode}
+                onModeChange={handleLlmProviderModeChange}
+                llamaConfig={llamaConfig}
+                llamaStatus={llamaStatus}
+                llamaDetected={llamaDetected}
+                llamaPathError={llamaPathError}
+                llamaLoading={llamaLoading}
+                llamaActionMsg={llamaActionMsg}
+                onSelectFolder={handleSelectLlamaFolder}
+                onPathChange={(p) => handleLlamaConfigChange('llamaPath', p)}
+                onVerifyPath={verifyAndLoadLlamaFolder}
+                onConfigChange={handleLlamaConfigChange}
+                onStartServer={handleStartLlama}
+                onStopServer={handleStopLlama}
+                onSelectActiveModel={handleSelectActiveLlamaModel}
+                onAddModelPreset={handleAddLlamaModelPreset}
+                onDeleteModelPreset={handleDeleteLlamaModelPreset}
+                cloudModels={config.cloudModels}
+                activeCloudModelId={config.activeCloudModelId}
+                onSelectCloudModel={handleSelectCloudModel}
+                onAddCloudModel={handleAddCloudModel}
+                onDeleteCloudModel={handleDeleteCloudModel}
+              />
+              <EndpointsSection
+                config={config}
+                onSave={handleSaveEndpoints}
+                onTestConnection={handleTestConnection}
+                testStatus={testStatus}
+              />
+              <NetworkSection
+                networkStatus={networkStatus}
+                onRefresh={loadNetworkStatus}
+              />
+            </>
+          )}
+
+          {activeTab === 'tools_mcp' && (
+            <DynamicToolsSection
+              customTools={customTools}
+              onReloadTools={loadCustomTools}
+              onOpenScriptsFolder={handleOpenScriptsFolder}
+              onToggleScript={handleToggleScript}
+              mcpServers={config.mcpServers}
+              showAddMcp={showAddMcp}
+              setShowAddMcp={setShowAddMcp}
+              newMcp={newMcp}
+              setNewMcp={setNewMcp}
+              onAddMcpServer={handleAddMcpServer}
+              onToggleMcpServer={handleToggleMcpServer}
+              onDeleteMcpServer={handleDeleteMcpServer}
+            />
+          )}
         </div>
 
       </div>

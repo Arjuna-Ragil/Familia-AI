@@ -602,7 +602,7 @@ func EditWorkspaceFile(relativePath, targetText, replacementText string, replace
 	} else {
 		matchCount := strings.Count(normContent, normTarget)
 		if matchCount == 0 {
-			return "", fmt.Errorf("target text not found in '%s'; call read_workspace_file to verify exact text and do not include line-number prefixes (e.g. '12: ')", displayRel)
+			return "", fmt.Errorf("%s", buildEditTargetNotFoundError(displayRel, normContent))
 		}
 		if matchCount > 1 && !replaceAll {
 			return "", fmt.Errorf("target text matched %d places in '%s'; include 1-3 surrounding lines for a unique match or set replace_all=true", matchCount, displayRel)
@@ -625,6 +625,35 @@ func EditWorkspaceFile(relativePath, targetText, replacementText string, replace
 	}
 
 	return fmt.Sprintf("Successfully edited '%s' (%d occurrence(s) replaced).", displayRel, replacedCount), nil
+}
+
+const (
+	autoIncludeMaxLines = 150
+	autoIncludeMaxChars = 6000
+	autoIncludeHeadTail = 35
+)
+
+func buildEditTargetNotFoundError(displayRel, normContent string) string {
+	lines := strings.Split(normContent, "\n")
+	totalLines := len(lines)
+	if totalLines > 0 && lines[totalLines-1] == "" {
+		totalLines--
+		lines = lines[:totalLines]
+	}
+
+	if totalLines <= autoIncludeMaxLines && len(normContent) <= autoIncludeMaxChars {
+		return fmt.Sprintf(
+			"target text not found in '%s'. Copy the exact existing text from below (without adding line numbers) and retry edit_workspace_file:\n--- ACTUAL FILE CONTENT (%s, %d lines) ---\n%s\n--- END FILE CONTENT ---",
+			displayRel, displayRel, totalLines, strings.TrimRight(normContent, "\n"),
+		)
+	}
+
+	head := strings.Join(lines[:autoIncludeHeadTail], "\n")
+	tail := strings.Join(lines[totalLines-autoIncludeHeadTail:], "\n")
+	return fmt.Sprintf(
+		"target text not found in '%s' (%d lines total). Use search_workspace or read_workspace_file to inspect middle sections, or copy exact text from head/tail below:\n--- FIRST %d LINES ---\n%s\n--- LAST %d LINES ---\n%s\n--- END EXCERPT ---",
+		displayRel, totalLines, autoIncludeHeadTail, head, autoIncludeHeadTail, tail,
+	)
 }
 
 type WorkspaceMoveItem struct {

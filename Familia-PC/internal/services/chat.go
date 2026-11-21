@@ -339,6 +339,13 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		}
 	}
 
+	baseTools := loadBaseTools()
+	skillRes := GetSkillService().ResolveTurn(prompt, baseTools, cfg.FocusFolder)
+
+	if skillRes.SkillGuidance != "" {
+		userPromptText = skillRes.SkillGuidance + "\n\n[USER MESSAGE]\n" + userPromptText
+	}
+
 	var userContent any
 	if imageBase64 != "" {
 		userContent = []dto.MultimodalContent{
@@ -350,11 +357,14 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 	}
 	messages = append(messages, dto.Message{Role: "user", Content: userContent})
 
-	tools := loadBaseTools()
+	tools := skillRes.Tools
 	dynamicTools := GetDynamicToolService().MatchToolsForPrompt(prompt)
 	if len(dynamicTools) > 0 {
 		tools = append(tools, dynamicTools...)
 	}
+
+	log.Printf("[Chat] Active skills=%v | CoreTools=%d | BaseToolsSent=%d | DynamicTools=%d",
+		skillRes.ActiveSkills, skillRes.CoreToolCount, skillRes.TotalToolCount, len(dynamicTools))
 
 	_, activeModel, _ := cfg.GetActiveLlmEndpoint()
 	payload := dto.LLMRequest{

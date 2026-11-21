@@ -8,6 +8,7 @@ memories/
 config.json
 models
 scripts
+skills
 func_test.go
 sensor_test.go
 proactive_test.go
