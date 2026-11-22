@@ -13,6 +13,7 @@ export function getDefaultConfig() {
     webcamEnabled: false,
     proactiveEnabled: false,
     proactiveIntervalMinutes: 30,
+    focusFolder: '',
     persona: {
       characterName: 'Familia',
       userName: 'User',

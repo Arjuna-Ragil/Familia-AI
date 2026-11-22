@@ -2,8 +2,11 @@ package handlers
 
 import (
 	"Familia/internal"
+	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"Familia/internal/sense"
 	"Familia/internal/services"
+	"Familia/internal/services/skill"
 	"fmt"
 	"net/http"
 	"strings"
@@ -13,6 +16,7 @@ import (
 type SettingsHandler struct {
 	modelService       *services.ModelService
 	dynamicToolService *services.DynamicToolService
+	skillService       *skill.Service
 	stateTracker       *sense.StateTracker
 	proactiveService   *services.ProactiveService
 }
@@ -21,6 +25,7 @@ func NewSettingsHandler(modelService *services.ModelService) *SettingsHandler {
 	return &SettingsHandler{
 		modelService:       modelService,
 		dynamicToolService: services.GetDynamicToolService(),
+		skillService:       skill.GetService(),
 	}
 }
 
@@ -32,16 +37,29 @@ func (h *SettingsHandler) SetProactiveService(proactiveService *services.Proacti
 	h.proactiveService = proactiveService
 }
 
-func (h *SettingsHandler) GetCustomTools() ([]services.CustomToolMeta, error) {
-	return h.dynamicToolService.GetCustomTools()
+func (h *SettingsHandler) GetSkills() ([]skill.SkillMeta, error) {
+	return h.skillService.GetSkills(), nil
 }
 
-func (h *SettingsHandler) ToggleCustomTool(folderName string, enabled bool) ([]services.CustomToolMeta, error) {
-	return h.dynamicToolService.ToggleCustomTool(folderName, enabled)
+func (h *SettingsHandler) ToggleSkill(origin string, folderName string, enabled bool) ([]skill.SkillMeta, error) {
+	return h.skillService.ToggleSkill(origin, folderName, enabled)
 }
 
-func (h *SettingsHandler) OpenScriptsFolder() error {
-	return h.dynamicToolService.OpenScriptsFolder()
+func (h *SettingsHandler) OpenSkillsFolder() error {
+	return h.skillService.OpenSkillsFolder()
+}
+
+func (h *SettingsHandler) OpenWorkspaceFolder() error {
+	dir, err := workspace.EnsureDir()
+	if err != nil {
+		return err
+	}
+	return helpers.OpenFolder(dir)
+}
+
+func (h *SettingsHandler) ResetFocusFolder() error {
+	_, err := workspace.SelectFocusFolder("reset")
+	return err
 }
 
 func (h *SettingsHandler) GetConfig() *internal.Config {

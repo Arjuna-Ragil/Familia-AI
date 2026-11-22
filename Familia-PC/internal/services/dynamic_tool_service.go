@@ -3,7 +3,6 @@ package services
 import (
 	"Familia/internal"
 	"Familia/internal/dto"
-	"Familia/internal/helpers"
 	"bufio"
 	"bytes"
 	"context"
@@ -12,44 +11,14 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const MaxDynamicToolsPerTurn = 5
 
-type CustomToolMeta struct {
-	Name           string         `json:"name"`
-	MentionTag     string         `json:"mentionTag"`
-	Keywords       []string       `json:"keywords"`
-	Description    string         `json:"description"`
-	Parameters     map[string]any `json:"parameters"`
-	Entrypoint     string         `json:"entrypoint"`
-	TimeoutSeconds int            `json:"timeoutSeconds"`
-	Enabled        bool           `json:"enabled"`
-
-	FolderName string `json:"folderName"`
-	ScriptPath string `json:"scriptPath"`
-	Language   string `json:"language"`
-}
-
-type ScriptStructuredOutput struct {
-	Message string `json:"message"`
-	File    *struct {
-		FileName string `json:"fileName"`
-		FilePath string `json:"filePath"`
-	} `json:"file"`
-}
-
-type DynamicToolService struct {
-	scriptsDir string
-	mu         sync.RWMutex
-}
+type DynamicToolService struct{}
 
 var (
 	defaultDynamicToolService *DynamicToolService
@@ -63,285 +32,10 @@ func GetDynamicToolService() *DynamicToolService {
 	return defaultDynamicToolService
 }
 
-func resolveScriptsDir() string {
-	if info, err := os.Stat("scripts"); err == nil && info.IsDir() {
-		abs, _ := filepath.Abs("scripts")
-		return abs
-	}
-
-	if exePath, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exePath)
-		candidate := filepath.Join(exeDir, "scripts")
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			return candidate
-		}
-
-		parentCandidate := filepath.Join(exeDir, "..", "..", "scripts")
-		if info, err := os.Stat(parentCandidate); err == nil && info.IsDir() {
-			abs, _ := filepath.Abs(parentCandidate)
-			return abs
-		}
-	}
-
-	_ = os.MkdirAll("scripts", 0755)
-	abs, _ := filepath.Abs("scripts")
-	return abs
-}
-
 func NewDynamicToolService() *DynamicToolService {
-	dir := resolveScriptsDir()
-	log.Printf("[DynamicToolService] Using scripts directory: %s", dir)
-	svc := &DynamicToolService{
-		scriptsDir: dir,
-	}
-	svc.seedStarterScripts()
+	svc := &DynamicToolService{}
 	defaultDynamicToolService = svc
 	return svc
-}
-
-func (s *DynamicToolService) seedStarterScripts() {
-	_ = os.MkdirAll(s.scriptsDir, 0755)
-
-	// pc_info
-	pcInfoDir := filepath.Join(s.scriptsDir, "pc_info")
-	if _, err := os.Stat(pcInfoDir); os.IsNotExist(err) {
-		_ = os.MkdirAll(pcInfoDir, 0755)
-		pcToolJSON := `{
-			"name": "get_pc_system_info",
-			"mentionTag": "@pcinfo",
-			"keywords": ["spek pc", "ram", "cpu", "system info", "memori pc", "kapasitas disk"],
-			"description": "Get real-time Windows PC system metrics including CPU load, free/total RAM, and C: drive disk space.",
-			"parameters": {
-				"type": "object",
-				"properties": {}
-			},
-			"entrypoint": "run.ps1",
-			"timeoutSeconds": 10,
-			"enabled": true
-		}`
-		pcScript := `
-			$os = Get-CimInstance Win32_OperatingSystem
-			$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-			$disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
-			$totalRam = [math]::Round($os.TotalVisibleMemorySize / 1MB, 2)
-			$freeRam = [math]::Round($os.FreePhysicalMemory / 1MB, 2)
-			$usedRam = [math]::Round($totalRam - $freeRam, 2)
-			$freeDisk = [math]::Round($disk.FreeSpace / 1GB, 2)
-			$totalDisk = [math]::Round($disk.Size / 1GB, 2)
-			Write-Output "PC Status -> CPU: $($cpu.Name.Trim()) (Load: $($cpu.LoadPercentage)%), RAM Used: $usedRam GB / $totalRam GB, Disk C Free: $freeDisk GB / $totalDisk GB."
-		`
-		_ = os.WriteFile(filepath.Join(pcInfoDir, "tool.json"), []byte(pcToolJSON), 0644)
-		_ = os.WriteFile(filepath.Join(pcInfoDir, "run.ps1"), []byte(pcScript), 0644)
-	}
-
-	// quick_note
-	noteDir := filepath.Join(s.scriptsDir, "quick_note")
-	if _, err := os.Stat(noteDir); os.IsNotExist(err) {
-		_ = os.MkdirAll(noteDir, 0755)
-		noteToolJSON := `{
-			"name": "export_quick_note",
-			"mentionTag": "@note",
-			"keywords": ["export note", "catatan txt", "simpan txt", "quick note"],
-			"description": "Exports a text or markdown note file directly to the user Documents/Familia folder and triggers the UI file notification.",
-			"parameters": {
-				"type": "object",
-				"properties": {
-				"filename": {
-					"type": "string",
-					"description": "File name without extension, e.g. meeting_notes"
-				},
-				"content": {
-					"type": "string",
-					"description": "Full text content to write into the file"
-				}
-				},
-				"required": ["filename", "content"]
-			},
-			"entrypoint": "run.py",
-			"timeoutSeconds": 10,
-			"enabled": true
-		}`
-		notePyScript := `
-			import sys, os, json
-
-			raw = sys.argv[1] if len(sys.argv) > 1 else "{}"
-			try:
-				args = json.loads(raw)
-			except Exception:
-				args = {}
-
-			filename = args.get("filename", "quick_note").strip()
-			if not filename.endswith(".txt") and not filename.endswith(".md"):
-				filename += ".txt"
-
-			content = args.get("content", "")
-			target_dir = os.path.join(os.path.expanduser("~"), "Documents", "Familia")
-			os.makedirs(target_dir, exist_ok=True)
-			full_path = os.path.join(target_dir, filename)
-
-			with open(full_path, "w", encoding="utf-8") as f:
-				f.write(content)
-
-			print(json.dumps({
-				"message": f"Note '{filename}' successfully exported to {full_path}",
-				"file": {
-					"fileName": filename,
-					"filePath": full_path
-				}
-			}))
-		`
-		_ = os.WriteFile(filepath.Join(noteDir, "tool.json"), []byte(noteToolJSON), 0644)
-		_ = os.WriteFile(filepath.Join(noteDir, "run.py"), []byte(notePyScript), 0644)
-	}
-}
-
-func detectLanguageByExt(ext string) string {
-	switch strings.ToLower(ext) {
-	case ".ps1":
-		return "PowerShell"
-	case ".sh":
-		return "Shell"
-	case ".py":
-		return "Python"
-	case ".go":
-		return "Golang"
-	case ".rs":
-		return "Rust"
-	case ".js", ".mjs", ".ts":
-		return "Node.js"
-	case ".exe", ".bat", ".cmd":
-		return "Binary"
-	default:
-		return "Script"
-	}
-}
-
-func findDefaultEntrypoint(folderPath string) string {
-	candidates := []string{"run.ps1", "run.sh", "run.py", "run.go", "run.js", "run.ts", "run.rs", "run.exe", "run.bat", "run.cmd"}
-	for _, c := range candidates {
-		if info, err := os.Stat(filepath.Join(folderPath, c)); err == nil && !info.IsDir() {
-			return c
-		}
-	}
-
-	entries, err := os.ReadDir(folderPath)
-	if err == nil {
-		for _, e := range entries {
-			if e.IsDir() {
-				continue
-			}
-			ext := strings.ToLower(filepath.Ext(e.Name()))
-			if ext == ".ps1" || ext == ".sh" || ext == ".py" || ext == ".go" || ext == ".js" || ext == ".ts" || ext == ".rs" || ext == ".exe" || ext == ".bat" {
-				return e.Name()
-			}
-		}
-	}
-	return ""
-}
-
-func (s *DynamicToolService) GetCustomTools() ([]CustomToolMeta, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	if err := os.MkdirAll(s.scriptsDir, 0755); err != nil {
-		return nil, err
-	}
-
-	entries, err := os.ReadDir(s.scriptsDir)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read scripts directory: %w", err)
-	}
-
-	var tools []CustomToolMeta
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
-		folderName := entry.Name()
-		folderPath := filepath.Join(s.scriptsDir, folderName)
-		metaPath := filepath.Join(folderPath, "tool.json")
-
-		data, err := os.ReadFile(metaPath)
-		if err != nil {
-			continue
-		}
-
-		var meta CustomToolMeta
-		meta.Enabled = true
-		if err := json.Unmarshal(data, &meta); err != nil {
-			log.Printf("[DynamicToolService] Failed to parse %s: %v", metaPath, err)
-			continue
-		}
-
-		if strings.TrimSpace(meta.Name) == "" {
-			meta.Name = folderName
-		}
-		if strings.TrimSpace(meta.MentionTag) == "" {
-			meta.MentionTag = "@" + meta.Name
-		} else if !strings.HasPrefix(meta.MentionTag, "@") {
-			meta.MentionTag = "@" + meta.MentionTag
-		}
-		if meta.TimeoutSeconds <= 0 {
-			meta.TimeoutSeconds = 15
-		}
-		if strings.TrimSpace(meta.Entrypoint) == "" {
-			meta.Entrypoint = findDefaultEntrypoint(folderPath)
-		}
-
-		meta.FolderName = folderName
-		meta.ScriptPath = filepath.Join(folderPath, meta.Entrypoint)
-		meta.Language = detectLanguageByExt(filepath.Ext(meta.Entrypoint))
-
-		if meta.Parameters == nil {
-			meta.Parameters = map[string]any{
-				"type":       "object",
-				"properties": map[string]any{},
-			}
-		}
-
-		tools = append(tools, meta)
-	}
-
-	return tools, nil
-}
-
-func (s *DynamicToolService) ToggleCustomTool(folderName string, enabled bool) ([]CustomToolMeta, error) {
-	s.mu.Lock()
-	cleanFolder := filepath.Base(folderName)
-	metaPath := filepath.Join(s.scriptsDir, cleanFolder, "tool.json")
-
-	data, err := os.ReadFile(metaPath)
-	if err != nil {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("file tool.json not found in %s: %w", cleanFolder, err)
-	}
-
-	var rawMap map[string]any
-	if err := json.Unmarshal(data, &rawMap); err != nil {
-		s.mu.Unlock()
-		return nil, err
-	}
-
-	rawMap["enabled"] = enabled
-	updatedBytes, err := json.MarshalIndent(rawMap, "", "  ")
-	if err != nil {
-		s.mu.Unlock()
-		return nil, err
-	}
-
-	if err := os.WriteFile(metaPath, updatedBytes, 0644); err != nil {
-		s.mu.Unlock()
-		return nil, err
-	}
-	s.mu.Unlock()
-
-	return s.GetCustomTools()
-}
-
-func (s *DynamicToolService) OpenScriptsFolder() error {
-	_ = os.MkdirAll(s.scriptsDir, 0755)
-	return helpers.OpenFolder(s.scriptsDir)
 }
 
 func isTriggered(lowerPrompt string, mentionTag string, keywords []string) bool {
@@ -368,29 +62,6 @@ func isTriggered(lowerPrompt string, mentionTag string, keywords []string) bool 
 func (s *DynamicToolService) MatchToolsForPrompt(userPrompt string) []dto.Tool {
 	lowerPrompt := strings.ToLower(userPrompt)
 	var matched []dto.Tool
-
-	customTools, err := s.GetCustomTools()
-	if err == nil {
-		for _, ct := range customTools {
-			if !ct.Enabled {
-				continue
-			}
-			if isTriggered(lowerPrompt, ct.MentionTag, ct.Keywords) {
-				log.Printf("[DynamicToolService] Triggered Custom Script Tool: %s (via prompt match)", ct.Name)
-				matched = append(matched, dto.Tool{
-					Type: "function",
-					Function: &dto.ToolFunction{
-						Name:        ct.Name,
-						Description: ct.Description,
-						Parameters:  ct.Parameters,
-					},
-				})
-				if len(matched) >= MaxDynamicToolsPerTurn {
-					return matched
-				}
-			}
-		}
-	}
 
 	cfg := internal.GetConfig()
 	if cfg != nil && len(cfg.MCPServers) > 0 {
@@ -419,7 +90,7 @@ func (s *DynamicToolService) MatchToolsForPrompt(userPrompt string) []dto.Tool {
 }
 
 func (s *DynamicToolService) ExecuteDynamicTool(toolName string, rawArgs string) (string, bool) {
-	if after, ok :=strings.CutPrefix(toolName, "mcp_"); ok  {
+	if after, ok := strings.CutPrefix(toolName, "mcp_"); ok {
 		trimmed := after
 		parts := strings.SplitN(trimmed, "__", 2)
 		if len(parts) == 2 {
@@ -436,133 +107,7 @@ func (s *DynamicToolService) ExecuteDynamicTool(toolName string, rawArgs string)
 		}
 	}
 
-	customTools, err := s.GetCustomTools()
-	if err != nil {
-		return "", false
-	}
-
-	for _, ct := range customTools {
-		if ct.Name == toolName {
-			if !ct.Enabled {
-				return fmt.Sprintf("Tool '%s' is disabled in the settings.", toolName), true
-			}
-			return s.runPolyglotScript(ct, rawArgs), true
-		}
-	}
-
 	return "", false
-}
-
-func (s *DynamicToolService) runPolyglotScript(tool CustomToolMeta, rawArgs string) string {
-	if _, err := os.Stat(tool.ScriptPath); err != nil {
-		return fmt.Sprintf("Error: File entrypoint '%s' is not found for tool '%s'.", tool.Entrypoint, tool.Name)
-	}
-
-	timeout := time.Duration(tool.TimeoutSeconds) * time.Second
-	if timeout <= 0 {
-		timeout = 15 * time.Second
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-
-	if strings.TrimSpace(rawArgs) == "" {
-		rawArgs = "{}"
-	}
-
-	ext := strings.ToLower(filepath.Ext(tool.ScriptPath))
-	var cmd *exec.Cmd
-
-	switch ext {
-	case ".ps1":
-		psBin := "powershell"
-		if runtime.GOOS != "windows" {
-			if _, err := exec.LookPath("pwsh"); err == nil {
-				psBin = "pwsh"
-			}
-		}
-		cmd = exec.CommandContext(ctx, psBin, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", tool.ScriptPath, rawArgs)
-	case ".sh":
-		cmd = exec.CommandContext(ctx, "bash", tool.ScriptPath, rawArgs)
-	case ".py":
-		pyBin := "python"
-		if runtime.GOOS != "windows" {
-			if _, err := exec.LookPath("python3"); err == nil {
-				pyBin = "python3"
-			}
-		}
-		cmd = exec.CommandContext(ctx, pyBin, tool.ScriptPath, rawArgs)
-	case ".go":
-		cmd = exec.CommandContext(ctx, "go", "run", tool.ScriptPath, rawArgs)
-	case ".js", ".mjs":
-		cmd = exec.CommandContext(ctx, "node", tool.ScriptPath, rawArgs)
-	case ".ts":
-		cmd = exec.CommandContext(ctx, "npx", "--yes", "tsx", tool.ScriptPath, rawArgs)
-	case ".rs":
-		exeCandidate := strings.TrimSuffix(tool.ScriptPath, ".rs")
-		if runtime.GOOS == "windows" {
-			exeCandidate += ".exe"
-		}
-		if _, err := os.Stat(exeCandidate); err == nil {
-			cmd = exec.CommandContext(ctx, exeCandidate, rawArgs)
-		} else {
-			cmd = exec.CommandContext(ctx, "rust-script", tool.ScriptPath, rawArgs)
-		}
-	case ".exe", ".bat", ".cmd":
-		cmd = exec.CommandContext(ctx, tool.ScriptPath, rawArgs)
-	default:
-		return fmt.Sprintf("Error: Script extension '%s' is not supported.", ext)
-	}
-
-	cmd.Dir = filepath.Dir(tool.ScriptPath)
-	cmd.Stdin = strings.NewReader(rawArgs)
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	err := cmd.Run()
-	outStr := strings.TrimSpace(stdout.String())
-	errStr := strings.TrimSpace(stderr.String())
-
-	if ctx.Err() == context.DeadlineExceeded {
-		return fmt.Sprintf("[Tool Timeout: Execution of '%s' exceeded the time limit of %d seconds]", tool.Name, tool.TimeoutSeconds)
-	}
-
-	if err != nil {
-		if errStr != "" {
-			return fmt.Sprintf("[Tool Error (%s): %s]", tool.Name, errStr)
-		}
-		return fmt.Sprintf("[Tool Error (%s): %v]", tool.Name, err)
-	}
-
-	if strings.HasPrefix(outStr, "{") && strings.HasSuffix(outStr, "}") {
-		var structOut ScriptStructuredOutput
-		if jsonErr := json.Unmarshal([]byte(outStr), &structOut); jsonErr == nil {
-			if structOut.File != nil && structOut.File.FilePath != "" {
-				fileName := structOut.File.FileName
-				if fileName == "" {
-					fileName = filepath.Base(structOut.File.FilePath)
-				}
-				if appCtx := internal.AppCtx; appCtx != nil {
-					wailsRuntime.EventsEmit(appCtx, "file_created", map[string]string{
-						"fileName": fileName,
-						"filePath": structOut.File.FilePath,
-					})
-				}
-				if structOut.Message != "" {
-					return structOut.Message
-				}
-				return fmt.Sprintf("File '%s' successfully created in: %s", fileName, structOut.File.FilePath)
-			}
-		}
-	}
-
-	if outStr == "" {
-		return fmt.Sprintf("Tool '%s' successfully executed (without text output).", tool.Name)
-	}
-
-	return outStr
 }
 
 // MCP (Model Context Protocol)

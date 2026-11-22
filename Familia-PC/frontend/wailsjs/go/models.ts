@@ -284,6 +284,8 @@ export namespace internal {
 	    webcamEnabled: boolean;
 	    proactiveEnabled: boolean;
 	    proactiveIntervalMinutes: number;
+	    focusFolder: string;
+	    disabledInternalSkills?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -308,6 +310,8 @@ export namespace internal {
 	        this.webcamEnabled = source["webcamEnabled"];
 	        this.proactiveEnabled = source["proactiveEnabled"];
 	        this.proactiveIntervalMinutes = source["proactiveIntervalMinutes"];
+	        this.focusFolder = source["focusFolder"];
+	        this.disabledInternalSkills = source["disabledInternalSkills"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -494,38 +498,6 @@ export namespace sense {
 
 export namespace services {
 	
-	export class CustomToolMeta {
-	    name: string;
-	    mentionTag: string;
-	    keywords: string[];
-	    description: string;
-	    parameters: Record<string, any>;
-	    entrypoint: string;
-	    timeoutSeconds: number;
-	    enabled: boolean;
-	    folderName: string;
-	    scriptPath: string;
-	    language: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new CustomToolMeta(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.mentionTag = source["mentionTag"];
-	        this.keywords = source["keywords"];
-	        this.description = source["description"];
-	        this.parameters = source["parameters"];
-	        this.entrypoint = source["entrypoint"];
-	        this.timeoutSeconds = source["timeoutSeconds"];
-	        this.enabled = source["enabled"];
-	        this.folderName = source["folderName"];
-	        this.scriptPath = source["scriptPath"];
-	        this.language = source["language"];
-	    }
-	}
 	export class ModelInfo {
 	    name: string;
 	    fileName: string;
@@ -600,6 +572,49 @@ export namespace services {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	
+	    }
+	}
+
+}
+
+export namespace skill {
+	
+	export class SkillMeta {
+	    folderName: string;
+	    name: string;
+	    description: string;
+	    origin: string;
+	    enabled: boolean;
+	    kind: string;
+	    conflictError?: string;
+	    compiledTools: string[];
+	    scriptFiles: string[];
+	    files: string[];
+	    timeoutSeconds: number;
+	    skillMdPath: string;
+	    body: string;
+	    rawContent: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillMeta(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folderName = source["folderName"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.origin = source["origin"];
+	        this.enabled = source["enabled"];
+	        this.kind = source["kind"];
+	        this.conflictError = source["conflictError"];
+	        this.compiledTools = source["compiledTools"];
+	        this.scriptFiles = source["scriptFiles"];
+	        this.files = source["files"];
+	        this.timeoutSeconds = source["timeoutSeconds"];
+	        this.skillMdPath = source["skillMdPath"];
+	        this.body = source["body"];
+	        this.rawContent = source["rawContent"];
 	    }
 	}
 

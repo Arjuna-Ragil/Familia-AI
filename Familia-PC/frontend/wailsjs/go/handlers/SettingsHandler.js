@@ -14,10 +14,6 @@ export function GetConfig() {
   return window['go']['handlers']['SettingsHandler']['GetConfig']();
 }
 
-export function GetCustomTools() {
-  return window['go']['handlers']['SettingsHandler']['GetCustomTools']();
-}
-
 export function GetModelBase64(arg1) {
   return window['go']['handlers']['SettingsHandler']['GetModelBase64'](arg1);
 }
@@ -26,12 +22,24 @@ export function GetModels() {
   return window['go']['handlers']['SettingsHandler']['GetModels']();
 }
 
+export function GetSkills() {
+  return window['go']['handlers']['SettingsHandler']['GetSkills']();
+}
+
 export function ImportModel() {
   return window['go']['handlers']['SettingsHandler']['ImportModel']();
 }
 
-export function OpenScriptsFolder() {
-  return window['go']['handlers']['SettingsHandler']['OpenScriptsFolder']();
+export function OpenSkillsFolder() {
+  return window['go']['handlers']['SettingsHandler']['OpenSkillsFolder']();
+}
+
+export function OpenWorkspaceFolder() {
+  return window['go']['handlers']['SettingsHandler']['OpenWorkspaceFolder']();
+}
+
+export function ResetFocusFolder() {
+  return window['go']['handlers']['SettingsHandler']['ResetFocusFolder']();
 }
 
 export function SaveCloudModels(arg1) {
@@ -54,6 +62,6 @@ export function TestConnection(arg1) {
   return window['go']['handlers']['SettingsHandler']['TestConnection'](arg1);
 }
 
-export function ToggleCustomTool(arg1, arg2) {
-  return window['go']['handlers']['SettingsHandler']['ToggleCustomTool'](arg1, arg2);
+export function ToggleSkill(arg1, arg2, arg3) {
+  return window['go']['handlers']['SettingsHandler']['ToggleSkill'](arg1, arg2, arg3);
 }
