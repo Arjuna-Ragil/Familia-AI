@@ -43,7 +43,7 @@ export default function SettingsOverlay({
   const {
     config,
     setConfig,
-    customTools,
+    skills,
     showAddMcp,
     setShowAddMcp,
     newMcp,
@@ -51,9 +51,9 @@ export default function SettingsOverlay({
     testStatus,
     isImporting,
     isProactiveSupported,
-    loadCustomTools,
-    handleToggleScript,
-    handleOpenScriptsFolder,
+    loadSkills,
+    handleToggleSkill,
+    handleOpenSkillsFolder,
     handleAddMcpServer,
     handleToggleMcpServer,
     handleDeleteMcpServer,
@@ -286,10 +286,10 @@ export default function SettingsOverlay({
 
           {activeTab === 'tools_mcp' && (
             <DynamicToolsSection
-              customTools={customTools}
-              onReloadTools={loadCustomTools}
-              onOpenScriptsFolder={handleOpenScriptsFolder}
-              onToggleScript={handleToggleScript}
+              skills={skills}
+              onReloadSkills={loadSkills}
+              onOpenSkillsFolder={handleOpenSkillsFolder}
+              onToggleSkill={handleToggleSkill}
               mcpServers={config.mcpServers}
               showAddMcp={showAddMcp}
               setShowAddMcp={setShowAddMcp}

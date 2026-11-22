@@ -14,6 +14,7 @@ import (
 type SettingsHandler struct {
 	modelService       *services.ModelService
 	dynamicToolService *services.DynamicToolService
+	skillService       *services.SkillService
 	stateTracker       *sense.StateTracker
 	proactiveService   *services.ProactiveService
 }
@@ -22,6 +23,7 @@ func NewSettingsHandler(modelService *services.ModelService) *SettingsHandler {
 	return &SettingsHandler{
 		modelService:       modelService,
 		dynamicToolService: services.GetDynamicToolService(),
+		skillService:       services.GetSkillService(),
 	}
 }
 
@@ -33,16 +35,16 @@ func (h *SettingsHandler) SetProactiveService(proactiveService *services.Proacti
 	h.proactiveService = proactiveService
 }
 
-func (h *SettingsHandler) GetCustomTools() ([]services.CustomToolMeta, error) {
-	return h.dynamicToolService.GetCustomTools()
+func (h *SettingsHandler) GetSkills() ([]services.SkillMeta, error) {
+	return h.skillService.GetSkills(), nil
 }
 
-func (h *SettingsHandler) ToggleCustomTool(folderName string, enabled bool) ([]services.CustomToolMeta, error) {
-	return h.dynamicToolService.ToggleCustomTool(folderName, enabled)
+func (h *SettingsHandler) ToggleSkill(origin string, folderName string, enabled bool) ([]services.SkillMeta, error) {
+	return h.skillService.ToggleSkill(origin, folderName, enabled)
 }
 
-func (h *SettingsHandler) OpenScriptsFolder() error {
-	return h.dynamicToolService.OpenScriptsFolder()
+func (h *SettingsHandler) OpenSkillsFolder() error {
+	return h.skillService.OpenSkillsFolder()
 }
 
 func (h *SettingsHandler) OpenWorkspaceFolder() error {

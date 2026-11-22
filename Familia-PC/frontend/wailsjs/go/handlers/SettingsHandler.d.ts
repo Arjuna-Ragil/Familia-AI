@@ -10,15 +10,15 @@ export function GetCloudModels():Promise<Array<internal.CloudModelConfig>>;
 
 export function GetConfig():Promise<internal.Config>;
 
-export function GetCustomTools():Promise<Array<services.CustomToolMeta>>;
-
 export function GetModelBase64(arg1:string):Promise<string>;
 
 export function GetModels():Promise<Array<services.ModelInfo>>;
 
+export function GetSkills():Promise<Array<services.SkillMeta>>;
+
 export function ImportModel():Promise<Array<services.ModelInfo>>;
 
-export function OpenScriptsFolder():Promise<void>;
+export function OpenSkillsFolder():Promise<void>;
 
 export function OpenWorkspaceFolder():Promise<void>;
 
@@ -34,4 +34,4 @@ export function SetStateTracker(arg1:sense.StateTracker):Promise<void>;
 
 export function TestConnection(arg1:string):Promise<boolean|string>;
 
-export function ToggleCustomTool(arg1:string,arg2:boolean):Promise<Array<services.CustomToolMeta>>;
+export function ToggleSkill(arg1:string,arg2:string,arg3:boolean):Promise<Array<services.SkillMeta>>;

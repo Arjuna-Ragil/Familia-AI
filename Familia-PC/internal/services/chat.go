@@ -12,12 +12,13 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
+
+// Review Note: Definitely need some refactoring, too long (~500 lines)
 
 const MaxRecentHistory = 6
 
@@ -64,7 +65,7 @@ func (s *ChatService) getConfig() *internal.Config {
 	return s.cfg
 }
 
-// GetRecentHistory returns a copy of the latest sliding-window chat messages.
+// copy of the latest sliding-window chat messages. Use only for proactive reply
 func (s *ChatService) GetRecentHistory() []dto.Message {
 	s.historyMu.RLock()
 	defer s.historyMu.RUnlock()
@@ -76,7 +77,6 @@ func (s *ChatService) GetRecentHistory() []dto.Message {
 	return out
 }
 
-// AppendProactiveReply stores a delivered proactive message into the sliding-window history.
 func (s *ChatService) AppendProactiveReply(reply string) {
 	if strings.TrimSpace(reply) == "" {
 		return
@@ -170,18 +170,9 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 }
 
 func loadBaseTools() []dto.Tool {
-	fileBytes, err := os.ReadFile("tools/tools.json")
-	if err != nil {
-		helpers.EnsureToolsDirectory()
-		fileBytes, err = os.ReadFile("tools/tools.json")
-		if err != nil {
-			fileBytes = helpers.GetDefaultToolsBytes()
-		}
-	}
-
 	var tools []dto.Tool
-	if err := json.Unmarshal(fileBytes, &tools); err != nil {
-		_ = json.Unmarshal(helpers.GetDefaultToolsBytes(), &tools)
+	if err := json.Unmarshal(helpers.GetDefaultToolsBytes(), &tools); err != nil {
+		log.Printf("[Tools] Failed to unmarshal embedded core tools: %v", err)
 	}
 	return tools
 }
@@ -256,6 +247,7 @@ func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result stri
 }
 
 func (s *ChatService) runToolLoop(payload dto.LLMRequest, maxSteps int, allowDynamicTools bool) (string, error) {
+	sentSkills := make(map[string]bool)
 	for step := 1; step <= maxSteps; step++ {
 		resp, err := s.doRequest(payload)
 		if err != nil {
@@ -271,7 +263,9 @@ func (s *ChatService) runToolLoop(payload dto.LLMRequest, maxSteps int, allowDyn
 				prefix := "[Proactive]"
 				if allowDynamicTools {
 					prefix = "[Chat]"
-					if dynResult, handled := GetDynamicToolService().ExecuteDynamicTool(toolCall.Function.Name, toolCall.Function.Arguments); handled {
+					if catalogResult, handled := GetSkillService().DispatchCatalogToolCall(toolCall, sentSkills); handled {
+						result = catalogResult
+					} else if dynResult, handled := GetDynamicToolService().ExecuteDynamicTool(toolCall.Function.Name, toolCall.Function.Arguments); handled {
 						result = dynResult
 					} else {
 						result = helpers.ExecuteTool(toolCall)
@@ -340,11 +334,6 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 	}
 
 	baseTools := loadBaseTools()
-	skillRes := GetSkillService().ResolveTurn(prompt, baseTools, cfg.FocusFolder)
-
-	if skillRes.SkillGuidance != "" {
-		userPromptText = skillRes.SkillGuidance + "\n\n[USER MESSAGE]\n" + userPromptText
-	}
 
 	var userContent any
 	if imageBase64 != "" {
@@ -357,14 +346,13 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 	}
 	messages = append(messages, dto.Message{Role: "user", Content: userContent})
 
-	tools := skillRes.Tools
+	tools := baseTools
 	dynamicTools := GetDynamicToolService().MatchToolsForPrompt(prompt)
 	if len(dynamicTools) > 0 {
 		tools = append(tools, dynamicTools...)
 	}
 
-	log.Printf("[Chat] Active skills=%v | CoreTools=%d | BaseToolsSent=%d | DynamicTools=%d",
-		skillRes.ActiveSkills, skillRes.CoreToolCount, skillRes.TotalToolCount, len(dynamicTools))
+	log.Printf("[Chat] CoreBaseTools=%d | DynamicMCPTools=%d", len(baseTools), len(dynamicTools))
 
 	_, activeModel, _ := cfg.GetActiveLlmEndpoint()
 	payload := dto.LLMRequest{
@@ -372,6 +360,8 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		Messages: messages,
 		Tools:    tools,
 	}
+
+	log.Printf("[payload]: %s, %s", string(payload.Model), payload.Messages)
 
 	reply, err := s.runToolLoop(payload, 10, true)
 	if err != nil {
@@ -405,8 +395,6 @@ func stripEmojis(s string) string {
 	return sb.String()
 }
 
-// SanitizeSpokenReply strips markdown asterisk emphasis/bullets and Unicode emojis
-// while preserving intentional '*' usage such as multiplication (a * b) or pointers (*http.Request).
 func SanitizeSpokenReply(raw string) string {
 	cleaned := strings.ReplaceAll(raw, "\r\n", "\n")
 	cleaned = mdBulletRe.ReplaceAllString(cleaned, "$1- ")
@@ -433,7 +421,6 @@ func IsSilentDecision(raw string) bool {
 	if trimmed == "" {
 		return true
 	}
-	// Strictly match uppercase SILENT so lowercase "silent" in normal dialogue never triggers a false abort.
 	return trimmed == "SILENT" ||
 		trimmed == "SILENT." ||
 		strings.HasPrefix(trimmed, "SILENT ") ||
@@ -479,8 +466,6 @@ func fallbackText(val, fallback string) string {
 	return val
 }
 
-// EvaluateProactive runs a single-call background evaluation using recent chat context, Layer 1 sensors, and vision tools.
-// Returns (reply, shouldSpeak, err); when shouldSpeak is false, the decision was SILENT and history was untouched.
 func (s *ChatService) EvaluateProactive(sensorCtx sense.TemporalContext) (string, bool, error) {
 	cfg := s.getConfig()
 	systemPrompt := cfg.BuildSystemPrompt() + `

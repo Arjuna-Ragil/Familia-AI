@@ -29,7 +29,11 @@ const (
 	workspaceTrashDirName = ".trash"
 )
 
-// GetHomeWorkspaceDir returns Charlotte's default personal home folder (~/Documents/Familia).
+// default personal home folder is ~/Documents/Familia.
+// if it doesnt exist, it will automatically create it
+
+// Review Note: Definitely need some refactoring, too long (~900 lines)
+
 func GetHomeWorkspaceDir() (string, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil || strings.TrimSpace(homeDir) == "" {
@@ -38,7 +42,6 @@ func GetHomeWorkspaceDir() (string, error) {
 	return filepath.Clean(filepath.Join(homeDir, "Documents", "Familia")), nil
 }
 
-// EnsureHomeWorkspaceDir creates ~/Documents/Familia if missing and returns its path.
 func EnsureHomeWorkspaceDir() (string, error) {
 	dir, err := GetHomeWorkspaceDir()
 	if err != nil {
@@ -50,8 +53,6 @@ func EnsureHomeWorkspaceDir() (string, error) {
 	return dir, nil
 }
 
-// GetWorkspaceDir returns the active workspace root: FocusFolder when set,
-// otherwise the default personal home folder (~/Documents/Familia).
 func GetWorkspaceDir() (string, error) {
 	if focus := internal.GetFocusFolder(); focus != "" {
 		cleaned := filepath.Clean(focus)
@@ -64,7 +65,6 @@ func GetWorkspaceDir() (string, error) {
 	return GetHomeWorkspaceDir()
 }
 
-// EnsureWorkspaceDir ensures the active workspace root exists (creating ~/Documents/Familia if needed).
 func EnsureWorkspaceDir() (string, error) {
 	if focus := internal.GetFocusFolder(); focus != "" {
 		return GetWorkspaceDir()
@@ -72,7 +72,6 @@ func EnsureWorkspaceDir() (string, error) {
 	return EnsureHomeWorkspaceDir()
 }
 
-// rejecting path traversal attempts outside the root.
 func ResolveWorkspacePath(relativePath string) (string, error) {
 	root, err := GetWorkspaceDir()
 	if err != nil {
@@ -548,7 +547,6 @@ func WriteWorkspaceFile(relativePath, content string, overwrite bool) (string, e
 	return fmt.Sprintf("Successfully wrote '%s' (%d bytes).", filepath.ToSlash(rel), len(content)), nil
 }
 
-// modifies an existing plain-text file using exact search-and-replace,
 func EditWorkspaceFile(relativePath, targetText, replacementText string, replaceAll bool) (string, error) {
 	target, err := ResolveWorkspacePath(relativePath)
 	if err != nil {

@@ -8,12 +8,14 @@ import (
 	"time"
 )
 
+// Track user activity via a sample interval that will be added to a ring buffer
+// if the sample reaches over 30, the oldest sample will be removed (FIFO)
+
 const (
 	defaultSampleInterval = 2 * time.Minute
 	defaultMaxSamples     = 30
 )
 
-// StateTracker maintains thread-safe OS sensor history and frontend interaction state.
 type StateTracker struct {
 	mu              sync.RWMutex
 	snapshotFn      func() OSSnapshot
@@ -32,12 +34,10 @@ type StateTracker struct {
 	interaction UserInteractionState
 }
 
-// NewStateTracker creates a StateTracker wired to the live OS sensor functions.
 func NewStateTracker() *StateTracker {
 	return NewStateTrackerWithFuncs(GetOSSnapshot, GetForegroundApp, time.Now)
 }
 
-// NewStateTrackerWithFuncs allows injecting custom sensor/clock functions for testing.
 func NewStateTrackerWithFuncs(
 	snapshotFn func() OSSnapshot,
 	foregroundFn func() (string, string),
@@ -54,7 +54,6 @@ func NewStateTrackerWithFuncs(
 	}
 }
 
-// Start runs the lightweight background 2-minute foreground sampler loop until ctx is canceled.
 func (t *StateTracker) Start(ctx context.Context, initialEnabled bool) {
 	if runtime.GOOS != "windows" {
 		return
@@ -106,7 +105,6 @@ func (t *StateTracker) Start(ctx context.Context, initialEnabled bool) {
 	}()
 }
 
-// SetSamplingEnabled dynamically starts or stops the 2-minute foreground sampler.
 func (t *StateTracker) SetSamplingEnabled(enabled bool) {
 	t.mu.Lock()
 	changed := t.samplingEnabled != enabled
@@ -124,7 +122,6 @@ func (t *StateTracker) SetSamplingEnabled(enabled bool) {
 	}
 }
 
-// RecordAppSample captures the current foreground app and appends it to the ring buffer.
 func (t *StateTracker) RecordAppSample() {
 	if t.foregroundFn == nil {
 		return
@@ -151,7 +148,6 @@ func (t *StateTracker) RecordAppSample() {
 	t.samples = append(t.samples, sample)
 }
 
-// SummarizeRecentActivity returns a summary of the ring buffer without mutating it.
 func (t *StateTracker) SummarizeRecentActivity() ActivitySummary {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -204,7 +200,6 @@ func (t *StateTracker) summarizeLocked() ActivitySummary {
 	}
 }
 
-// UpdateInteraction updates the user's current chat/mic/TTS activity state from the frontend.
 func (t *StateTracker) UpdateInteraction(isTyping, isRecording, isSpeaking bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -213,21 +208,18 @@ func (t *StateTracker) UpdateInteraction(isTyping, isRecording, isSpeaking bool)
 	t.interaction.IsSpeaking = isSpeaking
 }
 
-// MarkUserChatActivity records the timestamp of the user's latest chat interaction.
 func (t *StateTracker) MarkUserChatActivity() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.interaction.LastUserChatAt = t.nowFn()
 }
 
-// GetInteractionState returns a copy of the current user interaction state.
 func (t *StateTracker) GetInteractionState() UserInteractionState {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.interaction
 }
 
-// CaptureAndCompare captures a fresh OS snapshot and compares it against the previous check.
 func (t *StateTracker) CaptureAndCompare() TemporalContext {
 	current := t.snapshotFn()
 

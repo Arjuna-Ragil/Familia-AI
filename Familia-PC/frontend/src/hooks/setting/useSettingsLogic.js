@@ -127,7 +127,7 @@ export function useSettingsLogic({
   useEffect(() => {
     if (isOpen) {
       loadBackendConfig();
-      mcpAndTools.loadCustomTools();
+      mcpAndTools.loadSkills();
       if (window.go?.handlers?.ProactiveHandler?.IsPlatformSupported) {
         window.go.handlers.ProactiveHandler.IsPlatformSupported()
           .then((supported) => setIsProactiveSupported(Boolean(supported)))
