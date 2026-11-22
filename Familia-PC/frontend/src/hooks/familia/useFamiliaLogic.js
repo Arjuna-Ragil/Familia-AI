@@ -156,6 +156,7 @@ export function useFamiliaLogic() {
     canProcess: canProcessNetwork
   });
 
+  // Report live user/agent interaction state to backend Layer 1 sensor
   const isUserTyping = inputText.trim().length > 0 && !recorder.isRecording;
   const isAgentBusy = audio.isSpeaking || typewriter.isTyping || isLoading;
 
@@ -201,6 +202,7 @@ export function useFamiliaLogic() {
       }
 
       deps.typewriter?.startTyping(msg);
+      // Intentionally do NOT set shouldAutoListen(true) on passive proactive greetings
     };
 
     let cancelProactive;

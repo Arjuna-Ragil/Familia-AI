@@ -55,6 +55,7 @@ var (
 	enumMu     sync.Mutex
 	enumResult map[string]struct{}
 
+	// Allocated once at package level to avoid exhausting Go's callback slot table.
 	enumWindowsCallback = syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
 		visible, _, _ := procIsWindowVisible.Call(hwnd)
 		if visible == 0 {
@@ -127,6 +128,7 @@ func getProcessNameByHWND(hwnd uintptr) string {
 	return filepath.Base(fullPath)
 }
 
+// GetForegroundApp returns the executable name and window title of the currently focused window.
 func GetForegroundApp() (processName string, windowTitle string) {
 	hwnd, _, _ := procGetForegroundWindow.Call()
 	if hwnd == 0 {
@@ -161,6 +163,7 @@ func getIdleDuration() time.Duration {
 	}
 
 	tick64, _, _ := procGetTickCount64.Call()
+	// Both GetTickCount64's lower 32 bits and LASTINPUTINFO.dwTime wrap cleanly via uint32 subtraction.
 	elapsedMs := uint32(tick64) - lii.DwTime
 	return time.Duration(elapsedMs) * time.Millisecond
 }
@@ -185,12 +188,14 @@ func getPowerStatus() (hasBattery bool, percent int, isCharging bool) {
 	if ret == 0 {
 		return false, 0, false
 	}
+	// BatteryFlag 128 indicates no system battery (e.g. desktop PC).
 	if sps.BatteryFlag == 128 || sps.BatteryLifePercent > 100 {
 		return false, 0, sps.ACLineStatus == 1
 	}
 	return true, int(sps.BatteryLifePercent), sps.ACLineStatus == 1
 }
 
+// GetOSSnapshot captures all hard OS sensors in a single on-demand pass.
 func GetOSSnapshot() OSSnapshot {
 	procName, winTitle := GetForegroundApp()
 	idle := getIdleDuration()

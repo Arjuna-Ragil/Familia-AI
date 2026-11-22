@@ -18,6 +18,10 @@ export function SetProactiveService(arg1) {
   return window['go']['handlers']['ProactiveHandler']['SetProactiveService'](arg1);
 }
 
+export function TriggerProactiveCheckNow() {
+  return window['go']['handlers']['ProactiveHandler']['TriggerProactiveCheckNow']();
+}
+
 export function UpdateInteractionState(arg1, arg2, arg3) {
   return window['go']['handlers']['ProactiveHandler']['UpdateInteractionState'](arg1, arg2, arg3);
 }

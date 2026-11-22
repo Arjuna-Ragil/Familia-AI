@@ -3,7 +3,6 @@ package helpers
 import (
 	"Familia/internal"
 	"Familia/internal/dto"
-	"Familia/internal/helpers/workspace"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -19,34 +20,6 @@ import (
 	"github.com/kbinani/screenshot"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
-
-func init() {
-	workspace.ExtractDocumentText = ExtractDocumentBytesText
-}
-
-type ToolHandlerFunc func(argumentsJSON string) string
-
-var (
-	toolRegistryMu sync.RWMutex
-	toolRegistry   = make(map[string]ToolHandlerFunc)
-)
-
-func RegisterTool(name string, handler ToolHandlerFunc) {
-	clean := strings.TrimSpace(name)
-	if clean == "" || handler == nil {
-		return
-	}
-	toolRegistryMu.Lock()
-	defer toolRegistryMu.Unlock()
-	toolRegistry[clean] = handler
-}
-
-func HasRegisteredTool(name string) bool {
-	toolRegistryMu.RLock()
-	defer toolRegistryMu.RUnlock()
-	_, ok := toolRegistry[strings.TrimSpace(name)]
-	return ok
-}
 
 type WebcamResult struct {
 	Base64 string
@@ -69,7 +42,7 @@ func SetWebcamResult(base64Data string, errReason string) {
 	}
 }
 
-func NormalizeURL(raw string, fallback string) string {
+func normalizeURL(raw string, fallback string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		trimmed = fallback
@@ -80,53 +53,41 @@ func NormalizeURL(raw string, fallback string) string {
 	return strings.TrimRight(trimmed, "/")
 }
 
-func ResolveToolPathArg(path, filePath, filepathAlias, filename string) string {
-	for _, candidate := range []string{path, filePath, filepathAlias, filename} {
-		if strings.TrimSpace(candidate) != "" {
-			return candidate
-		}
-	}
-	return ""
-}
-
-func PostMemoryAPI(endpoint string, rawBody []byte) (string, error) {
-	cfg := internal.GetConfig()
-	serverURL := NormalizeURL(cfg.BaseServerURL, "http://localhost:8081")
-	resp, err := http.Post(serverURL+endpoint, "application/json", bytes.NewBuffer(rawBody))
-	if err != nil {
-		return "", fmt.Errorf("error connecting to memory server: %w", err)
-	}
-	defer func() {
-		if closeErr := resp.Body.Close(); closeErr != nil {
-			fmt.Println("Error closing response body:", closeErr)
-		}
-	}()
-
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("server error: %s", string(body))
-	}
-	return string(body), nil
-}
-
 func ExecuteTool(toolCall dto.ToolCall) string {
-	toolRegistryMu.RLock()
-	handler, registered := toolRegistry[toolCall.Function.Name]
-	toolRegistryMu.RUnlock()
-	if registered {
-		return handler(toolCall.Function.Arguments)
-	}
-
 	cfg := internal.GetConfig()
-	searchURL := NormalizeURL(cfg.SearchServerURL, "http://localhost:8082")
+	serverURL := normalizeURL(cfg.BaseServerURL, "http://localhost:8081")
+	searchURL := normalizeURL(cfg.SearchServerURL, "http://localhost:8082")
 
 	switch toolCall.Function.Name {
-	case "read_memory":
-		body, err := PostMemoryAPI("/api/memory/read", []byte(toolCall.Function.Arguments))
-		if err != nil {
-			return err.Error()
+	case "open_app":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil {
+			appName := args["app_name"]
+
+			fileBytes, err := os.ReadFile("tools/apps.json")
+			if err != nil {
+				EnsureToolsDirectory()
+				fileBytes, err = os.ReadFile("tools/apps.json")
+				if err != nil {
+					fileBytes = GetDefaultAppsBytes()
+				}
+			}
+
+			var apps map[string]string
+			if err := json.Unmarshal(fileBytes, &apps); err != nil {
+				return "Error parsing apps.json"
+			}
+
+			if appPath, exists := apps[appName]; exists {
+				if err := LaunchApp(appPath); err != nil {
+					return fmt.Sprintf("Error launching %s: %v", appName, err)
+				}
+				return fmt.Sprintf("Successfully opened %s for you.", appName)
+			}
+
+			return fmt.Sprintf("App %s is not installed or not in the dictionary.", appName)
 		}
-		return body
+		return "Error parsing app name"
 
 	case "take_screenshot":
 		bounds := screenshot.GetDisplayBounds(0)
@@ -135,13 +96,15 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return "Error taking screenshot: " + err.Error()
 		}
 		var buf bytes.Buffer
-		if err := png.Encode(&buf, img); err != nil {
+		err = png.Encode(&buf, img)
+		if err != nil {
 			fmt.Println("PNG Encode Error:", err)
 			return "Error encoding screenshot"
 		}
 		return base64.StdEncoding.EncodeToString(buf.Bytes())
 
 	case "capture_webcam":
+		cfg := internal.GetConfig()
 		if cfg != nil && !cfg.WebcamEnabled {
 			return "Webcam vision is currently disabled by the user in Settings. Please ask the user to enable 'Allow Webcam Vision' in Settings -> General if they want you to see them."
 		}
@@ -177,59 +140,207 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return "Error: Webcam capture timed out or camera is unavailable."
 		}
 
-	case "web_search":
-		var args map[string]string
-		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
-			return "error parsing search arguments"
-		}
-		query := args["query"]
-		reqURL := fmt.Sprintf("%s/search?q=%s&format=json", searchURL, url.QueryEscape(query))
-		res, err := http.Get(reqURL)
+	case "save_memory":
+		reqBody := []byte(toolCall.Function.Arguments)
+		resp, err := http.Post(serverURL+"/api/memory/save", "application/json", bytes.NewBuffer(reqBody))
 		if err != nil {
-			return "Error connecting to search server: " + err.Error()
+			return "Error connecting to memory server: " + err.Error()
 		}
-		defer func() {
-			if closeErr := res.Body.Close(); closeErr != nil {
-				fmt.Println("Error closing response body:", closeErr)
+		defer func(){
+			err := resp.Body.Close()
+			if err != nil{
+				fmt.Println("Error closing response body:", err)
 			}
 		}()
+		
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return "Server error: " + string(body)
+		}
+		return "Memory saved successfully: " + string(body)
 
-		if res.StatusCode != http.StatusOK {
-			return fmt.Sprintf("error: search server returned status %d", res.StatusCode)
-		}
-
-		var searchData dto.SearxngResponse
-		if err := json.NewDecoder(res.Body).Decode(&searchData); err != nil {
-			return "error parsing search results: " + err.Error()
-		}
-
-		limit := min(len(searchData.Results), 3)
-		if limit == 0 {
-			return "Did not find any sources related to query"
-		}
-
-		var resultText strings.Builder
-		fmt.Fprintf(&resultText, "Search result for '%s':\n\n", query)
-		for i := range limit {
-			item := searchData.Results[i]
-			fmt.Fprintf(&resultText, "%d. %s\nURL: %s\nDescription: %s\n\n", i+1, item.Title, item.URL, item.Content)
-		}
-		return resultText.String()
-
-	case "select_focus_folder":
-		var args struct {
-			Action string `json:"action"`
-		}
-		if strings.TrimSpace(toolCall.Function.Arguments) != "" {
-			if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
-				return "Error parsing select_focus_folder arguments: " + err.Error()
-			}
-		}
-		res, err := workspace.SelectFocusFolder(args.Action)
+	case "read_memory":
+		reqBody := []byte(toolCall.Function.Arguments)
+		resp, err := http.Post(serverURL+"/api/memory/read", "application/json", bytes.NewBuffer(reqBody))
 		if err != nil {
-			return "Error selecting focus folder: " + err.Error()
+			return "Error connecting to memory server: " + err.Error()
 		}
-		return res
+		defer func(){
+			err := resp.Body.Close()
+			if err != nil{
+				fmt.Println("Error closing response body:", err)
+			}
+		}()
+		
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return "Server error: " + string(body)
+		}
+		return string(body)
+
+	case "update_memory":
+		reqBody := []byte(toolCall.Function.Arguments)
+		resp, err := http.Post(serverURL+"/api/memory/update", "application/json", bytes.NewBuffer(reqBody))
+		if err != nil {
+			return "Error connecting to memory server: " + err.Error()
+		}
+		defer func(){
+			err := resp.Body.Close()
+			if err != nil{
+				fmt.Println("Error closing response body:", err)
+			}
+		}()
+		
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return "Server error: " + string(body)
+		}
+		return "Memory updated successfully: " + string(body)
+
+	case "remove_memory":
+		reqBody := []byte(toolCall.Function.Arguments)
+		resp, err := http.Post(serverURL+"/api/memory/delete", "application/json", bytes.NewBuffer(reqBody))
+		if err != nil {
+			return "Error connecting to memory server: " + err.Error()
+		}
+		defer func(){
+			err := resp.Body.Close()
+			if err != nil{
+				fmt.Println("Error closing response body:", err)
+			}
+		}()
+		
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return "Server error: " + string(body)
+		}
+		return "Memory removed successfully: " + string(body)
+
+	case "web_search":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err == nil{
+			query := args["query"]
+			url := fmt.Sprintf("%s/search?q=%s&format=json", searchURL, url.QueryEscape(query))
+			res, err := http.Get(url)
+			if err != nil {
+				return "Error connecting to search server: " + err.Error()
+			}
+			defer func(){
+				err := res.Body.Close()
+				if err != nil{
+					fmt.Println("Error closing response body:", err)
+				}
+			}()
+
+			if res.StatusCode != http.StatusOK {
+				return fmt.Sprintf("error: search server returned status %d", res.StatusCode)
+			}
+
+			var searchData dto.SearxngResponse
+			if err := json.NewDecoder(res.Body).Decode(&searchData); err != nil {
+				return "error parsing search results: " + err.Error()
+			}
+
+			limit := min(len(searchData.Results), 3)
+
+			if limit == 0 {
+				return "Did not find any sources related to query"
+			}
+
+			var resultText strings.Builder
+			fmt.Fprintf(&resultText, "Search result for '%s':\n\n", query)
+
+			for i := range limit {
+				item := searchData.Results[i]
+				fmt.Fprintf(&resultText, "%d. %s\nURL: %s\nDescription: %s\n\n", i+1, item.Title, item.URL, item.Content)
+			}
+
+			return resultText.String()
+		}
+		return "error parsing search arguments"
+
+	case "create_word_document":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing document arguments: " + err.Error()
+		}
+
+		filename := strings.TrimSpace(args["filename"])
+		content := args["content"]
+
+		if filename == "" {
+			filename = "document"
+		}
+		filename = strings.TrimSuffix(filename, ".docx")
+		filename = strings.TrimSuffix(filename, ".md")
+
+		reqPayload := map[string]string{
+			"filename": filename,
+			"content":  content,
+		}
+		reqBytes, err := json.Marshal(reqPayload)
+		if err != nil {
+			return "Error encoding request to document server: " + err.Error()
+		}
+
+		resp, err := http.Post(serverURL+"/api/word/convert", "application/json", bytes.NewBuffer(reqBytes))
+		if err != nil {
+			return "Error connecting to document server: " + err.Error()
+		}
+		defer func() {
+			_ = resp.Body.Close()
+		}()
+
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			return fmt.Sprintf("Document server returned error (%d): %s", resp.StatusCode, string(body))
+		}
+
+		docBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return "Error reading document response: " + err.Error()
+		}
+
+		homeDir, err := os.UserHomeDir()
+		if err != nil {
+			homeDir = "."
+		}
+		targetDir := filepath.Join(homeDir, "Documents", "Familia")
+		if err := os.MkdirAll(targetDir, 0755); err != nil {
+			return "Error creating directory for documents: " + err.Error()
+		}
+
+		finalFileName := filename + ".docx"
+		finalPath := filepath.Join(targetDir, finalFileName)
+
+		if err := os.WriteFile(finalPath, docBytes, 0644); err != nil {
+			return "Error saving document to file: " + err.Error()
+		}
+
+		if ctx := internal.AppCtx; ctx != nil {
+			wailsRuntime.EventsEmit(ctx, "file_created", map[string]string{
+				"fileName": finalFileName,
+				"filePath": finalPath,
+			})
+		}
+
+		return fmt.Sprintf("Document '%s' successfully created and saved at: %s", finalFileName, finalPath)
+
+	case "send_message_to_agent":
+		var args map[string]string
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "Error parsing send_message_to_agent arguments: " + err.Error()
+		}
+
+		receiver := args["receiver"]
+		content := args["content"]
+
+		senderName := cfg.GetAgentName()
+		resMsg, err := SendMessageToAgent(serverURL, senderName, receiver, content)
+		if err != nil {
+			return "Error sending message to agent: " + err.Error()
+		}
+		return resMsg
 
 	default:
 		return "Unknown tool called"

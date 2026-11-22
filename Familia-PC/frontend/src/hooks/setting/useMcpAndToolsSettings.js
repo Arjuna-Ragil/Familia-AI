@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 export function useMcpAndToolsSettings({ config, setConfig }) {
-  const [skills, setSkills] = useState([]);
+  const [customTools, setCustomTools] = useState([]);
   const [showAddMcp, setShowAddMcp] = useState(false);
   const [newMcp, setNewMcp] = useState({
     key: '',
@@ -11,37 +11,37 @@ export function useMcpAndToolsSettings({ config, setConfig }) {
     args: ''
   });
 
-  const loadSkills = async () => {
+  const loadCustomTools = async () => {
     try {
-      if (window.go?.handlers?.SettingsHandler?.GetSkills) {
-        const list = await window.go.handlers.SettingsHandler.GetSkills();
-        setSkills(Array.isArray(list) ? list : []);
+      if (window.go?.handlers?.SettingsHandler?.GetCustomTools) {
+        const list = await window.go.handlers.SettingsHandler.GetCustomTools();
+        setCustomTools(Array.isArray(list) ? list : []);
       }
     } catch (err) {
-      console.warn('[Settings] Failed to load skills:', err);
+      console.warn('[Settings] Failed to load custom tools:', err);
     }
   };
 
-  const handleToggleSkill = async (origin, folderName, enabled) => {
+  const handleToggleScript = async (folderName, enabled) => {
     try {
-      if (window.go?.handlers?.SettingsHandler?.ToggleSkill) {
-        const updated = await window.go.handlers.SettingsHandler.ToggleSkill(origin, folderName, enabled);
+      if (window.go?.handlers?.SettingsHandler?.ToggleCustomTool) {
+        const updated = await window.go.handlers.SettingsHandler.ToggleCustomTool(folderName, enabled);
         if (Array.isArray(updated)) {
-          setSkills(updated);
+          setCustomTools(updated);
         }
       }
     } catch (err) {
-      console.error('[Settings] Failed to toggle skill:', err);
+      console.error('[Settings] Failed to toggle script tool:', err);
     }
   };
 
-  const handleOpenSkillsFolder = async () => {
+  const handleOpenScriptsFolder = async () => {
     try {
-      if (window.go?.handlers?.SettingsHandler?.OpenSkillsFolder) {
-        await window.go.handlers.SettingsHandler.OpenSkillsFolder();
+      if (window.go?.handlers?.SettingsHandler?.OpenScriptsFolder) {
+        await window.go.handlers.SettingsHandler.OpenScriptsFolder();
       }
     } catch (err) {
-      console.error('[Settings] Failed to open skills folder:', err);
+      console.error('[Settings] Failed to open scripts folder:', err);
     }
   };
 
@@ -143,15 +143,15 @@ export function useMcpAndToolsSettings({ config, setConfig }) {
   };
 
   return {
-    skills,
-    setSkills,
+    customTools,
+    setCustomTools,
     showAddMcp,
     setShowAddMcp,
     newMcp,
     setNewMcp,
-    loadSkills,
-    handleToggleSkill,
-    handleOpenSkillsFolder,
+    loadCustomTools,
+    handleToggleScript,
+    handleOpenScriptsFolder,
     handleAddMcpServer,
     handleToggleMcpServer,
     handleDeleteMcpServer

@@ -11,4 +11,6 @@ export function IsPlatformSupported():Promise<boolean>;
 
 export function SetProactiveService(arg1:services.ProactiveService):Promise<void>;
 
+export function TriggerProactiveCheckNow():Promise<string>;
+
 export function UpdateInteractionState(arg1:boolean,arg2:boolean,arg3:boolean):Promise<void>;

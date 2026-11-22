@@ -1,10 +1,10 @@
 import { RefreshCw, FolderOpen, Plus, Trash2 } from 'lucide-react';
 
 export default function DynamicToolsSection({
-  skills = [],
-  onReloadSkills,
-  onOpenSkillsFolder,
-  onToggleSkill,
+  customTools = [],
+  onReloadTools,
+  onOpenScriptsFolder,
+  onToggleScript,
   mcpServers = {},
   showAddMcp,
   setShowAddMcp,
@@ -14,93 +14,29 @@ export default function DynamicToolsSection({
   onToggleMcpServer,
   onDeleteMcpServer
 }) {
-  const internalSkills = skills.filter((s) => s.origin === 'internal');
-  const externalSkills = skills.filter((s) => s.origin !== 'internal');
-
-  const renderSkillCard = (skill) => {
-    const hasConflict = Boolean(skill.conflictError);
-    const toolItems = [
-      ...(Array.isArray(skill.compiledTools) ? skill.compiledTools : []),
-      ...(Array.isArray(skill.scriptFiles) ? skill.scriptFiles : [])
-    ];
-    return (
-      <div
-        key={`${skill.origin || 'external'}-${skill.folderName}`}
-        className={`p-2.5 rounded-lg border transition-all flex items-start justify-between gap-3 ${
-          hasConflict
-            ? 'bg-red-50/70 border-red-300'
-            : skill.enabled
-              ? 'bg-white border-gray-200'
-              : 'bg-gray-50/70 border-gray-200 opacity-60'
-        }`}
-      >
-        <div className="space-y-1 min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-xs text-gray-800">{skill.name}</span>
-            <span
-              className={`px-1.5 py-0.5 border rounded text-[10px] font-medium ${
-                hasConflict
-                  ? 'bg-red-100 border-red-300 text-red-700'
-                  : 'bg-gray-100 border-gray-200 text-gray-700'
-              }`}
-            >
-              {skill.kind || (skill.origin === 'internal' ? 'built-in' : 'custom')}
-            </span>
-          </div>
-          {hasConflict && (
-            <p className="text-[11px] text-red-700 font-medium leading-snug">{skill.conflictError}</p>
-          )}
-          {skill.description && (
-            <p className="text-[11px] text-gray-600 leading-snug">{skill.description}</p>
-          )}
-          {toolItems.length > 0 && (
-            <div className="flex flex-wrap gap-1 pt-0.5">
-              {toolItems.map((item) => (
-                <span
-                  key={item}
-                  className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-[10px] font-mono text-gray-700"
-                >
-                  {item}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-        <input
-          type="checkbox"
-          disabled={hasConflict}
-          checked={!hasConflict && Boolean(skill.enabled)}
-          onChange={(e) => onToggleSkill && onToggleSkill(skill.origin || 'external', skill.folderName, e.target.checked)}
-          className="mt-1 w-4 h-4 accent-black rounded cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-50"
-          title={hasConflict ? skill.conflictError : skill.enabled ? 'Disable skill' : 'Enable skill'}
-        />
-      </div>
-    );
-  };
-
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
       <div className="flex items-center justify-between border-b border-gray-100 pb-2">
         <div className="flex items-center gap-2 font-semibold text-gray-700">
-          <span>Skills & MCP Tools</span>
+          <span>Dynamic Tools & MCP</span>
         </div>
         <div className="flex items-center gap-1.5">
-          {onOpenSkillsFolder && (
+          {onOpenScriptsFolder && (
             <button
               type="button"
-              onClick={onOpenSkillsFolder}
+              onClick={onOpenScriptsFolder}
               className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-gray-300 text-gray-700 text-xs font-medium hover:bg-gray-100 active:scale-95 transition-all cursor-pointer"
             >
               <FolderOpen size={13} />
-              <span>Open Skills</span>
+              <span>Open Scripts</span>
             </button>
           )}
-          {onReloadSkills && (
+          {onReloadTools && (
             <button
               type="button"
-              onClick={onReloadSkills}
+              onClick={onReloadTools}
               className="p-1 rounded-md text-gray-500 hover:text-black hover:bg-black/5 active:rotate-180 transition-all cursor-pointer"
-              title="Reload skills"
+              title="Reload scripts"
             >
               <RefreshCw size={13} />
             </button>
@@ -108,32 +44,56 @@ export default function DynamicToolsSection({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <div className="text-xs font-semibold text-gray-700 text-left">
-          Internal Skills (Built-in)
-        </div>
-        {internalSkills.length === 0 ? (
-          <div className="p-3 bg-gray-50 border border-dashed border-gray-300 rounded-lg text-center text-xs text-gray-500">
-            No built-in skills loaded.
-          </div>
-        ) : (
-          <div className="space-y-2 text-justify">
-            {internalSkills.map(renderSkillCard)}
-          </div>
-        )}
+      <div className="p-2.5 bg-gray-50 border border-gray-200 rounded-lg text-[11px] text-justify text-gray-600 leading-relaxed">
+        <span className="font-semibold text-gray-800">On-Demand Activation: </span>
+        To keep context window light, custom scripts and MCP servers are only loaded into the prompt when explicitly mentioned (e.g. <code className="bg-white border border-gray-200 px-1 rounded font-mono text-gray-800">@pcinfo</code>) or when their trigger keywords are spoken via microphone.
       </div>
 
-      <div className="pt-2 border-t border-gray-100 space-y-2">
+      <div className="space-y-2">
         <div className="text-xs font-semibold text-gray-700 text-left">
-          External Skills (Custom)
+          Local Scripts
         </div>
-        {externalSkills.length === 0 ? (
+
+        {customTools.length === 0 ? (
           <div className="p-3 bg-gray-50 border border-dashed border-gray-300 rounded-lg text-center text-xs text-gray-500">
-            No custom skills installed in <code className="font-mono">ext_skills/</code> directory. Click <strong>Open Skills</strong> to add one.
+            No custom scripts found in <code className="font-mono">scripts/</code> directory.
           </div>
         ) : (
           <div className="space-y-2 text-justify">
-            {externalSkills.map(renderSkillCard)}
+            {customTools.map((tool) => (
+              <div
+                key={tool.folderName}
+                className={`p-2.5 rounded-lg border transition-all flex items-start justify-between gap-3 ${
+                  tool.enabled ? 'bg-white border-gray-200' : 'bg-gray-50/70 border-gray-200 opacity-60'
+                }`}
+              >
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-xs text-gray-800">{tool.name}</span>
+                    <span className="px-1.5 py-0.5 bg-black text-white rounded text-[10px] font-mono">
+                      {tool.mentionTag}
+                    </span>
+                    <span className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 text-gray-700 rounded text-[10px] font-medium">
+                      {tool.language}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 leading-snug">{tool.description}</p>
+                  {tool.keywords && tool.keywords.length > 0 && (
+                    <div className="text-[10px] text-gray-500">
+                      <span className="font-medium">Voice keywords: </span>
+                      <span className="font-mono">{tool.keywords.join(', ')}</span>
+                    </div>
+                  )}
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(tool.enabled)}
+                  onChange={(e) => onToggleScript && onToggleScript(tool.folderName, e.target.checked)}
+                  className="mt-1 w-4 h-4 accent-black rounded cursor-pointer shrink-0"
+                  title={tool.enabled ? "Disable script" : "Enable script"}
+                />
+              </div>
+            ))}
           </div>
         )}
       </div>
