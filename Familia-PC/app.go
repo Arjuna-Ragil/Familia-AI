@@ -7,6 +7,7 @@ import (
 
 	"Familia/internal"
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"Familia/internal/sense"
 	"Familia/internal/services"
 
@@ -45,6 +46,12 @@ func (a *App) SetProactiveService(proactiveService *services.ProactiveService) {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	internal.SetAppContext(ctx)
+
+	if workspaceDir, err := workspace.EnsureHomeDir(); err != nil {
+		log.Printf("[Workspace] Failed to initialize workspace folder: %v", err)
+	} else {
+		log.Printf("[Workspace] Workspace ready at: %s", workspaceDir)
+	}
 
 	if a.networkService != nil {
 		a.networkService.StartLifecycle(ctx)

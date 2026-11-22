@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+// default OS is windows
+
 func OpenFile(filePath string) error {
 	cleaned := filepath.Clean(strings.TrimSpace(filePath))
 	switch runtime.GOOS {
@@ -15,7 +17,7 @@ func OpenFile(filePath string) error {
 		return exec.Command("open", cleaned).Start()
 	case "linux":
 		return exec.Command("xdg-open", cleaned).Start()
-	default: // windows
+	default:
 		return exec.Command("cmd", "/c", "start", "", cleaned).Start()
 	}
 }
@@ -37,7 +39,7 @@ func OpenFolder(targetPath string) error {
 			dir = filepath.Dir(cleaned)
 		}
 		return exec.Command("xdg-open", dir).Start()
-	default: // windows
+	default:
 		if isDir {
 			return exec.Command("explorer", cleaned).Start()
 		}
@@ -62,7 +64,7 @@ func LaunchApp(appPathOrName string) error {
 			}
 		}
 		return exec.Command("xdg-open", trimmed).Start()
-	default: // windows
+	default:
 		return exec.Command("cmd", "/c", "start", "", trimmed).Start()
 	}
 }

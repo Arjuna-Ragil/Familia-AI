@@ -13,6 +13,8 @@ import (
 	"github.com/ledongthuc/pdf"
 )
 
+// Note: only .docx, .pdf, or plain-text file. Future format will be added later.
+
 func ExtractDocumentText(base64Data, fileName string, maxChars int) (string, error) {
 	if base64Data == "" {
 		return "", fmt.Errorf("empty document data")
@@ -24,8 +26,13 @@ func ExtractDocumentText(base64Data, fileName string, maxChars int) (string, err
 	if err != nil {
 		return "", fmt.Errorf("failed to decode base64 document: %w", err)
 	}
+	return ExtractDocumentBytesText(fileBytes, fileName, maxChars)
+}
+
+func ExtractDocumentBytesText(fileBytes []byte, fileName string, maxChars int) (string, error) {
 	ext := strings.ToLower(filepath.Ext(fileName))
 	var extracted string
+	var err error
 
 	switch ext {
 	case ".docx":

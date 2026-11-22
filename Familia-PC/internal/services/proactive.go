@@ -22,8 +22,6 @@ const (
 	proactiveMaxUnanswered    = 3
 )
 
-// ProactiveService orchestrates the Layer 2 zero-token gatekeeper, single-call LLM evaluation,
-// and dynamic snooze scheduling for background check-ins.
 type ProactiveService struct {
 	cfg             *internal.Config
 	followGlobalCfg bool
@@ -58,6 +56,7 @@ func NewProactiveService(cfg *internal.Config, chatService *ChatService, stateTr
 }
 
 // SetNowFunc overrides the clock source (used for unit testing).
+// remove for production
 func (s *ProactiveService) SetNowFunc(fn func() time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,6 +76,7 @@ func (s *ProactiveService) now() time.Time {
 }
 
 // SetEmitFunc overrides Wails event emission (used for unit testing).
+// remove for production
 func (s *ProactiveService) SetEmitFunc(fn func(event string, data any)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -91,18 +91,11 @@ func (s *ProactiveService) Start(ctx context.Context) {
 	go s.runLoop(ctx)
 }
 
-// NotifyConfigChanged wakes the background timer loop so updated interval or enable flags take effect immediately.
 func (s *ProactiveService) NotifyConfigChanged() {
 	select {
 	case s.wakeCh <- struct{}{}:
 	default:
 	}
-}
-
-// TriggerNow runs a single proactive cycle on demand (gatekeeper + LLM evaluation + optional ACT).
-func (s *ProactiveService) TriggerNow() (string, string, error) {
-	outcome, msg, _, err := s.runCycle()
-	return outcome, msg, err
 }
 
 func (s *ProactiveService) getConfig() *internal.Config {
@@ -171,7 +164,6 @@ func (s *ProactiveService) checkGuardrails() (sense.TemporalContext, string) {
 		return sensorCtx, "screen is locked"
 	}
 
-	// Reset unanswered ACT streak once physical input (mouse/keyboard) is observed after our last check-in.
 	lastInputAt := sensorCtx.Current.Timestamp.Add(-sensorCtx.Current.IdleDuration)
 	s.mu.Lock()
 	if s.unansweredActCount > 0 && !s.lastProactiveSpokeAt.IsZero() && !sensorCtx.Current.Timestamp.IsZero() && lastInputAt.After(s.lastProactiveSpokeAt) {
@@ -315,7 +307,6 @@ func (s *ProactiveService) runLoop(ctx context.Context) {
 
 	for {
 		if !s.isEnabled() {
-			// Pause timer while disabled until config changes or app shuts down.
 			timer.Stop()
 			select {
 			case <-ctx.Done():

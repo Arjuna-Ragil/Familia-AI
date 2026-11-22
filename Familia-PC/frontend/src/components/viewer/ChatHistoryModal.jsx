@@ -73,7 +73,7 @@ export default function ChatHistoryModal({
             const timeLabel = formatMessageTime(msg.timestamp);
             return (
             <div key={idx} className={`flex flex-col text-justify ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-              <span className="text-xs font-semibold text-gray-500 mb-1 flex items-center gap-1.5">
+              <span className={`text-xs font-semibold text-gray-500 mb-1 flex items-center gap-1.5 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
                 <span>{msg.role === 'user' ? (userName || 'You') : characterName}</span>
                 {timeLabel && <span className="text-[11px] font-normal text-gray-400">{timeLabel}</span>}
               </span>
