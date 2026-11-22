@@ -60,8 +60,6 @@ type Config struct {
 	WebcamEnabled            bool                       `json:"webcamEnabled"`
 	ProactiveEnabled         bool                       `json:"proactiveEnabled"`
 	ProactiveIntervalMinutes int                        `json:"proactiveIntervalMinutes"`
-	FocusFolder              string                     `json:"focusFolder"`
-	DisabledInternalSkills   []string                   `json:"disabledInternalSkills,omitempty"`
 }
 
 func (c *Config) GetAgentName() string {
@@ -289,66 +287,6 @@ func SaveConfig(newCfg *Config) error {
 	return nil
 }
 
-// GetFocusFolder returns the active focus folder path if config is loaded, or empty string otherwise.
-func GetFocusFolder() string {
-	configMu.RLock()
-	defer configMu.RUnlock()
-	if AppConfig == nil {
-		return ""
-	}
-	return strings.TrimSpace(AppConfig.FocusFolder)
-}
-
-// IsInternalSkillDisabled reports whether a built-in internal skill folder has been disabled in config.
-func IsInternalSkillDisabled(folderName string) bool {
-	target := strings.TrimSpace(folderName)
-	if target == "" {
-		return false
-	}
-	configMu.RLock()
-	defer configMu.RUnlock()
-	if AppConfig == nil {
-		return false
-	}
-	for _, d := range AppConfig.DisabledInternalSkills {
-		if strings.EqualFold(strings.TrimSpace(d), target) {
-			return true
-		}
-	}
-	return false
-}
-
-// SetInternalSkillEnabled persists an internal skill's enable/disable state inside Config.
-func SetInternalSkillEnabled(folderName string, enabled bool) error {
-	target := strings.TrimSpace(folderName)
-	if target == "" {
-		return fmt.Errorf("skill folder name cannot be empty")
-	}
-
-	cfg := GetConfig()
-	updated := make([]string, 0, len(cfg.DisabledInternalSkills)+1)
-	seen := false
-	for _, d := range cfg.DisabledInternalSkills {
-		clean := strings.TrimSpace(d)
-		if clean == "" {
-			continue
-		}
-		if strings.EqualFold(clean, target) {
-			if !enabled && !seen {
-				updated = append(updated, target)
-				seen = true
-			}
-			continue
-		}
-		updated = append(updated, clean)
-	}
-	if !enabled && !seen {
-		updated = append(updated, target)
-	}
-	cfg.DisabledInternalSkills = updated
-	return SaveConfig(cfg)
-}
-
 func GetConfig() *Config {
 	configMu.RLock()
 	if AppConfig != nil {
@@ -375,13 +313,7 @@ func (c *Config) BuildSystemPrompt() string {
 	appearance := strings.TrimSpace(c.Persona.Appearance)
 	rolePurpose := strings.TrimSpace(c.Persona.RolePurpose)
 	additional := strings.TrimSpace(c.Persona.AdditionalNotes)
-	focusFolder := strings.TrimSpace(c.FocusFolder)
 	configMu.RUnlock()
-
-	workspaceScopeDesc := "your default personal workspace at Documents/Familia"
-	if focusFolder != "" {
-		workspaceScopeDesc = fmt.Sprintf("an external Focus Folder at '%s' (temporary override for file tools)", focusFolder)
-	}
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "You are %s. I am %s.\n", charName, userName)
@@ -406,10 +338,9 @@ func (c *Config) BuildSystemPrompt() string {
 4. If the user asks you to look at them, see them, or check what is in front of the camera/webcam, use the capture_webcam tool. If webcam vision is disabled or fails, gently explain this to the user.
 5. If you don't know something or need fresh web information, use the web_search tool.
 6. When a document is attached, read its content carefully and answer questions, analyze it, or summarize it as requested.
-7. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, discover the familia-network skill via list_catalog/call_tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
-`)
-	fmt.Fprintf(&sb, "8. Your active workspace is currently %s. Only fundamental core tools (read_memory, take_screenshot, capture_webcam, web_search, select_focus_folder) are loaded upfront. Whenever the user asks for anything outside those core tools, ALWAYS call list_catalog() first to check available skills (internal & ext_skills/), inspect SKILL.md or tool/script files with read_catalog(), and execute via call_tool() — never claim you cannot perform a task before checking list_catalog(). Never claim you created, updated, edited, moved, or deleted a file unless you actually called the tool and received confirmation in this turn. Call select_focus_folder only when asked to switch or reset folders.\n", workspaceScopeDesc)
-	sb.WriteString(`9. For spoken chat responses, keep them concise (under 200 characters), plain text, and conversational.
+7. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, use the send_message_to_agent tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
+8. For spoken chat responses (what you speak aloud in the conversation), keep it concise (under 200 characters) and conversational.
+9. DO NOT use emojis, asterisks (*), or special markdown formatting in your conversational chat responses. Repeat, DO NOT USE EMOJIS, ASTERISKS, OR SPECIAL MARKDOWN FORMATTING IN YOUR CONVERSATIONAL CHAT RESPONSES.
 `)
 	fmt.Fprintf(&sb, "\nCurrent Local Date & Time: %s\n", time.Now().Format("2006-01-02 15:04 MST (Monday)"))
 	return sb.String()
