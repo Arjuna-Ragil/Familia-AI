@@ -2,6 +2,7 @@ package workspacecoding
 
 import (
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"encoding/json"
 )
 
@@ -24,7 +25,7 @@ func runReadWorkspaceFile(argumentsJSON string) string {
 		return "Error parsing read_workspace_file arguments: " + err.Error()
 	}
 	target := helpers.ResolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, args.Filename)
-	res, err := helpers.ReadWorkspaceFile(target, args.StartLine, args.EndLine)
+	res, err := workspace.ReadFile(target, args.StartLine, args.EndLine)
 	if err != nil {
 		return "Error reading workspace file: " + err.Error()
 	}

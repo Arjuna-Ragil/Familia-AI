@@ -2,6 +2,7 @@ package workspacecoding
 
 import (
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"encoding/json"
 )
 
@@ -25,7 +26,7 @@ func runEditWorkspaceFile(argumentsJSON string) string {
 		return "Error parsing edit_workspace_file arguments: " + err.Error()
 	}
 	targetPath := helpers.ResolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, args.Filename)
-	res, err := helpers.EditWorkspaceFile(targetPath, args.Target, args.Replacement, args.ReplaceAll)
+	res, err := workspace.EditFile(targetPath, args.Target, args.Replacement, args.ReplaceAll)
 	if err != nil {
 		return "Error editing workspace file: " + err.Error()
 	}

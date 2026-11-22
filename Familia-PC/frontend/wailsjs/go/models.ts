@@ -574,6 +574,11 @@ export namespace services {
 	
 	    }
 	}
+
+}
+
+export namespace skill {
+	
 	export class SkillMeta {
 	    folderName: string;
 	    name: string;

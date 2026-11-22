@@ -2,6 +2,7 @@ package workspacecoding
 
 import (
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"encoding/json"
 )
 
@@ -24,7 +25,7 @@ func runWriteWorkspaceFile(argumentsJSON string) string {
 		return "Error parsing write_workspace_file arguments: " + err.Error()
 	}
 	target := helpers.ResolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, args.Filename)
-	res, err := helpers.WriteWorkspaceFile(target, args.Content, args.Overwrite)
+	res, err := workspace.WriteFile(target, args.Content, args.Overwrite)
 	if err != nil {
 		return "Error writing workspace file: " + err.Error()
 	}

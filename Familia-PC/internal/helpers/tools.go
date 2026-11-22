@@ -3,6 +3,7 @@ package helpers
 import (
 	"Familia/internal"
 	"Familia/internal/dto"
+	"Familia/internal/helpers/workspace"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -18,6 +19,10 @@ import (
 	"github.com/kbinani/screenshot"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+func init() {
+	workspace.ExtractDocumentText = ExtractDocumentBytesText
+}
 
 type ToolHandlerFunc func(argumentsJSON string) string
 
@@ -220,7 +225,7 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 				return "Error parsing select_focus_folder arguments: " + err.Error()
 			}
 		}
-		res, err := SelectFocusFolder(args.Action)
+		res, err := workspace.SelectFocusFolder(args.Action)
 		if err != nil {
 			return "Error selecting focus folder: " + err.Error()
 		}

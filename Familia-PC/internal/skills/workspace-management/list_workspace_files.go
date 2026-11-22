@@ -2,7 +2,9 @@ package workspacecoding
 
 import (
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"encoding/json"
+	"log"
 	"strings"
 )
 
@@ -25,7 +27,10 @@ func runListWorkspaceFiles(argumentsJSON string) string {
 		}
 	}
 	target := helpers.ResolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, "")
-	res, err := helpers.ListWorkspaceFiles(target, args.MaxDepth)
+	
+	log.Printf("[list workspace] target: %s", target)
+
+	res, err := workspace.ListFiles(target, args.MaxDepth)
 	if err != nil {
 		return "Error listing workspace files: " + err.Error()
 	}

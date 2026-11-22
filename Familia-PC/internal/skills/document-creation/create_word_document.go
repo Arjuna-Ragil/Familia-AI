@@ -3,6 +3,7 @@ package worddocument
 import (
 	"Familia/internal"
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -66,7 +67,7 @@ func runCreateWordDocument(argumentsJSON string) string {
 		return "Error reading document response: " + err.Error()
 	}
 
-	targetDir, err := helpers.EnsureHomeWorkspaceDir()
+	targetDir, err := workspace.EnsureHomeDir()
 	if err != nil {
 		return "Error creating directory for documents: " + err.Error()
 	}

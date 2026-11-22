@@ -2,6 +2,7 @@ package workspacecoding
 
 import (
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"encoding/json"
 )
 
@@ -22,7 +23,7 @@ func runSearchWorkspace(argumentsJSON string) string {
 		return "Error parsing search_workspace arguments: " + err.Error()
 	}
 	scope := helpers.ResolveToolPathArg(args.Path, args.FilePath, args.FilepathAlias, "")
-	res, err := helpers.SearchWorkspace(args.Query, scope)
+	res, err := workspace.Search(args.Query, scope)
 	if err != nil {
 		return "Error searching workspace: " + err.Error()
 	}

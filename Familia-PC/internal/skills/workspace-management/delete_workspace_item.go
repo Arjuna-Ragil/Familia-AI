@@ -2,6 +2,7 @@ package workspacecoding
 
 import (
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"encoding/json"
 	"strings"
 )
@@ -23,7 +24,7 @@ func runDeleteWorkspaceItem(argumentsJSON string) string {
 	if len(args.Paths) == 0 && strings.TrimSpace(args.Path) != "" {
 		args.Paths = []string{args.Path}
 	}
-	res, err := helpers.DeleteWorkspaceItems(args.Paths)
+	res, err := workspace.DeleteItems(args.Paths)
 	if err != nil {
 		return "Error deleting workspace item(s): " + err.Error()
 	}

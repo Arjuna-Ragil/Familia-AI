@@ -3,8 +3,10 @@ package handlers
 import (
 	"Familia/internal"
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/workspace"
 	"Familia/internal/sense"
 	"Familia/internal/services"
+	"Familia/internal/services/skill"
 	"fmt"
 	"net/http"
 	"strings"
@@ -14,7 +16,7 @@ import (
 type SettingsHandler struct {
 	modelService       *services.ModelService
 	dynamicToolService *services.DynamicToolService
-	skillService       *services.SkillService
+	skillService       *skill.Service
 	stateTracker       *sense.StateTracker
 	proactiveService   *services.ProactiveService
 }
@@ -23,7 +25,7 @@ func NewSettingsHandler(modelService *services.ModelService) *SettingsHandler {
 	return &SettingsHandler{
 		modelService:       modelService,
 		dynamicToolService: services.GetDynamicToolService(),
-		skillService:       services.GetSkillService(),
+		skillService:       skill.GetService(),
 	}
 }
 
@@ -35,11 +37,11 @@ func (h *SettingsHandler) SetProactiveService(proactiveService *services.Proacti
 	h.proactiveService = proactiveService
 }
 
-func (h *SettingsHandler) GetSkills() ([]services.SkillMeta, error) {
+func (h *SettingsHandler) GetSkills() ([]skill.SkillMeta, error) {
 	return h.skillService.GetSkills(), nil
 }
 
-func (h *SettingsHandler) ToggleSkill(origin string, folderName string, enabled bool) ([]services.SkillMeta, error) {
+func (h *SettingsHandler) ToggleSkill(origin string, folderName string, enabled bool) ([]skill.SkillMeta, error) {
 	return h.skillService.ToggleSkill(origin, folderName, enabled)
 }
 
@@ -48,7 +50,7 @@ func (h *SettingsHandler) OpenSkillsFolder() error {
 }
 
 func (h *SettingsHandler) OpenWorkspaceFolder() error {
-	dir, err := helpers.EnsureWorkspaceDir()
+	dir, err := workspace.EnsureDir()
 	if err != nil {
 		return err
 	}
@@ -56,7 +58,7 @@ func (h *SettingsHandler) OpenWorkspaceFolder() error {
 }
 
 func (h *SettingsHandler) ResetFocusFolder() error {
-	_, err := helpers.SelectFocusFolder("reset")
+	_, err := workspace.SelectFocusFolder("reset")
 	return err
 }
 
