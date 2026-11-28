@@ -54,8 +54,9 @@ type Config struct {
 	TtsSid             int                        `json:"ttsSid"`
 	Persona            PersonaConfig              `json:"persona"`
 	MCPServers         map[string]MCPServerConfig `json:"mcpServers"`
-	AgentName          string                     `json:"agentName,omitempty"`
-	DeviceName         string                     `json:"deviceName,omitempty"`
+	AgentName                string                     `json:"agentName,omitempty"`
+	DeviceName               string                     `json:"deviceName,omitempty"`
+	P2PPort                  int                        `json:"p2pPort,omitempty"`
 	LlamaPath                string                     `json:"llamaPath,omitempty"`
 	WebcamEnabled            bool                       `json:"webcamEnabled"`
 	ProactiveEnabled         bool                       `json:"proactiveEnabled"`
@@ -96,6 +97,15 @@ func (c *Config) GetDeviceName() string {
 		return fmt.Sprintf("desktop-%s (%s)", osName, hostname)
 	}
 	return fmt.Sprintf("desktop-%s", osName)
+}
+
+const DefaultP2PPort = 47777
+
+func (c *Config) GetP2PPort() int {
+	if c != nil && c.P2PPort > 0 && c.P2PPort <= 65535 {
+		return c.P2PPort
+	}
+	return DefaultP2PPort
 }
 
 func (c *Config) GetUserName() string {
@@ -204,7 +214,8 @@ func LoadConfig() (*Config, error) {
 		SearchServerURL: getEnv("SEARCH_SERVER_URL", "http://localhost:8082"),
 		LlmServerURL:    getEnv("LLM_SERVER_URL", "http://localhost:8080/v1/chat/completions"),
 		LlmModel:        getEnv("LLM_MODEL", "gemma-4-E4B"),
-		TtsSid:                   0,
+		P2PPort:         DefaultP2PPort,
+		TtsSid:          0,
 		Persona:                  defaultPersona(),
 		MCPServers:               make(map[string]MCPServerConfig),
 		WebcamEnabled:            false,

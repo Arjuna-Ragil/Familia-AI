@@ -27,10 +27,15 @@ export function useSettingsLogic({
     return false;
   });
 
-  const { networkStatus, loadNetworkStatus, reconfigureNetwork } = useNetworkSettings({
+  const {
+    networkStatus,
+    loadNetworkStatus,
+    generateInvite,
+    pairWithInvite,
+    removePeer
+  } = useNetworkSettings({
     isOpen,
-    characterName: config.persona?.characterName,
-    baseServerUrl: config.baseServerUrl
+    characterName: config.persona?.characterName
   });
   const mcpAndTools = useMcpAndToolsSettings({ config, setConfig });
   const llamaRunner = useLlamaRunnerSettings({
@@ -53,7 +58,7 @@ export function useSettingsLogic({
     }
   });
   const llmModeSettings = useLlmModeSettings({ config, setConfig, llamaRunner });
-  const sectionSavers = useSectionSavers({ config, setConfig, onConfigSaved, reconfigureNetwork });
+  const sectionSavers = useSectionSavers({ config, setConfig, onConfigSaved, loadNetworkStatus });
   useVoiceAutoSave({
     voiceVolume,
     voicePitch,
@@ -202,6 +207,9 @@ export function useSettingsLogic({
     handleResetFocusFolder,
     networkStatus,
     loadNetworkStatus,
+    generateInvite,
+    pairWithInvite,
+    removePeer,
     ...mcpAndTools,
     ...llamaRunner,
     ...llmModeSettings,

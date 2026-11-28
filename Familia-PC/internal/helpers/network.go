@@ -3,21 +3,33 @@ package helpers
 import (
 	"Familia/internal/dto"
 	"bytes"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const (
-	MaxInboxBatchSize = 3
+	PeersFileName      = "p2p_peers.json"
+	InvitePrefix       = "familia-pair://"
+	InviteTTL          = 5 * time.Minute
+	MaxP2PMessageBytes = 32 * 1024
+	DefaultPingTimeout = 1500 * time.Millisecond
+	DefaultSendTimeout = 4 * time.Second
 )
+
+var peersFileMu sync.RWMutex
 
 func DetectDevicePlatform() string {
 	osName := runtime.GOOS
@@ -45,6 +57,7 @@ func GetDefaultAgentName(characterName string) string {
 	return "familia"
 }
 
+// GetTailscaleIP returns the first active Tailscale IPv4 address (100.64.0.0/10).
 func GetTailscaleIP() (string, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
@@ -91,67 +104,384 @@ func GetTailscaleIP() (string, error) {
 	return "", fmt.Errorf("didn't find Tailscale IP")
 }
 
-func RegisterAgent(serverURL, agentName, deviceName string) (string, error) {
-	tailscaleIP, err := GetTailscaleIP()
+// GenerateRandomToken generates a cryptographically random hex token.
+func GenerateRandomToken(numBytes int) (string, error) {
+	if numBytes <= 0 {
+		numBytes = 32
+	}
+	buf := make([]byte, numBytes)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("failed generating random token: %w", err)
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+// ConstantTimeEqual compares two non-empty secret strings in constant time.
+func ConstantTimeEqual(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+// ExtractBearerToken parses the bearer token from an HTTP Authorization header.
+func ExtractBearerToken(authHeader string) string {
+	trimmed := strings.TrimSpace(authHeader)
+	if len(trimmed) < 7 || !strings.EqualFold(trimmed[:7], "Bearer ") {
+		return ""
+	}
+	return strings.TrimSpace(trimmed[7:])
+}
+
+// EncodeInviteCode serializes an InvitePayload into a shareable familia-pair:// string.
+func EncodeInviteCode(payload dto.InvitePayload) (string, error) {
+	if payload.Version == 0 {
+		payload.Version = 1
+	}
+	raw, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
 	}
+	return InvitePrefix + base64.RawURLEncoding.EncodeToString(raw), nil
+}
 
-	payload := dto.AgentRegisterRequest{
-		Name:   agentName,
-		Device: deviceName,
-		IP:     tailscaleIP,
+// DecodeInviteCode parses and validates a familia-pair:// invite string.
+func DecodeInviteCode(raw string) (*dto.InvitePayload, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, fmt.Errorf("invite code cannot be empty")
+	}
+	if !strings.HasPrefix(trimmed, InvitePrefix) {
+		return nil, fmt.Errorf("invalid invite code format (must start with %s)", InvitePrefix)
 	}
 
-	bodyBytes, err := json.Marshal(payload)
+	encoded := strings.TrimPrefix(trimmed, InvitePrefix)
+	jsonBytes, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return "", err
+		jsonBytes, err = base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			return nil, fmt.Errorf("invalid invite code encoding: %w", err)
+		}
 	}
 
-	client := &http.Client{Timeout: 10 * time.Second}
-	endpoint := strings.TrimRight(serverURL, "/") + "/api/net/register"
-	resp, err := client.Post(endpoint, "application/json", bytes.NewBuffer(bodyBytes))
+	var payload dto.InvitePayload
+	if err := json.Unmarshal(jsonBytes, &payload); err != nil {
+		return nil, fmt.Errorf("invalid invite code payload: %w", err)
+	}
+	if strings.TrimSpace(payload.TailscaleIP) == "" || payload.Port <= 0 || payload.Port > 65535 {
+		return nil, fmt.Errorf("invite code contains invalid peer address")
+	}
+	if strings.TrimSpace(payload.AgentName) == "" || strings.TrimSpace(payload.Secret) == "" || payload.ExpiresAt <= 0 {
+		return nil, fmt.Errorf("invite code is missing required fields")
+	}
+	return &payload, nil
+}
+
+func normalizePeerID(agentName, tailscaleIP string, port int) string {
+	cleanAgent := strings.ToLower(strings.TrimSpace(agentName))
+	if cleanAgent == "" {
+		cleanAgent = "peer"
+	}
+	return fmt.Sprintf("%s@%s:%d", cleanAgent, strings.TrimSpace(tailscaleIP), port)
+}
+
+func resolvedPeersPath(path string) string {
+	if strings.TrimSpace(path) == "" {
+		return PeersFileName
+	}
+	return path
+}
+
+func readPeersLocked(path string) ([]dto.PeerConfig, error) {
+	data, err := os.ReadFile(resolvedPeersPath(path))
 	if err != nil {
-		return tailscaleIP, fmt.Errorf("failed to contact network server: %w", err)
+		if os.IsNotExist(err) {
+			return []dto.PeerConfig{}, nil
+		}
+		return nil, err
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return []dto.PeerConfig{}, nil
+	}
+	var peers []dto.PeerConfig
+	if err := json.Unmarshal(data, &peers); err != nil {
+		return nil, err
+	}
+	return peers, nil
+}
+
+func writePeersLocked(path string, peers []dto.PeerConfig) error {
+	if peers == nil {
+		peers = []dto.PeerConfig{}
+	}
+	data, err := json.MarshalIndent(peers, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(resolvedPeersPath(path), data, 0600)
+}
+
+// LoadPairedPeersFromFile reads paired peers from the given JSON store.
+func LoadPairedPeersFromFile(path string) ([]dto.PeerConfig, error) {
+	peersFileMu.RLock()
+	defer peersFileMu.RUnlock()
+	return readPeersLocked(path)
+}
+
+// UpsertPairedPeerInFile adds or updates a paired peer record keyed by ID or endpoint.
+func UpsertPairedPeerInFile(path string, peer dto.PeerConfig) error {
+	if strings.TrimSpace(peer.ID) == "" {
+		peer.ID = normalizePeerID(peer.AgentName, peer.TailscaleIP, peer.Port)
+	}
+	peer.AgentName = strings.TrimSpace(peer.AgentName)
+	peer.DeviceName = strings.TrimSpace(peer.DeviceName)
+	peer.TailscaleIP = strings.TrimSpace(peer.TailscaleIP)
+	if peer.PairedAt == "" {
+		peer.PairedAt = time.Now().Format(time.RFC3339)
+	}
+
+	peersFileMu.Lock()
+	defer peersFileMu.Unlock()
+
+	peers, err := readPeersLocked(path)
+	if err != nil {
+		return err
+	}
+
+	replaced := false
+	for i := range peers {
+		sameEndpoint := peers[i].TailscaleIP == peer.TailscaleIP && peers[i].Port == peer.Port
+		if peers[i].ID == peer.ID || sameEndpoint {
+			peers[i] = peer
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		peers = append(peers, peer)
+	}
+	return writePeersLocked(path, peers)
+}
+
+// RemovePairedPeerFromFile deletes a peer by ID or agent name.
+func RemovePairedPeerFromFile(path, peerID string) (bool, error) {
+	target := strings.TrimSpace(peerID)
+	if target == "" {
+		return false, fmt.Errorf("peer ID cannot be empty")
+	}
+
+	peersFileMu.Lock()
+	defer peersFileMu.Unlock()
+
+	peers, err := readPeersLocked(path)
+	if err != nil {
+		return false, err
+	}
+
+	filtered := make([]dto.PeerConfig, 0, len(peers))
+	removed := false
+	for _, p := range peers {
+		if p.ID == target || strings.EqualFold(p.AgentName, target) {
+			removed = true
+			continue
+		}
+		filtered = append(filtered, p)
+	}
+	if !removed {
+		return false, nil
+	}
+	return true, writePeersLocked(path, filtered)
+}
+
+// FindPeerByInboundTokenInFile returns the paired peer whose inbound token matches token.
+func FindPeerByInboundTokenInFile(path, token string) (*dto.PeerConfig, error) {
+	if strings.TrimSpace(token) == "" {
+		return nil, nil
+	}
+	peers, err := LoadPairedPeersFromFile(path)
+	if err != nil {
+		return nil, err
+	}
+	for i := range peers {
+		if ConstantTimeEqual(peers[i].InboundToken, token) {
+			match := peers[i]
+			return &match, nil
+		}
+	}
+	return nil, nil
+}
+
+// FindPeerByAgentNameInFile looks up a paired peer by agent name (case-insensitive) or peer ID.
+func FindPeerByAgentNameInFile(path, receiver string) (*dto.PeerConfig, []dto.PeerConfig, error) {
+	target := strings.TrimSpace(receiver)
+	peers, err := LoadPairedPeersFromFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range peers {
+		if strings.EqualFold(peers[i].AgentName, target) || peers[i].ID == target {
+			match := peers[i]
+			return &match, peers, nil
+		}
+	}
+	return nil, peers, nil
+}
+
+func peerBaseURL(ip string, port int) string {
+	return "http://" + net.JoinHostPort(strings.TrimSpace(ip), strconv.Itoa(port))
+}
+
+// ExchangePairInvite sends a pairing handshake to an inviting peer over Tailscale.
+func ExchangePairInvite(client *http.Client, invite dto.InvitePayload, selfAgent, selfDevice, selfIP string, selfPort int, tokenForSelf string) (*dto.P2PPairResponse, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 5 * time.Second}
+	}
+	reqBody := dto.P2PPairRequest{
+		Secret:       invite.Secret,
+		AgentName:    selfAgent,
+		DeviceName:   selfDevice,
+		TailscaleIP:  selfIP,
+		Port:         selfPort,
+		TokenForSelf: tokenForSelf,
+	}
+	raw, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, err
+	}
+
+	endpoint := peerBaseURL(invite.TailscaleIP, invite.Port) + "/p2p/pair"
+	resp, err := client.Post(endpoint, "application/json", bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("failed connecting to inviting peer (%s:%d): %w", invite.TailscaleIP, invite.Port, err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
 	}()
 
+	bodyBytes, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
-		return tailscaleIP, fmt.Errorf("registration failed (status %d): %s", resp.StatusCode, string(respBody))
+		return nil, fmt.Errorf("peer rejected pairing (status %d): %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
 	}
 
-	return tailscaleIP, nil
+	var pairResp dto.P2PPairResponse
+	if err := json.Unmarshal(bodyBytes, &pairResp); err != nil {
+		return nil, fmt.Errorf("invalid pairing response from peer: %w", err)
+	}
+	if !pairResp.OK || strings.TrimSpace(pairResp.TokenForPeer) == "" {
+		return nil, fmt.Errorf("peer returned incomplete pairing credentials")
+	}
+	return &pairResp, nil
 }
 
-func GetRegisteredAgents(serverURL string) ([]dto.AgentInfo, error) {
-	client := &http.Client{Timeout: 10 * time.Second}
-	endpoint := strings.TrimRight(serverURL, "/") + "/api/net/agents"
-	resp, err := client.Get(endpoint)
+// PingPeer checks real-time reachability and latency of a single paired peer.
+func PingPeer(client *http.Client, peer dto.PeerConfig) dto.PeerStatus {
+	status := dto.PeerStatus{
+		ID:          peer.ID,
+		AgentName:   peer.AgentName,
+		DeviceName:  peer.DeviceName,
+		TailscaleIP: peer.TailscaleIP,
+		Port:        peer.Port,
+		Status:      "offline",
+	}
+
+	if client == nil {
+		client = &http.Client{Timeout: DefaultPingTimeout}
+	}
+
+	endpoint := peerBaseURL(peer.TailscaleIP, peer.Port) + "/p2p/ping"
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read agent list: %w", err)
+		status.Error = err.Error()
+		return status
+	}
+	req.Header.Set("Authorization", "Bearer "+peer.OutboundToken)
+
+	start := time.Now()
+	resp, err := client.Do(req)
+	latency := time.Since(start).Milliseconds()
+	if err != nil {
+		status.Error = err.Error()
+		return status
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+	_, _ = io.Copy(io.Discard, resp.Body)
+
+	if resp.StatusCode == http.StatusOK {
+		status.Status = "online"
+		status.LatencyMs = latency
+		return status
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		status.Error = "unauthorized (peer may have unpaired)"
+		return status
+	}
+	status.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+	return status
+}
+
+// CheckAllPeersStatus pings all paired peers concurrently and returns their statuses in order.
+func CheckAllPeersStatus(client *http.Client, peers []dto.PeerConfig) []dto.PeerStatus {
+	results := make([]dto.PeerStatus, len(peers))
+	if len(peers) == 0 {
+		return results
+	}
+
+	var wg sync.WaitGroup
+	for i := range peers {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			results[idx] = PingPeer(client, peers[idx])
+		}(i)
+	}
+	wg.Wait()
+	return results
+}
+
+// SendP2PMessageToPeer directly delivers a prompt message to a paired peer (fail-fast, no offline queue).
+func SendP2PMessageToPeer(client *http.Client, peer dto.PeerConfig, content string) (string, error) {
+	if client == nil {
+		client = &http.Client{Timeout: DefaultSendTimeout}
+	}
+
+	payload := dto.P2PMessageRequest{Content: content}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal P2P message: %w", err)
+	}
+
+	endpoint := peerBaseURL(peer.TailscaleIP, peer.Port) + "/p2p/message"
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+peer.OutboundToken)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Sprintf("Failed to send message: agent '%s' (%s:%d) is offline or unreachable.", peer.AgentName, peer.TailscaleIP, peer.Port), nil
 	}
 	defer func() {
 		_ = resp.Body.Close()
 	}()
 
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fmt.Sprintf("Failed to send message: agent '%s' rejected authentication token (this device may have been unpaired).", peer.AgentName), nil
+	}
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("server return an error (status %d): %s", resp.StatusCode, string(respBody))
+		return fmt.Sprintf("Failed to send message: agent '%s' returned status %d (%s).", peer.AgentName, resp.StatusCode, strings.TrimSpace(string(bodyBytes))), nil
 	}
 
-	var data dto.AgentsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return nil, fmt.Errorf("failed to read agent list response: %w", err)
-	}
-
-	return data.Agents, nil
+	return fmt.Sprintf("Message delivered directly to agent '%s' (%s:%d) [status: online].", peer.AgentName, peer.TailscaleIP, peer.Port), nil
 }
 
-func SendMessageToAgent(serverURL, sender, receiver, content string) (string, error) {
-	receiverClean := strings.TrimSpace(strings.ToLower(receiver))
+// SendP2PMessageFromFile validates inputs, looks up the peer in peersPath, and sends the direct message.
+func SendP2PMessageFromFile(peersPath string, client *http.Client, selfAgent, receiver, content string) (string, error) {
+	receiverClean := strings.TrimSpace(receiver)
 	contentClean := strings.TrimSpace(content)
 
 	if receiverClean == "" {
@@ -160,154 +490,49 @@ func SendMessageToAgent(serverURL, sender, receiver, content string) (string, er
 	if contentClean == "" {
 		return "", fmt.Errorf("content cannot be empty")
 	}
-	if strings.EqualFold(receiverClean, sender) {
-		return "", fmt.Errorf("cannot send network message to self (%s)", sender)
+	if selfAgent != "" && strings.EqualFold(receiverClean, selfAgent) {
+		return "", fmt.Errorf("cannot send network message to self (%s)", selfAgent)
 	}
 
-	agents, err := GetRegisteredAgents(serverURL)
+	matchedPeer, allPeers, err := FindPeerByAgentNameInFile(peersPath, receiverClean)
 	if err != nil {
-		return "", fmt.Errorf("failed to check agent list: %w", err)
+		return "", fmt.Errorf("failed reading paired peers: %w", err)
 	}
-
-	var matchedAgent *dto.AgentInfo
-	var availableNames []string
-
-	for i := range agents {
-		ag := agents[i]
-		if !strings.EqualFold(ag.Name, sender) {
-			availableNames = append(availableNames, fmt.Sprintf("%s (%s)", ag.Name, ag.Status))
+	if matchedPeer == nil {
+		if len(allPeers) == 0 {
+			return fmt.Sprintf("Failed to send message: Agent '%s' is not paired, and no paired peers exist yet. Pair devices in Settings > Familia Network first.", receiverClean), nil
 		}
-		if strings.EqualFold(ag.Name, receiverClean) {
-			matchedAgent = &ag
+		names := make([]string, 0, len(allPeers))
+		for _, p := range allPeers {
+			names = append(names, fmt.Sprintf("%s (%s:%d)", p.AgentName, p.TailscaleIP, p.Port))
 		}
+		return fmt.Sprintf("Failed to send message: Agent '%s' is not in paired peers. Paired agents: %s.", receiverClean, strings.Join(names, ", ")), nil
 	}
 
-	if matchedAgent == nil {
-		if len(availableNames) == 0 {
-			return fmt.Sprintf("Failed to send message: Agent '%s' is not on the list, and no other agent is listed in this familia network right now.", receiver), nil
-		}
-		return fmt.Sprintf("Falied to send message: Agent '%s' is not found on this familia network. The agents that are currently registered: %s.", receiver, strings.Join(availableNames, ", ")), nil
-	}
-
-	reqPayload := dto.SendMessageRequest{
-		Sender:   sender,
-		Receiver: matchedAgent.Name,
-		Content:  contentClean,
-	}
-	reqBytes, err := json.Marshal(reqPayload)
-	if err != nil {
-		return "", fmt.Errorf("failed to create message payload: %w", err)
-	}
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	endpoint := strings.TrimRight(serverURL, "/") + "/api/net/messages"
-	resp, err := client.Post(endpoint, "application/json", bytes.NewBuffer(reqBytes))
-	if err != nil {
-		return "", fmt.Errorf("failed to send message to network server: %w", err)
-	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	bodyBytes, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("server rejected message (status %d): %s", resp.StatusCode, string(bodyBytes))
-	}
-
-	var sendResp dto.SendMessageResponse
-	_ = json.Unmarshal(bodyBytes, &sendResp)
-
-	if matchedAgent.Status == "online" || sendResp.Data.Status == "read" {
-		return fmt.Sprintf("Message successfully sent and delivered in real-time to agent '%s' (status: online).", matchedAgent.Name), nil
-	}
-
-	return fmt.Sprintf("Message successfully sent to '%s's inbox. Note: '%s' is currently offline, so the message is queued and will be read when '%s' comes online.", matchedAgent.Name, matchedAgent.Name, matchedAgent.Name), nil
+	return SendP2PMessageToPeer(client, *matchedPeer, contentClean)
 }
 
-func FetchInboxMessages(serverURL, receiver string) ([]dto.NetworkMessage, error) {
-	client := &http.Client{Timeout: 10 * time.Second}
-	endpoint := fmt.Sprintf("%s/api/net/messages?receiver=%s", strings.TrimRight(serverURL, "/"), url.QueryEscape(receiver))
-
-	resp, err := client.Get(endpoint)
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch inbox messages: %w", err)
-	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("server return an error while fetching inbox (status %d): %s", resp.StatusCode, string(respBody))
-	}
-
-	var inboxResp dto.InboxResponse
-	if err := json.NewDecoder(resp.Body).Decode(&inboxResp); err != nil {
-		return nil, fmt.Errorf("failed to read inbox response: %w", err)
-	}
-
-	return inboxResp.Messages, nil
+// SendP2PMessage sends a direct P2P message using the default peer store file.
+func SendP2PMessage(selfAgent, receiver, content string) (string, error) {
+	return SendP2PMessageFromFile(PeersFileName, nil, selfAgent, receiver, content)
 }
 
-func ChunkNetworkMessages(messages []dto.NetworkMessage, maxBatchSize int) [][]dto.NetworkMessage {
-	if maxBatchSize <= 0 {
-		maxBatchSize = MaxInboxBatchSize
-	}
-	if len(messages) == 0 {
-		return nil
+// FormatIncomingPeerPrompt wraps an incoming direct P2P message into a chat prompt and concise UI label.
+func FormatIncomingPeerPrompt(senderAgent, content, timestamp, optionalUserName string) (string, string) {
+	targetUser := strings.TrimSpace(optionalUserName)
+	if targetUser == "" {
+		targetUser = "User"
 	}
 
-	var chunks [][]dto.NetworkMessage
-	for i := 0; i < len(messages); i += maxBatchSize {
-		end := i + maxBatchSize
-		if end > len(messages) {
-			end = len(messages)
-		}
-		chunks = append(chunks, messages[i:end])
+	timeInfo := ""
+	if strings.TrimSpace(timestamp) != "" {
+		timeInfo = fmt.Sprintf(" (%s)", strings.TrimSpace(timestamp))
 	}
-	return chunks
+
+	prompt := fmt.Sprintf(
+		"[Incoming Network Message from sister agent '%s'%s]:\n\"%s\"\n\nPlease inform %s about this message from %s, or execute the task if %s asked you to do something, then respond concisely.",
+		senderAgent, timeInfo, content, targetUser, senderAgent, senderAgent,
+	)
+	displayLabel := fmt.Sprintf("[%s]: %s", senderAgent, content)
+	return prompt, displayLabel
 }
-
-func FormatChunkPrompt(chunk []dto.NetworkMessage, batchIndex, totalBatches int, optionalUserName ...string) (string, string) {
-	if len(chunk) == 0 {
-		return "", ""
-	}
-
-	targetUser := "User"
-	if len(optionalUserName) > 0 && strings.TrimSpace(optionalUserName[0]) != "" {
-		targetUser = strings.TrimSpace(optionalUserName[0])
-	}
-
-	if len(chunk) == 1 && totalBatches <= 1 {
-		msg := chunk[0]
-		timeInfo := ""
-		if msg.CreatedAt != "" {
-			timeInfo = fmt.Sprintf(" (%s)", msg.CreatedAt)
-		}
-		prompt := fmt.Sprintf(
-			"[Incoming Network Message from sister agent '%s'%s]:\n\"%s\"\n\nPlease inform %s about this message from %s, or execute the task if %s asked you to do something, then respond concisely.",
-			msg.Sender, timeInfo, msg.Content, targetUser, msg.Sender, msg.Sender,
-		)
-		displayLabel := fmt.Sprintf("[%s]: %s", msg.Sender, msg.Content)
-		return prompt, displayLabel
-	}
-
-	var sb strings.Builder
-	var displaySb strings.Builder
-
-	fmt.Fprintf(&sb, "[Pending Inbox Messages - Batch %d of %d (%d messages received while you were offline)]:\n", batchIndex, totalBatches, len(chunk))
-	fmt.Fprintf(&displaySb, "Inbox (Batch %d/%d):\n", batchIndex, totalBatches)
-
-	for i, msg := range chunk {
-		timeInfo := ""
-		if msg.CreatedAt != "" {
-			timeInfo = fmt.Sprintf(" [%s]", msg.CreatedAt)
-		}
-		fmt.Fprintf(&sb, "%d. From '%s'%s: \"%s\"\n", i+1, msg.Sender, timeInfo, msg.Content)
-		fmt.Fprintf(&displaySb, "%d. [%s]: %s\n", i+1, msg.Sender, msg.Content)
-	}
-
-	fmt.Fprintf(&sb, "\nPlease summarize and address these messages for %s clearly and concisely (or execute any requested tool actions).", targetUser)
-	return sb.String(), strings.TrimSpace(displaySb.String())
-}
-

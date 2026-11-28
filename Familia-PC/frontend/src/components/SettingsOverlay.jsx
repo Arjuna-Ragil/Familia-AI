@@ -65,6 +65,9 @@ export default function SettingsOverlay({
     handleResetFocusFolder,
     networkStatus,
     loadNetworkStatus,
+    generateInvite,
+    pairWithInvite,
+    removePeer,
     llamaConfig,
     llamaStatus,
     llamaDetected,
@@ -280,6 +283,9 @@ export default function SettingsOverlay({
               <NetworkSection
                 networkStatus={networkStatus}
                 onRefresh={loadNetworkStatus}
+                onGenerateInvite={generateInvite}
+                onPairWithInvite={pairWithInvite}
+                onRemovePeer={removePeer}
               />
             </>
           )}
