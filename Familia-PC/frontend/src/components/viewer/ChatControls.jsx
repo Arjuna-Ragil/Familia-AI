@@ -152,12 +152,12 @@ export default function ChatControls({
         <label
           className={`shrink-0 flex items-center justify-center w-9 h-9 rounded-full cursor-pointer text-gray-600 hover:text-gray-900 hover:bg-black/5 active:scale-95 transition-all ${state.isLoading || state.isTyping ? 'opacity-50 pointer-events-none' : ''
             }`}
-          title="Add image or document (.png, .jpg, .docx, .pdf, .txt, .md)"
+          title="Add image or document (.png, .jpg, .docx, .pdf, .pptx, .xlsx, .txt, .md)"
         >
           <Plus size={20} className="stroke-[2.5]" />
           <input
             type="file"
-            accept="image/*,.docx,.pdf,.txt,.md,.json,.csv,.log,.yaml"
+            accept="image/*,.docx,.pdf,.pptx,.xlsx,.txt,.md,.json,.csv,.log,.yaml"
             onChange={onFileChange}
             className="hidden"
             disabled={state.isLoading || state.isTyping}

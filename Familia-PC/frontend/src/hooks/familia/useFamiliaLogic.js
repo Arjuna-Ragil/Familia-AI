@@ -30,6 +30,11 @@ export function useFamiliaLogic() {
     }
   });
 
+  const buildWailsHistory = (history) => history.map(msg => ({
+    role: msg.role === 'familia' ? 'assistant' : 'user',
+    content: msg.llmContent || msg.content
+  }));
+
   const sendMessage = async (text) => {
     if (!text || !text.trim() || isLoading) return;
 
@@ -43,8 +48,10 @@ export function useFamiliaLogic() {
 
     const docBase64 = docToSend?.base64 || "";
     const docName = docToSend?.name || "";
+    const turnId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     setChatHistory(prev => [...prev, {
+      id: turnId,
       role: 'user',
       content: text,
       timestamp: Date.now(),
@@ -56,12 +63,20 @@ export function useFamiliaLogic() {
     typewriter.clearText();
 
     try {
-      const wailsHistory = chatHistory.map(msg => ({
-        role: msg.role === 'familia' ? 'assistant' : 'user',
-        content: msg.content
-      }));
+      const wailsHistory = buildWailsHistory(chatHistory);
+      const res = await window.go.handlers.ChatHandler.FetchLLM(text, imageToSend, docBase64, docName, wailsHistory);
+      const reply = typeof res === 'string' ? res : res?.reply;
 
-      const reply = await window.go.handlers.ChatHandler.FetchLLM(text, imageToSend, docBase64, docName, wailsHistory);
+      if (res && typeof res === 'object') {
+        if (res.llmUserContent) {
+          setChatHistory(prev => prev.map(m =>
+            m.id === turnId ? { ...m, llmContent: res.llmUserContent } : m
+          ));
+        }
+        if (res.usage) {
+          console.debug('[Chat Usage]', res.usage);
+        }
+      }
 
       if (reply) {
         const fileAttached = fileListener.pendingFileRef.current;
@@ -109,12 +124,9 @@ export function useFamiliaLogic() {
     typewriter.clearText();
 
     try {
-      const wailsHistory = chatHistory.map(msg => ({
-        role: msg.role === 'familia' ? 'assistant' : 'user',
-        content: msg.content
-      }));
-
-      const reply = await window.go.handlers.ChatHandler.FetchLLM(item.prompt, "", "", "", wailsHistory);
+      const wailsHistory = buildWailsHistory(chatHistory);
+      const res = await window.go.handlers.ChatHandler.FetchLLM(item.prompt, "", "", "", wailsHistory);
+      const reply = typeof res === 'string' ? res : res?.reply;
 
       if (reply) {
         const fileAttached = fileListener.pendingFileRef.current;

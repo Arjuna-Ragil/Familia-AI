@@ -19,7 +19,15 @@ import (
 	"time"
 )
 
-const MaxRecentHistory = 6
+const (
+	MaxRecentHistory          = 6
+	MaxRetainedDocHistory     = 2
+	MaxRetainedDocHistoryChar = 100000
+
+	docHeaderPrefix = "[Attached Document: "
+	docContentStart = "--- Document Content ---"
+	docContentEnd   = "--- End Document Content ---"
+)
 
 var (
 	mdBulletRe     = regexp.MustCompile(`(?m)^([ \t]*)\*[ \t]+`)
@@ -34,6 +42,7 @@ type ChatService struct {
 	cfg             *internal.Config
 	followGlobalCfg bool
 	stateTracker    *sense.StateTracker
+	httpClient      *http.Client
 	historyMu       sync.RWMutex
 	recentHistory   []dto.Message
 }
@@ -64,10 +73,82 @@ func (s *ChatService) getConfig() *internal.Config {
 	return s.cfg
 }
 
+// parseDocumentBlock parses a formatted document block created by FetchLLM.
+// It returns the document name, the end offset of the document block (right after docContentEnd), and whether a valid block was found.
+func parseDocumentBlock(content string) (docName string, bodyLen int, blockEnd int, ok bool) {
+	if !strings.HasPrefix(content, docHeaderPrefix) {
+		return "", 0, 0, false
+	}
+	headerEnd := strings.Index(content, "]\n"+docContentStart+"\n")
+	if headerEnd < len(docHeaderPrefix) {
+		return "", 0, 0, false
+	}
+	docName = content[len(docHeaderPrefix):headerEnd]
+	bodyStart := headerEnd + len("]\n"+docContentStart+"\n")
+	endMarkerRel := strings.Index(content[bodyStart:], "\n"+docContentEnd)
+	if endMarkerRel < 0 {
+		return "", 0, 0, false
+	}
+	blockEnd = bodyStart + endMarkerRel + len("\n"+docContentEnd)
+	return docName, endMarkerRel, blockEnd, true
+}
+
+func replaceDocumentBlock(content, replacementBlock string) string {
+	_, _, blockEnd, ok := parseDocumentBlock(content)
+	if !ok {
+		return content
+	}
+	rest := strings.TrimLeft(content[blockEnd:], "\r\n")
+	if rest == "" {
+		return replacementBlock
+	}
+	return replacementBlock + "\n\n" + rest
+}
+
+func applyDocumentHistoryBudget(history []dto.Message, maxDocs, maxChars int) ([]dto.Message, int, int) {
+	out := make([]dto.Message, len(history))
+	copy(out, history)
+
+	retainedDocs := 0
+	retainedChars := 0
+	for i := len(out) - 1; i >= 0; i-- {
+		if out[i].Role != "user" {
+			continue
+		}
+		text, ok := out[i].Content.(string)
+		if !ok {
+			continue
+		}
+		docName, bodyLen, _, hasDoc := parseDocumentBlock(text)
+		if !hasDoc {
+			continue
+		}
+
+		if retainedDocs < maxDocs && retainedChars+bodyLen <= maxChars {
+			retainedDocs++
+			retainedChars += bodyLen
+			continue
+		}
+
+		out[i].Content = replaceDocumentBlock(
+			text,
+			fmt.Sprintf("[Attached Document: %s]\n[Previously attached document '%s' omitted to stay within context budget]", docName, docName),
+		)
+	}
+	return out, retainedDocs, retainedChars
+}
+
 func (s *ChatService) updateRecentHistory(chatHistory []dto.Message, userPrompt, assistantReply string) {
 	combined := make([]dto.Message, 0, len(chatHistory)+2)
 	for _, m := range chatHistory {
 		if m.Role == "user" || m.Role == "assistant" {
+			if m.Role == "user" {
+				if text, ok := m.Content.(string); ok {
+					if docName, _, _, hasDoc := parseDocumentBlock(text); hasDoc {
+						m.Content = replaceDocumentBlock(text, fmt.Sprintf("[Attached Document: %s] (content omitted in proactive summary)", docName))
+					}
+				}
+			}
 			combined = append(combined, m)
 		}
 	}
@@ -84,6 +165,13 @@ func (s *ChatService) updateRecentHistory(chatHistory []dto.Message, userPrompt,
 	s.historyMu.Lock()
 	s.recentHistory = combined
 	s.historyMu.Unlock()
+}
+
+func (s *ChatService) getHTTPClient() *http.Client {
+	if s.httpClient != nil {
+		return s.httpClient
+	}
+	return &http.Client{Timeout: 3 * time.Minute}
 }
 
 func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error) {
@@ -108,7 +196,7 @@ func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error
 		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(apiKey))
 	}
 
-	client := &http.Client{Timeout: 3 * time.Minute}
+	client := s.getHTTPClient()
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("connection failed to %s: %w", endpointURL, err)
@@ -203,12 +291,88 @@ func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result stri
 	return append(messages, imageMessage)
 }
 
+func accumulateUsage(total **dto.LLMUsage, step *dto.LLMUsage) {
+	if step == nil {
+		return
+	}
+	if *total == nil {
+		*total = &dto.LLMUsage{}
+	}
+	(*total).PromptTokens += step.PromptTokens
+	(*total).CompletionTokens += step.CompletionTokens
+	(*total).TotalTokens += step.TotalTokens
+	if step.PromptTokensDetails != nil {
+		if (*total).PromptTokensDetails == nil {
+			(*total).PromptTokensDetails = &dto.PromptTokensDetails{}
+		}
+		(*total).PromptTokensDetails.CachedTokens += step.PromptTokensDetails.CachedTokens
+	}
+}
+
+func estimateMessageChars(msg dto.Message) int {
+	switch v := msg.Content.(type) {
+	case string:
+		return len(v)
+	case []dto.MultimodalContent:
+		total := 0
+		for _, item := range v {
+			total += len(item.Text)
+			if item.ImageURL != nil {
+				if len(item.ImageURL.URL) <= 256 {
+					total += len(item.ImageURL.URL)
+				} else {
+					total += 128
+				}
+			}
+		}
+		return total
+	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return 0
+		}
+		return len(b)
+	}
+}
+
+func estimateMessagesTokens(messages []dto.Message) int {
+	chars := 0
+	for _, m := range messages {
+		chars += estimateMessageChars(m)
+	}
+	if chars == 0 {
+		return 0
+	}
+	return (chars + 3) / 4
+}
+
 func (s *ChatService) runToolLoop(payload dto.LLMRequest, maxSteps int, allowDynamicTools bool) (string, error) {
+	reply, _, err := s.runToolLoopWithUsage(payload, maxSteps, allowDynamicTools)
+	return reply, err
+}
+
+func (s *ChatService) runToolLoopWithUsage(payload dto.LLMRequest, maxSteps int, allowDynamicTools bool) (string, *dto.LLMUsage, error) {
+	var totalUsage *dto.LLMUsage
 	sentSkills := make(map[string]bool)
 	for step := 1; step <= maxSteps; step++ {
+		stepStart := time.Now()
 		resp, err := s.doRequest(payload)
 		if err != nil {
-			return "", err
+			return "", totalUsage, err
+		}
+		elapsedMs := time.Since(stepStart).Milliseconds()
+		accumulateUsage(&totalUsage, resp.Usage)
+
+		if resp.Usage != nil {
+			cached := 0
+			if resp.Usage.PromptTokensDetails != nil {
+				cached = resp.Usage.PromptTokensDetails.CachedTokens
+			}
+			log.Printf("[LLM Usage] step=%d model=%s prompt_tokens=%d cached_tokens=%d completion_tokens=%d total_tokens=%d elapsed_ms=%d",
+				step, payload.Model, resp.Usage.PromptTokens, cached, resp.Usage.CompletionTokens, resp.Usage.TotalTokens, elapsedMs)
+		} else {
+			log.Printf("[LLM Usage] step=%d model=%s usage=unavailable est_prompt_tokens=%d elapsed_ms=%d",
+				step, payload.Model, estimateMessagesTokens(payload.Messages), elapsedMs)
 		}
 
 		responseMsg := resp.Choices[0].Message
@@ -253,14 +417,14 @@ func (s *ChatService) runToolLoop(payload dto.LLMRequest, maxSteps int, allowDyn
 		}
 
 		if str, ok := responseMsg.Content.(string); ok {
-			return str, nil
+			return str, totalUsage, nil
 		}
-		return "Received non-text response", nil
+		return "Received non-text response", totalUsage, nil
 	}
-	return "", fmt.Errorf("max steps reached without final response")
+	return "", totalUsage, fmt.Errorf("max steps reached without final response")
 }
 
-func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64 string, documentName string, chatHistory []dto.Message) (string, error) {
+func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64 string, documentName string, chatHistory []dto.Message) (dto.ChatResponse, error) {
 	if s.stateTracker != nil {
 		s.stateTracker.MarkUserChatActivity()
 	}
@@ -268,12 +432,15 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 	cfg := s.getConfig()
 	systemPrompt := cfg.BuildSystemPrompt()
 
+	budgetedHistory, retainedDocs, retainedDocChars := applyDocumentHistoryBudget(chatHistory, MaxRetainedDocHistory, MaxRetainedDocHistoryChar)
+
 	messages := []dto.Message{
 		{Role: "system", Content: systemPrompt},
 	}
-	messages = append(messages, chatHistory...)
+	messages = append(messages, budgetedHistory...)
 
 	userPromptText := prompt
+	var llmUserContent string
 	if documentBase64 != "" {
 		if documentName == "" {
 			documentName = "document"
@@ -288,6 +455,7 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 			}
 			userPromptText = fmt.Sprintf("[Attached Document: %s]\n--- Document Content ---\n%s\n--- End Document Content ---\n\n%s", documentName, docText, userPromptText)
 		}
+		llmUserContent = userPromptText
 	}
 
 	baseTools := loadBaseTools()
@@ -318,16 +486,30 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 		Tools:    tools,
 	}
 
-	log.Printf("[payload]: %s, %s", string(payload.Model), payload.Messages)
+	historyChars := 0
+	for _, m := range budgetedHistory {
+		historyChars += estimateMessageChars(m)
+	}
+	toolsChars := 0
+	if toolsBytes, err := json.Marshal(tools); err == nil {
+		toolsChars = len(toolsBytes)
+	}
+	totalInputChars := len(systemPrompt) + historyChars + len(userPromptText) + toolsChars
+	log.Printf("[Chat Payload] model=%s msgs=%d sys_chars=%d history_msgs=%d history_chars=%d docs=%d doc_chars=%d prompt_chars=%d tools=%d est_input_tokens=%d",
+		activeModel, len(messages), len(systemPrompt), len(budgetedHistory), historyChars, retainedDocs, retainedDocChars, len(userPromptText), len(tools), (totalInputChars+3)/4)
 
-	reply, err := s.runToolLoop(payload, 10, true)
+	reply, usage, err := s.runToolLoopWithUsage(payload, 10, true)
 	if err != nil {
-		return "", err
+		return dto.ChatResponse{}, err
 	}
 
 	reply = SanitizeSpokenReply(reply)
-	s.updateRecentHistory(chatHistory, prompt, reply)
-	return reply, nil
+	s.updateRecentHistory(budgetedHistory, prompt, reply)
+	return dto.ChatResponse{
+		Reply:          reply,
+		LLMUserContent: llmUserContent,
+		Usage:          usage,
+	}, nil
 }
 
 func isEmojiRune(r rune) bool {
