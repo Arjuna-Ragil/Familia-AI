@@ -43,10 +43,28 @@ type ToolCall struct {
 	} `json:"function"`
 }
 
+type PromptTokensDetails struct {
+	CachedTokens int `json:"cached_tokens,omitempty"`
+}
+
+type LLMUsage struct {
+	PromptTokens        int                  `json:"prompt_tokens"`
+	CompletionTokens    int                  `json:"completion_tokens"`
+	TotalTokens         int                  `json:"total_tokens"`
+	PromptTokensDetails *PromptTokensDetails `json:"prompt_tokens_details,omitempty"`
+}
+
 type LLMResponse struct {
-	Choices []Choice `json:"choices"`
+	Choices []Choice  `json:"choices"`
+	Usage   *LLMUsage `json:"usage,omitempty"`
 }
 
 type Choice struct {
 	Message Message `json:"message"`
+}
+
+type ChatResponse struct {
+	Reply          string    `json:"reply"`
+	LLMUserContent string    `json:"llmUserContent,omitempty"`
+	Usage          *LLMUsage `json:"usage,omitempty"`
 }

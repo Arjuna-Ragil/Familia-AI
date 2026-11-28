@@ -15,7 +15,7 @@ func shouldSkipDir(name string) bool {
 }
 
 func isDocumentExt(ext string) bool {
-	return ext == ".docx" || ext == ".pdf"
+	return ext == ".docx" || ext == ".pdf" || ext == ".pptx" || ext == ".xlsx"
 }
 
 func isBinaryBytes(sample []byte) bool {
@@ -48,7 +48,7 @@ func validatePlainTextWriteExt(relativePath string) error {
 		return fmt.Errorf("for .docx files, use create_word_document instead of plain-text workspace tools")
 	}
 	switch ext {
-	case ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".exe", ".dll", ".zip", ".bin", ".vrm", ".fbx":
+	case ".pdf", ".pptx", ".xlsx", ".ppt", ".xls", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".exe", ".dll", ".zip", ".bin", ".vrm", ".fbx":
 		return fmt.Errorf("cannot write or edit binary/document format '%s' as plain text", ext)
 	}
 	return nil
