@@ -1,0 +1,12 @@
+[
+  {
+    "id": "clara@100.90.167.48:47777",
+    "agentName": "clara",
+    "deviceName": "mobile-android (Infinix X6833B)",
+    "tailscaleIp": "100.90.167.48",
+    "port": 47777,
+    "inboundToken": "eb87e60bc58e95fc654461ef6fd52ed01c39279260c6a7cf9f8be72f73729449",
+    "outboundToken": "9JKtLsj8L7CWd_kyc_asnuiP4aEXfOqZlvjaK9O8eRE",
+    "pairedAt": "2026-11-29T11:03:10+07:00"
+  }
+]

@@ -16,6 +16,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_BASE_SERVER_URL, DEFAULT_BASE_SERVER_URL) ?: DEFAULT_BASE_SERVER_URL
         set(value) = prefs.edit().putString(KEY_BASE_SERVER_URL, value.trim().trimEnd('/')).apply()
 
+    var p2pPort: Int
+        get() = prefs.getInt(KEY_P2P_PORT, DEFAULT_P2P_PORT)
+        set(value) = prefs.edit().putInt(KEY_P2P_PORT, value.coerceIn(1024, 65535)).apply()
+
     var searchServerUrl: String
         get() = prefs.getString(KEY_SEARCH_SERVER_URL, DEFAULT_SEARCH_SERVER_URL) ?: DEFAULT_SEARCH_SERVER_URL
         set(value) = prefs.edit().putString(KEY_SEARCH_SERVER_URL, value.trim().trimEnd('/')).apply()
@@ -139,6 +143,7 @@ class AppPreferences(context: Context) {
 
     companion object {
         private const val KEY_BASE_SERVER_URL = "base_server_url"
+        private const val KEY_P2P_PORT = "p2p_port"
         private const val KEY_SEARCH_SERVER_URL = "search_server_url"
         private const val KEY_LLM_SERVER_URL = "llm_server_url"
         private const val KEY_SELECTED_3D_MODEL = "selected_3d_model"
@@ -167,6 +172,7 @@ class AppPreferences(context: Context) {
         const val DEFAULT_LLM_SERVER_URL = "http://100.111.195.90:8080/v1/chat/completions"
         const val DEFAULT_3D_MODEL = "asset:Charlotte.vrm"
         const val DEFAULT_TTS_SID = 0
+        const val DEFAULT_P2P_PORT = 47777
     }
 }
 

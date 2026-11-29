@@ -3,13 +3,13 @@
     "type": "function",
     "function": {
       "name": "send_message_to_agent",
-      "description": "Send a message or delegate a task to another agent in the Familia-AI network (e.g. 'charlotte' on PC, 'cimol' on server).",
+      "description": "Send a real-time P2P message or task directly to another paired agent over Tailscale (fail-fast: fails immediately if the peer device is offline).",
       "parameters": {
         "type": "object",
         "properties": {
           "receiver": {
             "type": "string",
-            "description": "The destination agent's name in lowercase (e.g. 'charlotte', 'cimol')"
+            "description": "The paired peer agent's name in lowercase (e.g. 'charlotte', 'cimol')"
           },
           "content": {
             "type": "string",
@@ -17,6 +17,22 @@
           }
         },
         "required": ["receiver", "content"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "check_agent_status",
+      "description": "Checks the live online/offline status and Tailscale latency of paired peer agents before sending a message.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "agent_name": {
+            "type": "string",
+            "description": "Optional specific peer agent name to check. Leave empty to check all paired peers."
+          }
+        }
       }
     }
   },
@@ -76,4 +92,3 @@
     }
   }
 ]
-

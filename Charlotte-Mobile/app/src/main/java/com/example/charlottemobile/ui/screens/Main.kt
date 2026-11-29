@@ -38,8 +38,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -74,7 +77,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -109,7 +114,9 @@ fun MainScreen(
     val mouthOpen by chatViewModel.mouthOpen.collectAsState()
     val networkStatus by chatViewModel.networkStatus.collectAsState()
     val tailscaleIp by chatViewModel.tailscaleIp.collectAsState()
-    val registeredAgents by chatViewModel.registeredAgents.collectAsState()
+    val nodeStatus by chatViewModel.nodeStatus.collectAsState()
+    val peerStatuses by chatViewModel.peerStatuses.collectAsState()
+    val activeInviteResult by chatViewModel.activeInviteResult.collectAsState()
     val available3dModels by chatViewModel.available3dModels.collectAsState()
     val availableGgufModels by chatViewModel.availableGgufModels.collectAsState()
     val loadedGgufModel by chatViewModel.loadedGgufModel.collectAsState()
@@ -1859,7 +1866,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // ==========================================
-                    // CARD 5: FAMILIA-AI TAILSCALE NETWORK
+                    // CARD 5: FAMILIA P2P NETWORK (TAILSCALE)
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -1867,98 +1874,502 @@ fun MainScreen(
                         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val clipboardManager = LocalClipboardManager.current
+                        var inviteCodeInput by remember { mutableStateOf("") }
+                        var pairFeedbackMsg by remember { mutableStateOf<String?>(null) }
+                        var pairFeedbackIsError by remember { mutableStateOf(false) }
+
                         Column(modifier = Modifier.padding(16.dp)) {
+                            // Header Row + Subtitle
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "5. Jaringan Tailscale & Kantor Pos (:8089)",
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F172A),
-                                    fontSize = 15.sp
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Familia P2P Network (Tailscale)",
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A),
+                                        fontSize = 15.sp
+                                    )
+                                    Text(
+                                        text = "${nodeStatus.agentName} @ ${nodeStatus.deviceName}",
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFF475569),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
                                 IconButton(
                                     onClick = { chatViewModel.reconnectNetwork() },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(34.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.Refresh,
-                                        contentDescription = "Reconnect",
+                                        contentDescription = "Refresh P2P Network",
                                         tint = Color(0xFF0F172A),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "IP Tailscale: ${tailscaleIp ?: "Belum terdeteksi (Nyalakan VPN Tailscale)"}",
-                                fontSize = 13.sp,
-                                color = Color(0xFF475569)
-                            )
-                            Text(
-                                text = "Status WebSocket: $networkStatus",
-                                fontSize = 13.sp,
-                                color = Color(0xFF475569)
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                            val agentsListText = if (registeredAgents.isEmpty()) {
-                                "Belum ada data agen dari server"
-                            } else {
-                                registeredAgents.joinToString(", ") { "${it.name} (${it.status})" }
-                            }
-                            Text(
-                                text = "Agen Terdaftar: $agentsListText",
-                                fontSize = 13.sp,
-                                color = Color(0xFF64748B),
-                                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
-                            )
-
-                            // Direct Message Test Box to Charlotte
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = directReceiver,
-                                    onValueChange = { directReceiver = it },
-                                    label = { Text("Target", fontSize = 12.sp) },
-                                    modifier = Modifier.width(100.dp),
-                                    singleLine = true,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF18181B),
-                                        unfocusedBorderColor = Color(0xFFD1D5DB)
-                                    )
-                                )
-                                OutlinedTextField(
-                                    value = directContent,
-                                    onValueChange = { directContent = it },
-                                    label = { Text("Kirim surat ke Charlotte...", fontSize = 12.sp) },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF18181B),
-                                        unfocusedBorderColor = Color(0xFFD1D5DB)
-                                    )
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    if (directContent.isNotBlank()) {
-                                        chatViewModel.sendDirectToAgent(directReceiver, directContent)
-                                        directContent = ""
-                                    }
-                                },
+                            // Sub-card 1: TAILSCALE IP
+                            val isTailscaleConnected = !tailscaleIp.isNullOrBlank()
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 10.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF8FAFC))
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                    .padding(12.dp)
                             ) {
-                                Text("Kirim Surat via Kantor Pos", color = Color.White, fontSize = 13.sp)
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "TAILSCALE IP",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF64748B)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (isTailscaleConnected) Color(0xFF18181B) else Color(0xFF94A3B8))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isTailscaleConnected) "Connected" else "Offline",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = tailscaleIp ?: "Not detected (Enable Tailscale VPN)",
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                        if (isTailscaleConnected) {
+                                            IconButton(
+                                                onClick = {
+                                                    clipboardManager.setText(AnnotatedString(tailscaleIp.orEmpty()))
+                                                    chatViewModel.showBanner("IP Tailscale disalin")
+                                                },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.ContentCopy,
+                                                    contentDescription = "Copy IP",
+                                                    tint = Color(0xFF64748B),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Sub-card 2: LOCAL P2P NODE
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF8FAFC))
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "LOCAL P2P NODE",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF64748B)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (nodeStatus.isListening) Color(0xFF18181B) else Color(0xFF94A3B8))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (nodeStatus.isListening) "Listening" else "Idle",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = if (nodeStatus.tailscaleIp != null) {
+                                            "${nodeStatus.tailscaleIp}:${nodeStatus.port}"
+                                        } else {
+                                            nodeStatus.errorMessage ?: "Waiting for Tailscale connection..."
+                                        },
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Sub-card 3: Pair Devices (1-Time Invite)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF8FAFC))
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Pair Devices (1-Time Invite)",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFF0F172A),
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                pairFeedbackMsg = null
+                                                chatViewModel.generateInvite { res ->
+                                                    res.onFailure { err ->
+                                                        pairFeedbackIsError = true
+                                                        pairFeedbackMsg = err.message
+                                                    }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Key,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Generate Invite (5m)",
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+
+                                    // Display active generated invite code if available
+                                    AnimatedVisibility(visible = activeInviteResult != null) {
+                                        val inv = activeInviteResult
+                                        if (inv != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 10.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(Color.White)
+                                                    .border(1.dp, Color(0xFF18181B), RoundedCornerShape(10.dp))
+                                                    .padding(10.dp)
+                                            ) {
+                                                Column {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "1x Use • Berlaku 5 menit",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF0F172A)
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .background(Color(0xFF18181B))
+                                                                .clickable {
+                                                                    clipboardManager.setText(AnnotatedString(inv.code))
+                                                                    chatViewModel.showBanner("Kode invite disalin ke clipboard")
+                                                                }
+                                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        ) {
+                                                            Text("Copy", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    Text(
+                                                        text = inv.code,
+                                                        fontSize = 11.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = Color(0xFF475569),
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    // Input paste invite code + Pair button
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = inviteCodeInput,
+                                            onValueChange = { inviteCodeInput = it },
+                                            placeholder = {
+                                                Text(
+                                                    text = "Paste familia-pair://... code",
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF94A3B8)
+                                                )
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = Color.White,
+                                                unfocusedContainerColor = Color.White,
+                                                focusedBorderColor = Color(0xFF18181B),
+                                                unfocusedBorderColor = Color(0xFFD1D5DB)
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                pairFeedbackMsg = null
+                                                chatViewModel.pairWithInvite(inviteCodeInput) { res ->
+                                                    res.onSuccess { peer ->
+                                                        pairFeedbackIsError = false
+                                                        pairFeedbackMsg = "Paired with ${peer.agentName} (${peer.tailscaleIp})"
+                                                        inviteCodeInput = ""
+                                                    }.onFailure { err ->
+                                                        pairFeedbackIsError = true
+                                                        pairFeedbackMsg = err.message ?: "Pairing failed"
+                                                    }
+                                                }
+                                            },
+                                            enabled = inviteCodeInput.isNotBlank(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF18181B),
+                                                disabledContainerColor = Color(0xFF94A3B8)
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Link,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Pair", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+
+                                    if (pairFeedbackMsg != null) {
+                                        Text(
+                                            text = pairFeedbackMsg.orEmpty(),
+                                            fontSize = 12.sp,
+                                            color = if (pairFeedbackIsError) Color(0xFFDC2626) else Color(0xFF16A34A),
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Section: Paired Peers
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Paired Peers",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = "${peerStatuses.size} peers",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF64748B)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            if (peerStatuses.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFFF8FAFC))
+                                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                        .padding(14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "No paired peers yet. Generate an invite on one device and paste it on the other over Tailscale.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B),
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = 17.sp
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    peerStatuses.forEach { peer ->
+                                        val isOnline = peer.status == "online"
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color.White)
+                                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = peer.agentName,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF0F172A)
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(if (isOnline) Color(0xFF18181B) else Color(0xFFF1F5F9))
+                                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = if (isOnline) "Online (${peer.latencyMs}ms)" else "Offline",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = if (isOnline) Color.White else Color(0xFF64748B)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "${peer.deviceName} • ${peer.tailscaleIp}:${peer.port}",
+                                                        fontSize = 11.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = Color(0xFF64748B),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(top = 2.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { chatViewModel.removePeer(peer.id) },
+                                                    modifier = Modifier.size(30.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Delete,
+                                                        contentDescription = "Unpair Peer",
+                                                        tint = Color(0xFF94A3B8),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                // Quick P2P Test Message Box
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = directReceiver,
+                                        onValueChange = { directReceiver = it },
+                                        label = { Text("Peer", fontSize = 12.sp) },
+                                        modifier = Modifier.width(96.dp),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color(0xFF18181B),
+                                            unfocusedBorderColor = Color(0xFFD1D5DB)
+                                        )
+                                    )
+                                    OutlinedTextField(
+                                        value = directContent,
+                                        onValueChange = { directContent = it },
+                                        label = { Text("Direct P2P message...", fontSize = 12.sp) },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color(0xFF18181B),
+                                            unfocusedBorderColor = Color(0xFFD1D5DB)
+                                        )
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        if (directContent.isNotBlank()) {
+                                            chatViewModel.sendDirectToAgent(directReceiver, directContent)
+                                            directContent = ""
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                ) {
+                                    Text("Send P2P Message (Fail-Fast)", color = Color.White, fontSize = 13.sp)
+                                }
                             }
                         }
                     }

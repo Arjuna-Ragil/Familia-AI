@@ -16,13 +16,17 @@ import com.example.charlottemobile.data.local.AppPreferences
 import com.example.charlottemobile.data.local.GgufModelInfo
 import com.example.charlottemobile.data.local.Model3dItem
 import com.example.charlottemobile.data.local.ModelFileManager
-import com.example.charlottemobile.data.model.AgentInfo
+import com.example.charlottemobile.data.local.PeerStore
 import com.example.charlottemobile.data.model.CharacterPersona
 import com.example.charlottemobile.data.model.CloudModelPreset
-import com.example.charlottemobile.data.model.IncomingNetworkBatch
+import com.example.charlottemobile.data.model.IncomingPeerMessage
+import com.example.charlottemobile.data.model.InviteResult
 import com.example.charlottemobile.data.model.LlmRunnerMode
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.NetworkConnectionStatus
+import com.example.charlottemobile.data.model.P2PNodeStatus
+import com.example.charlottemobile.data.model.PeerConfig
+import com.example.charlottemobile.data.model.PeerStatus
 import com.example.charlottemobile.data.network.FamiliaNetworkService
 import com.example.charlottemobile.data.repository.SttClient
 import com.example.charlottemobile.data.repository.fetchTts
@@ -67,6 +71,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (wakeWordEnabled && customWakeWord.isBlank()) {
             startWakeWordListening()
         }
+        FamiliaNetworkService.refreshNetwork(viewModelScope)
     }
 
     // 3D Models State (Default: asset:Charlotte.vrm + any imported .vrm/.glb files)
@@ -205,7 +210,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     // Network & Audio StateFlows
     val networkStatus: StateFlow<NetworkConnectionStatus> = FamiliaNetworkService.connectionStatus
     val tailscaleIp: StateFlow<String?> = FamiliaNetworkService.tailscaleIp
-    val registeredAgents: StateFlow<List<AgentInfo>> = FamiliaNetworkService.registeredAgents
+    val nodeStatus: StateFlow<P2PNodeStatus> = FamiliaNetworkService.nodeStatus
+    val peerStatuses: StateFlow<List<PeerStatus>> = FamiliaNetworkService.peerStatuses
+    val activeInviteResult: StateFlow<InviteResult?> = FamiliaNetworkService.activeInviteResult
     val mouthOpen: StateFlow<Float> = NativeAudioPlayer.mouthOpen
     val isSpeaking: StateFlow<Boolean> = NativeAudioPlayer.isSpeaking
 
@@ -215,13 +222,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
-    // FIFO Queue for incoming network messages/batches (matching useCharlotteLogic.js in Charlotte-PC)
-    private val networkFifoQueue = ConcurrentLinkedQueue<IncomingNetworkBatch>()
+    // FIFO Queue for incoming real-time P2P messages (serializes LLM/TTS turns)
+    private val networkFifoQueue = ConcurrentLinkedQueue<IncomingPeerMessage>()
     private val _pendingQueueCount = MutableStateFlow(0)
     val pendingQueueCount: StateFlow<Int> = _pendingQueueCount.asStateFlow()
 
     init {
         ToolExecutor.initialize(application)
+        PeerStore.initialize(application)
         refreshModelLists()
 
         // Only load local LiteRT-LM model if runner mode is LOCAL
@@ -238,29 +246,33 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Start Familia-AI Autonomous Boot Lifecycle (Tailscale Scan -> Register -> Inbox Drain -> WS)
-        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+        // Start Decentralized P2P Node over Tailscale
+        FamiliaNetworkService.startLifecycle(
+            scope = viewModelScope,
+            getAgentName = { _characterPersona.value.characterName },
+            getPort = { prefs.p2pPort }
+        )
 
         if (wakeWordEnabled) {
             startWakeWordListening()
         }
 
-        // Collect incoming real-time & inbox batches into FIFO queue
+        // Collect incoming real-time P2P messages into local UI serial queue
         viewModelScope.launch {
-            FamiliaNetworkService.incomingBatches.collect { batch ->
-                networkFifoQueue.add(batch)
+            FamiliaNetworkService.incomingMessages.collect { msg ->
+                networkFifoQueue.add(msg)
                 _pendingQueueCount.value = networkFifoQueue.size
             }
         }
 
-        // FIFO Queue Consumer Loop: only processes next batch when Clara is neither thinking nor speaking
+        // FIFO Queue Consumer Loop: only processes next message when Clara is neither thinking nor speaking
         viewModelScope.launch {
             while (isActive) {
                 if (!_isThinking.value && !isSpeaking.value && networkFifoQueue.isNotEmpty()) {
-                    val nextBatch = networkFifoQueue.poll()
+                    val nextMsg = networkFifoQueue.poll()
                     _pendingQueueCount.value = networkFifoQueue.size
-                    if (nextBatch != null) {
-                        processIncomingNetworkBatch(nextBatch)
+                    if (nextMsg != null) {
+                        processIncomingPeerMessage(nextMsg)
                     }
                 }
                 delay(250)
@@ -431,12 +443,49 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         prefs.baseServerUrl = baseServerUrl
         prefs.llmServerUrl = llmServerUrl
         prefs.searchServerUrl = searchServerUrl
-        showBanner("Reconnecting to Familia Server ($baseServerUrl)...")
-        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+        showBanner("Konfigurasi server Familia tersimpan ($baseServerUrl)")
     }
 
     fun reconnectNetwork() {
-        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+        FamiliaNetworkService.refreshNetwork(viewModelScope)
+    }
+
+    fun generateInvite(onComplete: (Result<InviteResult>) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = FamiliaNetworkService.generateInvite()
+            res.onSuccess {
+                showBanner("Kode invite P2P siap (berlaku 5 menit)")
+            }.onFailure { err ->
+                showBanner("Gagal buat invite: ${err.message}")
+            }
+            onComplete(res)
+        }
+    }
+
+    fun pairWithInvite(code: String, onComplete: (Result<PeerConfig>) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = FamiliaNetworkService.pairWithInvite(code)
+            res.onSuccess { peer ->
+                showBanner("✓ Berhasil pair dengan ${peer.agentName} (${peer.tailscaleIp})")
+            }.onFailure { err ->
+                showBanner("Pairing gagal: ${err.message}")
+            }
+            onComplete(res)
+        }
+    }
+
+    fun removePeer(peerId: String) {
+        viewModelScope.launch {
+            if (FamiliaNetworkService.removePeer(peerId)) {
+                showBanner("Peer dihapus (Unpaired)")
+            }
+        }
+    }
+
+    fun refreshPeersStatus() {
+        viewModelScope.launch {
+            FamiliaNetworkService.checkPeersStatus()
+        }
     }
 
     fun sendMessage(prompt: String) {
@@ -448,15 +497,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         executePromptWithVoice(prompt = prompt, historySnapshot = _chatHistory.value.dropLast(1))
     }
 
-    private suspend fun processIncomingNetworkBatch(batch: IncomingNetworkBatch) {
+    private suspend fun processIncomingPeerMessage(msg: IncomingPeerMessage) {
         val networkMessageEntry = Message(
             role = "user",
-            content = batch.displayLabel
+            content = msg.displayLabel
         )
         _chatHistory.value = _chatHistory.value + networkMessageEntry
 
         executePromptWithVoiceSuspend(
-            prompt = batch.prompt,
+            prompt = msg.prompt,
             historySnapshot = _chatHistory.value.dropLast(1)
         )
     }
@@ -523,20 +572,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun sendDirectToAgent(receiver: String, content: String) {
         if (content.isBlank()) return
         viewModelScope.launch {
-            val res = FamiliaNetworkService.sendMessageToAgent(
-                serverUrl = prefs.baseServerUrl,
-                sender = FamiliaNetworkService.AGENT_NAME,
+            val res = FamiliaNetworkService.sendP2PMessage(
                 receiver = receiver,
                 content = content
             )
             res.onSuccess { feedback ->
                 _chatHistory.value = _chatHistory.value + Message(
                     role = "assistant",
-                    content = "📤 [To $receiver]: $content\n($feedback)"
+                    content = "📤 [P2P to $receiver]: $content\n($feedback)"
                 )
                 showBanner(feedback)
             }.onFailure { err ->
-                showBanner("Send failed: ${err.message}")
+                showBanner(err.message ?: "Send failed")
             }
         }
     }
