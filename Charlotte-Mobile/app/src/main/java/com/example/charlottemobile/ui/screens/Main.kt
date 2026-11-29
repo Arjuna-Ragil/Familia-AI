@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,13 +37,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +62,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,7 +78,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +89,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.charlottemobile.data.audio.VoiceListeningState
 import com.example.charlottemobile.data.model.CharacterPersona
+import com.example.charlottemobile.data.model.CloudModelPreset
+import com.example.charlottemobile.data.model.LlmProviders
+import com.example.charlottemobile.data.model.LlmRunnerMode
 import com.example.charlottemobile.ui.components.BottomBar
 import com.example.charlottemobile.ui.components.TopBar
 import com.example.charlottemobile.ui.renderer.NativeVrmSceneView
@@ -102,6 +117,9 @@ fun MainScreen(
     val isThinking by chatViewModel.isThinking.collectAsState()
     val personaState by chatViewModel.characterPersona.collectAsState()
     val voiceListeningState by chatViewModel.voiceListeningState.collectAsState()
+    val llmRunnerMode by chatViewModel.llmRunnerMode.collectAsState()
+    val cloudPresets by chatViewModel.cloudPresets.collectAsState()
+    val activeCloudPresetId by chatViewModel.activeCloudPresetId.collectAsState()
 
     val context = LocalContext.current
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -1139,7 +1157,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // ==========================================
-                    // CARD 4: ON-DEVICE AI MODEL (LiteRT-LM)
+                    // CARD 4: LLM RUNNER (HYBRID LOCAL & CLOUD)
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -1147,85 +1165,686 @@ fun MainScreen(
                         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        var showAddCloudForm by remember { mutableStateOf(false) }
+                        var selectedProvider by remember { mutableStateOf(LlmProviders.GROQ) }
+                        var providerDropdownExpanded by remember { mutableStateOf(false) }
+                        var cloudModelNameInput by remember { mutableStateOf("") }
+                        var cloudApiKeyInput by remember { mutableStateOf("") }
+                        var showCloudApiKey by remember { mutableStateOf(false) }
+                        var cloudAliasInput by remember { mutableStateOf("") }
+                        var cloudCustomBaseUrlInput by remember { mutableStateOf("") }
+
+                        val activePreset = cloudPresets.find { it.id == activeCloudPresetId }
+                        val activeBadgeText = when (llmRunnerMode) {
+                            LlmRunnerMode.CLOUD -> activePreset?.displayName ?: "No Cloud Model"
+                            LlmRunnerMode.LOCAL -> loadedGgufModel?.fileName
+                                ?.removeSuffix(".litertlm")
+                                ?.removeSuffix(".task")
+                                ?: "No Local Model"
+                        }
+
                         Column(modifier = Modifier.padding(16.dp)) {
+                            // Top Header Row: Title + Active Badge
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "4. Model AI Lokal (.litertlm)",
+                                    text = "LLM Runner",
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F172A),
-                                    fontSize = 15.sp
+                                    fontSize = 16.sp
                                 )
-                                Button(
-                                    onClick = { pickGgufModelLauncher.launch(arrayOf("*/*")) },
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color(0xFF18181B))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Add Model", fontSize = 12.sp, color = Color.White)
+                                    Icon(
+                                        imageVector = if (llmRunnerMode == LlmRunnerMode.CLOUD) Icons.Filled.Cloud else Icons.Filled.Memory,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Active: $activeBadgeText",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 155.dp)
+                                    )
                                 }
                             }
 
-                            Text(
-                                text = loadedGgufModel?.let {
-                                    "Aktif: ${it.fileName} (${it.sizeMb} MB | arch: ${it.architecture})"
-                                } ?: "Belum ada model .litertlm dipilih",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B),
-                                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                            if (availableGgufModels.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    availableGgufModels.forEach { modelInfo ->
-                                        val isSelected = loadedGgufModel?.filePath == modelInfo.filePath
+                            // Segmented Tab Switcher: Local vs Cloud API
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF1F5F9))
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val isLocal = llmRunnerMode == LlmRunnerMode.LOCAL
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isLocal) Color.White else Color.Transparent)
+                                        .clickable {
+                                            showAddCloudForm = false
+                                            chatViewModel.switchLlmRunnerMode(LlmRunnerMode.LOCAL)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Memory,
+                                        contentDescription = null,
+                                        tint = if (isLocal) Color(0xFF0F172A) else Color(0xFF64748B),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Local",
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isLocal) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isLocal) Color(0xFF0F172A) else Color(0xFF64748B)
+                                    )
+                                    if (isLocal) {
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isSelected) Color(0xFFF8FAFC) else Color.White)
-                                                .border(
-                                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                                    color = if (isSelected) Color(0xFF18181B) else Color(0xFFE2E8F0),
-                                                    shape = RoundedCornerShape(10.dp)
-                                                )
-                                                .clickable { chatViewModel.selectGgufModel(modelInfo.filePath) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF0F172A))
+                                        )
+                                    }
+                                }
+
+                                val isCloud = llmRunnerMode == LlmRunnerMode.CLOUD
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isCloud) Color.White else Color.Transparent)
+                                        .clickable { chatViewModel.switchLlmRunnerMode(LlmRunnerMode.CLOUD) }
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Cloud,
+                                        contentDescription = null,
+                                        tint = if (isCloud) Color(0xFF0F172A) else Color(0xFF64748B),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Cloud API",
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isCloud) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isCloud) Color(0xFF0F172A) else Color(0xFF64748B)
+                                    )
+                                    if (isCloud) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF0F172A))
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            if (llmRunnerMode == LlmRunnerMode.LOCAL) {
+                                // ------------------------------------------
+                                // LOCAL TAB CONTENT (.litertlm / .task)
+                                // ------------------------------------------
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = modelInfo.fileName,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                        color = Color(0xFF0F172A)
+                                            Icon(
+                                                imageVector = Icons.Filled.Memory,
+                                                contentDescription = null,
+                                                tint = Color(0xFF0F172A),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Local Model Presets",
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A),
+                                                fontSize = 14.sp
+                                            )
+                                        }
+                                        Text(
+                                            text = "On-device LiteRT-LM (.litertlm / .task).",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF64748B),
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFFF1F5F9))
+                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                            .clickable { pickGgufModelLauncher.launch(arrayOf("*/*")) }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = "+ Add Model",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                if (availableGgufModels.isEmpty()) {
+                                    Text(
+                                        text = "Belum ada model .litertlm. Ketuk '+ Add Model' untuk impor.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF94A3B8),
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        availableGgufModels.forEach { modelInfo ->
+                                            val isSelected = loadedGgufModel?.filePath == modelInfo.filePath
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (isSelected) Color(0xFFF8FAFC) else Color.White)
+                                                    .border(
+                                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                                        color = if (isSelected) Color(0xFF18181B) else Color(0xFFE2E8F0),
+                                                        shape = RoundedCornerShape(10.dp)
                                                     )
+                                                    .clickable { chatViewModel.selectGgufModel(modelInfo.filePath) }
+                                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = modelInfo.fileName,
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFF0F172A),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f, fill = false)
+                                                            )
+                                                            if (isSelected) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .clip(RoundedCornerShape(6.dp))
+                                                                        .background(Color(0xFF18181B))
+                                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = "ACTIVE",
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = Color.White
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                        Text(
+                                                            text = "${modelInfo.sizeMb} MB • ${modelInfo.architecture}",
+                                                            fontSize = 11.sp,
+                                                            color = Color(0xFF64748B),
+                                                            modifier = Modifier.padding(top = 2.dp)
+                                                        )
+                                                    }
+                                                    IconButton(
+                                                        onClick = { chatViewModel.deleteLocalLlmModel(modelInfo) },
+                                                        modifier = Modifier.size(30.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Delete,
+                                                            contentDescription = "Delete Model",
+                                                            tint = Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                // ------------------------------------------
+                                // CLOUD API TAB CONTENT
+                                // ------------------------------------------
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Cloud,
+                                                contentDescription = null,
+                                                tint = Color(0xFF0F172A),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Cloud Model Presets",
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A),
+                                                fontSize = 14.sp
+                                            )
+                                        }
+                                        Text(
+                                            text = "Connect Familia to cloud AI providers.",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF64748B),
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFFF1F5F9))
+                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                            .clickable { showAddCloudForm = !showAddCloudForm }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = if (showAddCloudForm) "Close Form" else "+ Add Model",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                    }
+                                }
+
+                                // Add New Cloud Model Inline Form
+                                AnimatedVisibility(visible = showAddCloudForm) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 12.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFFF8FAFC))
+                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                            .padding(14.dp)
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "Add New Cloud Model",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                color = Color(0xFF0F172A)
+                                            )
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            // Provider Selector Dropdown
+                                            Text(
+                                                text = "Provider",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color(0xFF475569),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Box(modifier = Modifier.fillMaxWidth()) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Color.White)
+                                                        .border(1.dp, Color(0xFFD1D5DB), RoundedCornerShape(10.dp))
+                                                        .clickable { providerDropdownExpanded = true }
+                                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
                                                     Text(
-                                                        text = "${modelInfo.sizeMb} MB | arch: ${modelInfo.architecture}",
-                                                        fontSize = 11.sp,
-                                                        color = Color(0xFF64748B)
+                                                        text = selectedProvider,
+                                                        fontSize = 13.sp,
+                                                        color = Color(0xFF0F172A),
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.Filled.KeyboardArrowDown,
+                                                        contentDescription = "Select Provider",
+                                                        tint = Color(0xFF64748B),
+                                                        modifier = Modifier.size(20.dp)
                                                     )
                                                 }
-                                                if (isSelected) {
-                                                    Box(
+                                                DropdownMenu(
+                                                    expanded = providerDropdownExpanded,
+                                                    onDismissRequest = { providerDropdownExpanded = false },
+                                                    modifier = Modifier.background(Color.White)
+                                                ) {
+                                                    LlmProviders.all.forEach { provider ->
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Text(
+                                                                    text = provider,
+                                                                    fontSize = 13.sp,
+                                                                    color = Color(0xFF0F172A),
+                                                                    fontWeight = if (provider == selectedProvider) FontWeight.Bold else FontWeight.Normal
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                selectedProvider = provider
+                                                                providerDropdownExpanded = false
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            // Custom Base URL (only when Other Provider is chosen)
+                                            AnimatedVisibility(visible = selectedProvider == LlmProviders.OTHER) {
+                                                Column(modifier = Modifier.padding(top = 10.dp)) {
+                                                    Text(
+                                                        text = "Base URL",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = Color(0xFF475569),
                                                         modifier = Modifier
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .background(Color(0xFF18181B))
-                                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                                    ) {
+                                                            .fillMaxWidth()
+                                                            .padding(bottom = 4.dp),
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                    OutlinedTextField(
+                                                        value = cloudCustomBaseUrlInput,
+                                                        onValueChange = { cloudCustomBaseUrlInput = it },
+                                                        placeholder = { Text("https://api.example.com/v1", fontSize = 12.sp, color = Color(0xFF94A3B8)) },
+                                                        singleLine = true,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        colors = OutlinedTextFieldDefaults.colors(
+                                                            focusedContainerColor = Color.White,
+                                                            unfocusedContainerColor = Color.White,
+                                                            focusedBorderColor = Color(0xFF18181B),
+                                                            unfocusedBorderColor = Color(0xFFD1D5DB)
+                                                        ),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            // Model Name / ID
+                                            Text(
+                                                text = "Model Name / ID",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color(0xFF475569),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            OutlinedTextField(
+                                                value = cloudModelNameInput,
+                                                onValueChange = { cloudModelNameInput = it },
+                                                placeholder = {
+                                                    Text(
+                                                        text = LlmProviders.placeholderModelFor(selectedProvider),
+                                                        fontSize = 12.sp,
+                                                        color = Color(0xFF94A3B8)
+                                                    )
+                                                },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedContainerColor = Color.White,
+                                                    unfocusedContainerColor = Color.White,
+                                                    focusedBorderColor = Color(0xFF18181B),
+                                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            // API Key
+                                            Text(
+                                                text = "API Key",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color(0xFF475569),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            OutlinedTextField(
+                                                value = cloudApiKeyInput,
+                                                onValueChange = { cloudApiKeyInput = it },
+                                                placeholder = { Text("Paste your API key", fontSize = 12.sp, color = Color(0xFF94A3B8)) },
+                                                singleLine = true,
+                                                visualTransformation = if (showCloudApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                                trailingIcon = {
+                                                    IconButton(onClick = { showCloudApiKey = !showCloudApiKey }) {
+                                                        Icon(
+                                                            imageVector = if (showCloudApiKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                                            contentDescription = "Toggle API key visibility",
+                                                            tint = Color(0xFF64748B),
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedContainerColor = Color.White,
+                                                    unfocusedContainerColor = Color.White,
+                                                    focusedBorderColor = Color(0xFF18181B),
+                                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            // Display Alias (Optional)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp),
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                Text(
+                                                    text = "Display Alias ",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Color(0xFF475569)
+                                                )
+                                                Text(
+                                                    text = "(Optional)",
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF94A3B8)
+                                                )
+                                            }
+                                            OutlinedTextField(
+                                                value = cloudAliasInput,
+                                                onValueChange = { cloudAliasInput = it },
+                                                placeholder = { Text("e.g. My Fast Model", fontSize = 12.sp, color = Color(0xFF94A3B8)) },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedContainerColor = Color.White,
+                                                    unfocusedContainerColor = Color.White,
+                                                    focusedBorderColor = Color(0xFF18181B),
+                                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+
+                                            Spacer(modifier = Modifier.height(14.dp))
+
+                                            // Action Buttons: Cancel & Save Model
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                TextButton(
+                                                    onClick = {
+                                                        showAddCloudForm = false
+                                                        cloudModelNameInput = ""
+                                                        cloudApiKeyInput = ""
+                                                        cloudAliasInput = ""
+                                                        cloudCustomBaseUrlInput = ""
+                                                    }
+                                                ) {
+                                                    Text("Cancel", color = Color(0xFF475569), fontSize = 13.sp)
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Button(
+                                                    onClick = {
+                                                        if (cloudModelNameInput.isNotBlank()) {
+                                                            val newPreset = CloudModelPreset(
+                                                                alias = cloudAliasInput.trim(),
+                                                                provider = selectedProvider,
+                                                                modelName = cloudModelNameInput.trim(),
+                                                                apiKey = cloudApiKeyInput.trim(),
+                                                                customBaseUrl = cloudCustomBaseUrlInput.trim()
+                                                            )
+                                                            chatViewModel.addCloudPreset(newPreset)
+                                                            showAddCloudForm = false
+                                                            cloudModelNameInput = ""
+                                                            cloudApiKeyInput = ""
+                                                            cloudAliasInput = ""
+                                                            cloudCustomBaseUrlInput = ""
+                                                        } else {
+                                                            chatViewModel.showBanner("Masukkan Model Name / ID terlebih dahulu")
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
+                                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                                                ) {
+                                                    Text("Save Model", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                if (cloudPresets.isEmpty()) {
+                                    Text(
+                                        text = "Belum ada model Cloud. Ketuk '+ Add Model' untuk menghubungkan API.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF94A3B8),
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        cloudPresets.forEach { preset ->
+                                            val isSelected = preset.id == activeCloudPresetId
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (isSelected) Color(0xFFF8FAFC) else Color.White)
+                                                    .border(
+                                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                                        color = if (isSelected) Color(0xFF18181B) else Color(0xFFE2E8F0),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable { chatViewModel.selectCloudPreset(preset.id) }
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = preset.displayName,
+                                                                fontSize = 14.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFF0F172A),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f, fill = false)
+                                                            )
+                                                            if (isSelected) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .clip(RoundedCornerShape(6.dp))
+                                                                        .background(Color(0xFF18181B))
+                                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = "ACTIVE",
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = Color.White
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
                                                         Text(
-                                                            text = "ACTIVE",
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color.White
+                                                            text = "${preset.provider} • ${preset.modelName}",
+                                                            fontSize = 12.sp,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            color = Color(0xFF64748B),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.padding(top = 2.dp)
+                                                        )
+                                                    }
+                                                    IconButton(
+                                                        onClick = { chatViewModel.deleteCloudPreset(preset.id) },
+                                                        modifier = Modifier.size(30.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Delete,
+                                                            contentDescription = "Delete Cloud Preset",
+                                                            tint = Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                     }
                                                 }

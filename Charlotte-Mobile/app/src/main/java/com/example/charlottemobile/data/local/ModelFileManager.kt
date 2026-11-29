@@ -108,10 +108,31 @@ object ModelFileManager {
         }
     }
 
-    private val supportedLlmExtensions = listOf(".litertlm", ".task", ".bin")
+    private val supportedLlmExtensions = listOf(".litertlm", ".task")
 
     fun isSupportedLlmFile(fileName: String): Boolean {
+        if (fileName.contains("_cache", ignoreCase = true)) return false
         return supportedLlmExtensions.any { fileName.endsWith(it, ignoreCase = true) }
+    }
+
+    fun deleteLlmModel(filePath: String): Boolean {
+        val file = File(filePath)
+        val parent = file.parentFile
+        val baseName = file.name
+        val deleted = try {
+            if (file.exists()) file.delete() else false
+        } catch (_: Exception) {
+            false
+        }
+        // Also clean up any LiteRT-LM generated cache files associated with this model
+        if (deleted && parent != null && parent.exists()) {
+            parent.listFiles()?.forEach { candidate ->
+                if (candidate.isFile && candidate.name.startsWith("${baseName}_") && candidate.name.endsWith(".bin", ignoreCase = true)) {
+                    runCatching { candidate.delete() }
+                }
+            }
+        }
+        return deleted
     }
 
     fun listAvailableGgufModels(context: Context): List<GgufModelInfo> {

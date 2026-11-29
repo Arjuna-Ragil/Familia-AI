@@ -18,7 +18,9 @@ import com.example.charlottemobile.data.local.Model3dItem
 import com.example.charlottemobile.data.local.ModelFileManager
 import com.example.charlottemobile.data.model.AgentInfo
 import com.example.charlottemobile.data.model.CharacterPersona
+import com.example.charlottemobile.data.model.CloudModelPreset
 import com.example.charlottemobile.data.model.IncomingNetworkBatch
+import com.example.charlottemobile.data.model.LlmRunnerMode
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.NetworkConnectionStatus
 import com.example.charlottemobile.data.network.FamiliaNetworkService
@@ -184,7 +186,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var isChangingModel by mutableStateOf(true)
     var isInitialLoad by mutableStateOf(true)
 
-    // GGUF LLM Models State
+    // LLM Runner State (Hybrid Local & Cloud API)
+    private val _llmRunnerMode = MutableStateFlow(prefs.llmRunnerMode)
+    val llmRunnerMode: StateFlow<LlmRunnerMode> = _llmRunnerMode.asStateFlow()
+
+    private val _cloudPresets = MutableStateFlow(prefs.loadCloudPresets())
+    val cloudPresets: StateFlow<List<CloudModelPreset>> = _cloudPresets.asStateFlow()
+
+    private val _activeCloudPresetId = MutableStateFlow(prefs.activeCloudPresetId)
+    val activeCloudPresetId: StateFlow<String> = _activeCloudPresetId.asStateFlow()
+
+    // GGUF / LiteRT-LM Local Models State
     private val _availableGgufModels = MutableStateFlow<List<GgufModelInfo>>(emptyList())
     val availableGgufModels: StateFlow<List<GgufModelInfo>> = _availableGgufModels.asStateFlow()
 
@@ -212,15 +224,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         ToolExecutor.initialize(application)
         refreshModelLists()
 
-        // Restore previously selected GGUF model if available
-        val savedGguf = prefs.selectedGgufPath
-        if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
-            LlamaEngine.loadGgufModelFromPath(savedGguf)
-        } else {
-            val firstGguf = _availableGgufModels.value.firstOrNull { it.isValidGguf }
-            if (firstGguf != null) {
-                LlamaEngine.loadGgufModelFromPath(firstGguf.filePath)
-                prefs.selectedGgufPath = firstGguf.filePath
+        // Only load local LiteRT-LM model if runner mode is LOCAL
+        if (_llmRunnerMode.value == LlmRunnerMode.LOCAL) {
+            val savedGguf = prefs.selectedGgufPath
+            if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
+                LlamaEngine.loadGgufModelFromPath(savedGguf)
+            } else {
+                val firstGguf = _availableGgufModels.value.firstOrNull { it.isValidGguf }
+                if (firstGguf != null) {
+                    LlamaEngine.loadGgufModelFromPath(firstGguf.filePath)
+                    prefs.selectedGgufPath = firstGguf.filePath
+                }
             }
         }
 
@@ -342,6 +356,77 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun switchLlmRunnerMode(mode: LlmRunnerMode) {
+        if (_llmRunnerMode.value == mode) return
+        _llmRunnerMode.value = mode
+        prefs.llmRunnerMode = mode
+
+        if (mode == LlmRunnerMode.CLOUD) {
+            // Unload LiteRT-LM native engine immediately to free up RAM
+            LlamaEngine.releaseLocalEngine()
+            showBanner("Mode Cloud API aktif (RAM lokal dibebaskan)")
+        } else {
+            val savedGguf = prefs.selectedGgufPath
+            val targetPath = if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
+                savedGguf
+            } else {
+                _availableGgufModels.value.firstOrNull { it.isValidGguf }?.filePath ?: ""
+            }
+            if (targetPath.isNotBlank()) {
+                selectGgufModel(targetPath)
+            } else {
+                showBanner("Mode Local aktif (pilih model .litertlm)")
+            }
+        }
+    }
+
+    fun deleteLocalLlmModel(info: GgufModelInfo) {
+        val wasActive = LlamaEngine.loadedGgufModel.value?.filePath == info.filePath
+        if (ModelFileManager.deleteLlmModel(info.filePath)) {
+            if (wasActive) {
+                LlamaEngine.releaseLocalEngine()
+                prefs.selectedGgufPath = ""
+            }
+            refreshModelLists()
+            if (wasActive && _llmRunnerMode.value == LlmRunnerMode.LOCAL) {
+                val next = _availableGgufModels.value.firstOrNull { it.isValidGguf }
+                if (next != null) {
+                    selectGgufModel(next.filePath)
+                }
+            }
+            showBanner("Model ${info.fileName} dihapus")
+        }
+    }
+
+    fun addCloudPreset(preset: CloudModelPreset) {
+        val updated = _cloudPresets.value + preset
+        _cloudPresets.value = updated
+        prefs.saveCloudPresets(updated)
+        selectCloudPreset(preset.id)
+        showBanner("Model Cloud '${preset.displayName}' disimpan")
+    }
+
+    fun selectCloudPreset(presetId: String) {
+        _activeCloudPresetId.value = presetId
+        prefs.activeCloudPresetId = presetId
+        val found = _cloudPresets.value.find { it.id == presetId }
+        if (found != null) {
+            showBanner("Active Cloud Model: ${found.displayName}")
+        }
+    }
+
+    fun deleteCloudPreset(presetId: String) {
+        val updated = _cloudPresets.value.filterNot { it.id == presetId }
+        _cloudPresets.value = updated
+        prefs.saveCloudPresets(updated)
+        if (_activeCloudPresetId.value == presetId) {
+            val nextId = updated.firstOrNull()?.id ?: ""
+            _activeCloudPresetId.value = nextId
+            prefs.activeCloudPresetId = nextId
+        }
+        showBanner("Cloud preset dihapus")
+    }
+
     fun updateServerConfig(baseServerUrl: String, llmServerUrl: String, searchServerUrl: String) {
         prefs.baseServerUrl = baseServerUrl
         prefs.llmServerUrl = llmServerUrl
@@ -387,12 +472,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _response.value = "Clara is thinking..."
 
         try {
+            val activePreset = _cloudPresets.value.find { it.id == _activeCloudPresetId.value }
             val result = LlamaEngine.generateResponse(
                 userPrompt = prompt,
                 chatHistory = historySnapshot,
                 baseServerUrl = prefs.baseServerUrl,
                 searchServerUrl = prefs.searchServerUrl,
-                persona = _characterPersona.value
+                persona = _characterPersona.value,
+                runnerMode = _llmRunnerMode.value,
+                cloudPreset = activePreset
             )
 
             val assistantMessage = Message(role = "assistant", content = result)

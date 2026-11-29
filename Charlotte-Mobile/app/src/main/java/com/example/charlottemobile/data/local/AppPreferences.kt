@@ -3,8 +3,12 @@ package com.example.charlottemobile.data.local
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.charlottemobile.data.model.CharacterPersona
+import com.example.charlottemobile.data.model.CloudModelPreset
+import com.example.charlottemobile.data.model.LlmRunnerMode
+import kotlinx.serialization.json.Json
 
 class AppPreferences(context: Context) {
+    private val jsonFormat = Json { ignoreUnknownKeys = true }
     private val prefs: SharedPreferences =
         context.getSharedPreferences("clara_familia_prefs", Context.MODE_PRIVATE)
 
@@ -27,6 +31,33 @@ class AppPreferences(context: Context) {
     var selectedGgufPath: String
         get() = prefs.getString(KEY_SELECTED_GGUF_PATH, "") ?: ""
         set(value) = prefs.edit().putString(KEY_SELECTED_GGUF_PATH, value).apply()
+
+    var llmRunnerMode: LlmRunnerMode
+        get() = try {
+            val raw = prefs.getString(KEY_LLM_RUNNER_MODE, LlmRunnerMode.LOCAL.name)
+            LlmRunnerMode.valueOf(raw ?: LlmRunnerMode.LOCAL.name)
+        } catch (_: Exception) {
+            LlmRunnerMode.LOCAL
+        }
+        set(value) = prefs.edit().putString(KEY_LLM_RUNNER_MODE, value.name).apply()
+
+    var activeCloudPresetId: String
+        get() = prefs.getString(KEY_ACTIVE_CLOUD_PRESET_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_ACTIVE_CLOUD_PRESET_ID, value).apply()
+
+    fun loadCloudPresets(): List<CloudModelPreset> {
+        val raw = prefs.getString(KEY_CLOUD_PRESETS, null) ?: return emptyList()
+        return try {
+            jsonFormat.decodeFromString<List<CloudModelPreset>>(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveCloudPresets(presets: List<CloudModelPreset>) {
+        val raw = jsonFormat.encodeToString(presets)
+        prefs.edit().putString(KEY_CLOUD_PRESETS, raw).apply()
+    }
 
     var ttsEnabled: Boolean
         get() = prefs.getBoolean(KEY_TTS_ENABLED, true)
@@ -112,6 +143,9 @@ class AppPreferences(context: Context) {
         private const val KEY_LLM_SERVER_URL = "llm_server_url"
         private const val KEY_SELECTED_3D_MODEL = "selected_3d_model"
         private const val KEY_SELECTED_GGUF_PATH = "selected_gguf_path"
+        private const val KEY_LLM_RUNNER_MODE = "llm_runner_mode"
+        private const val KEY_ACTIVE_CLOUD_PRESET_ID = "active_cloud_preset_id"
+        private const val KEY_CLOUD_PRESETS = "cloud_presets"
         private const val KEY_TTS_ENABLED = "tts_enabled"
         private const val KEY_TTS_VOLUME = "tts_volume"
         private const val KEY_VOICE_PITCH = "voice_pitch"

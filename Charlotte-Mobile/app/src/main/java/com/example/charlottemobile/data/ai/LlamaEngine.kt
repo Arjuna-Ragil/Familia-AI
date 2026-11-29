@@ -4,6 +4,8 @@ import android.util.Log
 import com.example.charlottemobile.data.local.GgufModelInfo
 import com.example.charlottemobile.data.local.ModelFileManager
 import com.example.charlottemobile.data.model.CharacterPersona
+import com.example.charlottemobile.data.model.CloudModelPreset
+import com.example.charlottemobile.data.model.LlmRunnerMode
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.ToolCall
 import com.example.charlottemobile.data.model.ToolCallFunction
@@ -231,6 +233,12 @@ $ENGINE_OPERATING_RULES
         return Result.success(info)
     }
 
+    fun releaseLocalEngine() {
+        LiteRtNativeRunner.release()
+        _loadedGgufModel.value = null
+        Log.i(TAG, "LiteRT-LM native engine released from memory")
+    }
+
     fun getSystemPromptWithTools(persona: CharacterPersona): String {
         val toolsJson = ToolExecutor.getToolsJson()
         return """
@@ -279,32 +287,57 @@ If no tool is needed, respond normally in plain text.
     }
 
     /**
-     * Generates a response from Clara with on-device LiteRT-LM execution and tool calling.
+     * Generates a response using either on-device LiteRT-LM (LOCAL) or Cloud API (CLOUD).
      */
     suspend fun generateResponse(
         userPrompt: String,
         chatHistory: List<Message>,
         baseServerUrl: String,
         searchServerUrl: String,
-        persona: CharacterPersona = CharacterPersona()
+        persona: CharacterPersona = CharacterPersona(),
+        runnerMode: LlmRunnerMode = LlmRunnerMode.LOCAL,
+        cloudPreset: CloudModelPreset? = null
     ): String = withContext(Dispatchers.IO) {
-        val activeModel = _loadedGgufModel.value
-            ?: return@withContext "There's an error: No local LiteRT-LM model is loaded. Please select your .litertlm model in Settings."
+        val systemPrompt = getSystemPromptWithTools(persona)
 
-        val isLoaded = LiteRtNativeRunner.loadModel(activeModel.filePath)
-        if (!isLoaded) {
-            val err = LiteRtNativeRunner.lastError ?: "Failed to initialize model file ${activeModel.fileName}"
-            return@withContext "There's an error loading ${activeModel.fileName}: $err"
+        val initialResult: Result<String> = when (runnerMode) {
+            LlmRunnerMode.CLOUD -> {
+                if (cloudPreset == null || cloudPreset.modelName.isBlank()) {
+                    return@withContext "There's an error: No Cloud API model selected. Please configure a Cloud model in Settings."
+                }
+                CloudLlmClient.complete(
+                    preset = cloudPreset,
+                    systemPrompt = systemPrompt,
+                    chatHistory = chatHistory,
+                    userPrompt = userPrompt
+                )
+            }
+            LlmRunnerMode.LOCAL -> {
+                val activeModel = _loadedGgufModel.value
+                    ?: return@withContext "There's an error: No local LiteRT-LM model is loaded. Please select your .litertlm model in Settings."
+
+                val isLoaded = LiteRtNativeRunner.loadModel(activeModel.filePath)
+                if (!isLoaded) {
+                    val err = LiteRtNativeRunner.lastError ?: "Failed to initialize model file ${activeModel.fileName}"
+                    return@withContext "There's an error loading ${activeModel.fileName}: $err"
+                }
+
+                val conversationPrompt = formatChatPromptForModel(chatHistory, userPrompt, persona)
+                val raw = LiteRtNativeRunner.complete(
+                    prompt = conversationPrompt,
+                    systemPrompt = systemPrompt
+                )
+                if (raw != null) {
+                    Result.success(raw)
+                } else {
+                    Result.failure(IllegalStateException(LiteRtNativeRunner.lastError ?: "empty response"))
+                }
+            }
         }
 
-        val systemPrompt = getSystemPromptWithTools(persona)
-        val conversationPrompt = formatChatPromptForModel(chatHistory, userPrompt, persona)
-
-        // 1. First completion pass
-        val initialResponse = LiteRtNativeRunner.complete(
-            prompt = conversationPrompt,
-            systemPrompt = systemPrompt
-        ) ?: return@withContext "There's an error generating response: ${LiteRtNativeRunner.lastError ?: "empty response"}"
+        val initialResponse = initialResult.getOrElse { err ->
+            return@withContext "There's an error generating response: ${err.message}"
+        }
 
         // 2. Check if Clara called a tool
         val toolCall = extractToolCall(initialResponse)
@@ -313,7 +346,6 @@ If no tool is needed, respond normally in plain text.
             val toolResult = ToolExecutor.executeTool(toolCall, baseServerUrl, searchServerUrl)
             Log.i(TAG, "Tool result: $toolResult")
 
-            // Feed tool result back to Clara so she generates her own natural, free response
             val followUpPrompt = """
 User: $userPrompt
 Tool executed: ${toolCall.function.name}
@@ -321,10 +353,22 @@ Tool result: $toolResult
 Respond to ${persona.userName} naturally based on this tool result in your persona.
             """.trimIndent()
 
-            val followUpAnswer = LiteRtNativeRunner.complete(
-                prompt = followUpPrompt,
-                systemPrompt = buildFullSystemPrompt(persona)
-            )
+            val followUpAnswer = when (runnerMode) {
+                LlmRunnerMode.CLOUD -> {
+                    CloudLlmClient.complete(
+                        preset = cloudPreset!!,
+                        systemPrompt = buildFullSystemPrompt(persona),
+                        chatHistory = emptyList(),
+                        userPrompt = followUpPrompt
+                    ).getOrNull()
+                }
+                LlmRunnerMode.LOCAL -> {
+                    LiteRtNativeRunner.complete(
+                        prompt = followUpPrompt,
+                        systemPrompt = buildFullSystemPrompt(persona)
+                    )
+                }
+            }
             followUpAnswer ?: toolResult
         } else {
             initialResponse
