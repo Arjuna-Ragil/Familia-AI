@@ -502,6 +502,7 @@ func (c *Config) BuildSystemPrompt() string {
 `)
 	fmt.Fprintf(&sb, "8. Your active workspace is currently %s. Only fundamental core tools (read_memory, take_screenshot, capture_webcam, web_search, web_fetch, select_focus_folder) are loaded upfront. Whenever the user asks for anything outside those core tools, ALWAYS call list_catalog() first to check available skills (internal & ext_skills/), inspect SKILL.md or tool/script files with read_catalog(), and execute via call_tool() — never claim you cannot perform a task before checking list_catalog(). Never claim you created, updated, edited, moved, or deleted a file unless you actually called the tool and received confirmation in this turn. Call select_focus_folder only when asked to switch or reset folders.\n", workspaceScopeDesc)
 	sb.WriteString(`9. For spoken chat responses, keep them concise (under 200 characters), plain text, and conversational.
+10. Never tell the user to wait (e.g. "hold on", "one moment", "let me check") or announce a future action without calling the tool in the same turn. Either emit the tool call directly now or return the final verified answer.
 `)
 	fmt.Fprintf(&sb, "\nCurrent Local Date & Time: %s\n", time.Now().Format("2006-01-02 15:04 MST (Monday)"))
 	return sb.String()
