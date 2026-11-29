@@ -456,7 +456,7 @@ func (s *SttRunnerService) StartWhisperServer(cfg dto.SttRunnerConfig) error {
 
 	modelPath, ok := findWhisperModelPath(resolvedPath, cfg.ActiveModel)
 	if !ok {
-		return fmt.Errorf("Whisper model '%s' not found locally; click Download first or place .bin inside %s", cfg.ActiveModel, filepath.Join(resolvedPath, "models"))
+		return fmt.Errorf("whisper model '%s' not found locally; click Download first or place .bin inside %s", cfg.ActiveModel, filepath.Join(resolvedPath, "models"))
 	}
 
 	port := cfg.Port
@@ -573,6 +573,9 @@ func (s *SttRunnerService) streamLogs(r io.Reader) {
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		s.appendLog(scanner.Text())
+	}
+	if err := scanner.Err(); err != nil {
+    	fmt.Println("error reading input: ", err)
 	}
 }
 

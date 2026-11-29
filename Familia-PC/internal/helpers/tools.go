@@ -177,7 +177,7 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 		}
 		query := args["query"]
 		reqURL := fmt.Sprintf("%s/search?q=%s&format=json", searchURL, url.QueryEscape(query))
-		res, err := http.Get(reqURL)
+		res, err := defaultWebHTTPClient.Get(reqURL)
 		if err != nil {
 			return "Error connecting to search server: " + err.Error()
 		}
@@ -196,7 +196,7 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			return "error parsing search results: " + err.Error()
 		}
 
-		limit := min(len(searchData.Results), 3)
+		limit := min(len(searchData.Results), 5)
 		if limit == 0 {
 			return "Did not find any sources related to query"
 		}
@@ -208,6 +208,20 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			fmt.Fprintf(&resultText, "%d. %s\nURL: %s\nDescription: %s\n\n", i+1, item.Title, item.URL, item.Content)
 		}
 		return resultText.String()
+
+	case "web_fetch":
+		var args struct {
+			URL      string `json:"url"`
+			MaxChars int    `json:"max_chars"`
+		}
+		if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
+			return "error parsing web_fetch arguments: " + err.Error()
+		}
+		out, err := FetchWebPage(nil, args.URL, args.MaxChars)
+		if err != nil {
+			return "Error fetching webpage: " + err.Error()
+		}
+		return out
 
 	case "select_focus_folder":
 		var args struct {

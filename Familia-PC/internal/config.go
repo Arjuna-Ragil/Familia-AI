@@ -495,7 +495,7 @@ func (c *Config) BuildSystemPrompt() string {
 		fmt.Fprintf(&sb, "Additional Guidelines: %s\n", additional)
 	}
 	if memCtx != "" {
-		sb.WriteString("\n" + memCtx + "\n")
+		sb.WriteString("\n");sb.WriteString(memCtx);sb.WriteString("\n")
 	}
 
 	sb.WriteString(`
@@ -504,11 +504,11 @@ func (c *Config) BuildSystemPrompt() string {
 2. If the user asks you to remember something or mentions important information, insert it into memory using the memory tool.
 3. If the user hints at looking at the screen or display, use the screenshot tool.
 4. If the user asks you to look at them, see them, or check what is in front of the camera/webcam, use the capture_webcam tool. If webcam vision is disabled or fails, gently explain this to the user.
-5. If you don't know something or need fresh web information, use the web_search tool.
+5. If you don't know something or need fresh web information, use the web_search tool. When a search snippet is insufficient or the user provides a URL to read, use the web_fetch tool to read the full webpage text.
 6. When a document is attached, read its content carefully and answer questions, analyze it, or summarize it as requested.
 7. You are connected to the Familia-AI network and have other agents. If asked to send a message, note, or task to another agent, discover the familia-network skill via list_catalog/call_tool. When you receive incoming network or pending inbox messages, naturally inform the user or carry out requested tasks.
 `)
-	fmt.Fprintf(&sb, "8. Your active workspace is currently %s. Only fundamental core tools (read_memory, take_screenshot, capture_webcam, web_search, select_focus_folder) are loaded upfront. Whenever the user asks for anything outside those core tools, ALWAYS call list_catalog() first to check available skills (internal & ext_skills/), inspect SKILL.md or tool/script files with read_catalog(), and execute via call_tool() — never claim you cannot perform a task before checking list_catalog(). Never claim you created, updated, edited, moved, or deleted a file unless you actually called the tool and received confirmation in this turn. Call select_focus_folder only when asked to switch or reset folders.\n", workspaceScopeDesc)
+	fmt.Fprintf(&sb, "8. Your active workspace is currently %s. Only fundamental core tools (read_memory, take_screenshot, capture_webcam, web_search, web_fetch, select_focus_folder) are loaded upfront. Whenever the user asks for anything outside those core tools, ALWAYS call list_catalog() first to check available skills (internal & ext_skills/), inspect SKILL.md or tool/script files with read_catalog(), and execute via call_tool() — never claim you cannot perform a task before checking list_catalog(). Never claim you created, updated, edited, moved, or deleted a file unless you actually called the tool and received confirmation in this turn. Call select_focus_folder only when asked to switch or reset folders.\n", workspaceScopeDesc)
 	sb.WriteString(`9. For spoken chat responses, keep them concise (under 200 characters), plain text, and conversational.
 `)
 	fmt.Fprintf(&sb, "\nCurrent Local Date & Time: %s\n", time.Now().Format("2006-01-02 15:04 MST (Monday)"))

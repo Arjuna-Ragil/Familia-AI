@@ -97,7 +97,7 @@ func (s *TtsService) generateLocalPiper(cfg *internal.Config, text string, sid i
 
 	modelPath, ok := findPiperModelPath(resolvedDir, modelRef)
 	if !ok {
-		return nil, fmt.Errorf("Piper voice model %q not found in %s (download or select one in Settings -> AI & Server)", modelRef, resolvedDir)
+		return nil, fmt.Errorf("piper voice model %q not found in %s (download or select one in Settings -> AI & Server)", modelRef, resolvedDir)
 	}
 
 	numSpeakers, _ := ParsePiperModelSpeakers(modelPath)
