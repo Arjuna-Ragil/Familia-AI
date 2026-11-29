@@ -14,6 +14,10 @@ export function RegisterHotKey(arg1) {
   return window['go']['main']['App']['RegisterHotKey'](arg1);
 }
 
+export function SetMemoryService(arg1) {
+  return window['go']['main']['App']['SetMemoryService'](arg1);
+}
+
 export function SetProactiveService(arg1) {
   return window['go']['main']['App']['SetProactiveService'](arg1);
 }

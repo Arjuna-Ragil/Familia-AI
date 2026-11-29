@@ -15,10 +15,6 @@ func NewNetworkHandler(networkService *services.NetworkService) *NetworkHandler 
 	}
 }
 
-func (h *NetworkHandler) GetAgents() ([]dto.AgentInfo, error) {
-	return h.NetworkService.GetAgents()
-}
-
 func (h *NetworkHandler) SendMessage(receiver, content string) (string, error) {
 	return h.NetworkService.SendMessage(receiver, content)
 }
@@ -35,7 +31,14 @@ func (h *NetworkHandler) RefreshNetwork() services.NetworkStatus {
 	return h.NetworkService.RefreshNetwork()
 }
 
-func (h *NetworkHandler) ReconfigureNetwork(newServerURL string) services.NetworkStatus {
-	return h.NetworkService.ReconfigureNetwork(newServerURL)
+func (h *NetworkHandler) GenerateInvite() (dto.InviteResult, error) {
+	return h.NetworkService.GenerateInvite()
 }
 
+func (h *NetworkHandler) PairWithInvite(code string) (services.NetworkStatus, error) {
+	return h.NetworkService.PairWithInvite(code)
+}
+
+func (h *NetworkHandler) RemovePeer(peerID string) (services.NetworkStatus, error) {
+	return h.NetworkService.RemovePeer(peerID)
+}

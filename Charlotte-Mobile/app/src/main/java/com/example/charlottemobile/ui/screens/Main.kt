@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,13 +37,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +65,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,11 +77,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +94,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.charlottemobile.data.audio.VoiceListeningState
 import com.example.charlottemobile.data.model.CharacterPersona
+import com.example.charlottemobile.data.model.CloudModelPreset
+import com.example.charlottemobile.data.model.LlmProviders
+import com.example.charlottemobile.data.model.LlmRunnerMode
 import com.example.charlottemobile.ui.components.BottomBar
 import com.example.charlottemobile.ui.components.TopBar
 import com.example.charlottemobile.ui.renderer.NativeVrmSceneView
@@ -94,7 +114,9 @@ fun MainScreen(
     val mouthOpen by chatViewModel.mouthOpen.collectAsState()
     val networkStatus by chatViewModel.networkStatus.collectAsState()
     val tailscaleIp by chatViewModel.tailscaleIp.collectAsState()
-    val registeredAgents by chatViewModel.registeredAgents.collectAsState()
+    val nodeStatus by chatViewModel.nodeStatus.collectAsState()
+    val peerStatuses by chatViewModel.peerStatuses.collectAsState()
+    val activeInviteResult by chatViewModel.activeInviteResult.collectAsState()
     val available3dModels by chatViewModel.available3dModels.collectAsState()
     val availableGgufModels by chatViewModel.availableGgufModels.collectAsState()
     val loadedGgufModel by chatViewModel.loadedGgufModel.collectAsState()
@@ -102,6 +124,9 @@ fun MainScreen(
     val isThinking by chatViewModel.isThinking.collectAsState()
     val personaState by chatViewModel.characterPersona.collectAsState()
     val voiceListeningState by chatViewModel.voiceListeningState.collectAsState()
+    val llmRunnerMode by chatViewModel.llmRunnerMode.collectAsState()
+    val cloudPresets by chatViewModel.cloudPresets.collectAsState()
+    val activeCloudPresetId by chatViewModel.activeCloudPresetId.collectAsState()
 
     val context = LocalContext.current
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -1139,7 +1164,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // ==========================================
-                    // CARD 4: ON-DEVICE AI MODEL (LiteRT-LM)
+                    // CARD 4: LLM RUNNER (HYBRID LOCAL & CLOUD)
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -1147,85 +1172,686 @@ fun MainScreen(
                         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        var showAddCloudForm by remember { mutableStateOf(false) }
+                        var selectedProvider by remember { mutableStateOf(LlmProviders.GROQ) }
+                        var providerDropdownExpanded by remember { mutableStateOf(false) }
+                        var cloudModelNameInput by remember { mutableStateOf("") }
+                        var cloudApiKeyInput by remember { mutableStateOf("") }
+                        var showCloudApiKey by remember { mutableStateOf(false) }
+                        var cloudAliasInput by remember { mutableStateOf("") }
+                        var cloudCustomBaseUrlInput by remember { mutableStateOf("") }
+
+                        val activePreset = cloudPresets.find { it.id == activeCloudPresetId }
+                        val activeBadgeText = when (llmRunnerMode) {
+                            LlmRunnerMode.CLOUD -> activePreset?.displayName ?: "No Cloud Model"
+                            LlmRunnerMode.LOCAL -> loadedGgufModel?.fileName
+                                ?.removeSuffix(".litertlm")
+                                ?.removeSuffix(".task")
+                                ?: "No Local Model"
+                        }
+
                         Column(modifier = Modifier.padding(16.dp)) {
+                            // Top Header Row: Title + Active Badge
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "4. Model AI Lokal (.litertlm)",
+                                    text = "LLM Runner",
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F172A),
-                                    fontSize = 15.sp
+                                    fontSize = 16.sp
                                 )
-                                Button(
-                                    onClick = { pickGgufModelLauncher.launch(arrayOf("*/*")) },
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color(0xFF18181B))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Add Model", fontSize = 12.sp, color = Color.White)
+                                    Icon(
+                                        imageVector = if (llmRunnerMode == LlmRunnerMode.CLOUD) Icons.Filled.Cloud else Icons.Filled.Memory,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Active: $activeBadgeText",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 155.dp)
+                                    )
                                 }
                             }
 
-                            Text(
-                                text = loadedGgufModel?.let {
-                                    "Aktif: ${it.fileName} (${it.sizeMb} MB | arch: ${it.architecture})"
-                                } ?: "Belum ada model .litertlm dipilih",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B),
-                                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                            if (availableGgufModels.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    availableGgufModels.forEach { modelInfo ->
-                                        val isSelected = loadedGgufModel?.filePath == modelInfo.filePath
+                            // Segmented Tab Switcher: Local vs Cloud API
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF1F5F9))
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val isLocal = llmRunnerMode == LlmRunnerMode.LOCAL
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isLocal) Color.White else Color.Transparent)
+                                        .clickable {
+                                            showAddCloudForm = false
+                                            chatViewModel.switchLlmRunnerMode(LlmRunnerMode.LOCAL)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Memory,
+                                        contentDescription = null,
+                                        tint = if (isLocal) Color(0xFF0F172A) else Color(0xFF64748B),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Local",
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isLocal) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isLocal) Color(0xFF0F172A) else Color(0xFF64748B)
+                                    )
+                                    if (isLocal) {
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isSelected) Color(0xFFF8FAFC) else Color.White)
-                                                .border(
-                                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                                    color = if (isSelected) Color(0xFF18181B) else Color(0xFFE2E8F0),
-                                                    shape = RoundedCornerShape(10.dp)
-                                                )
-                                                .clickable { chatViewModel.selectGgufModel(modelInfo.filePath) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF0F172A))
+                                        )
+                                    }
+                                }
+
+                                val isCloud = llmRunnerMode == LlmRunnerMode.CLOUD
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isCloud) Color.White else Color.Transparent)
+                                        .clickable { chatViewModel.switchLlmRunnerMode(LlmRunnerMode.CLOUD) }
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Cloud,
+                                        contentDescription = null,
+                                        tint = if (isCloud) Color(0xFF0F172A) else Color(0xFF64748B),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Cloud API",
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isCloud) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isCloud) Color(0xFF0F172A) else Color(0xFF64748B)
+                                    )
+                                    if (isCloud) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF0F172A))
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            if (llmRunnerMode == LlmRunnerMode.LOCAL) {
+                                // ------------------------------------------
+                                // LOCAL TAB CONTENT (.litertlm / .task)
+                                // ------------------------------------------
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = modelInfo.fileName,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                        color = Color(0xFF0F172A)
+                                            Icon(
+                                                imageVector = Icons.Filled.Memory,
+                                                contentDescription = null,
+                                                tint = Color(0xFF0F172A),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Local Model Presets",
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A),
+                                                fontSize = 14.sp
+                                            )
+                                        }
+                                        Text(
+                                            text = "On-device LiteRT-LM (.litertlm / .task).",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF64748B),
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFFF1F5F9))
+                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                            .clickable { pickGgufModelLauncher.launch(arrayOf("*/*")) }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = "+ Add Model",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                if (availableGgufModels.isEmpty()) {
+                                    Text(
+                                        text = "Belum ada model .litertlm. Ketuk '+ Add Model' untuk impor.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF94A3B8),
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        availableGgufModels.forEach { modelInfo ->
+                                            val isSelected = loadedGgufModel?.filePath == modelInfo.filePath
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (isSelected) Color(0xFFF8FAFC) else Color.White)
+                                                    .border(
+                                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                                        color = if (isSelected) Color(0xFF18181B) else Color(0xFFE2E8F0),
+                                                        shape = RoundedCornerShape(10.dp)
                                                     )
+                                                    .clickable { chatViewModel.selectGgufModel(modelInfo.filePath) }
+                                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = modelInfo.fileName,
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFF0F172A),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f, fill = false)
+                                                            )
+                                                            if (isSelected) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .clip(RoundedCornerShape(6.dp))
+                                                                        .background(Color(0xFF18181B))
+                                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = "ACTIVE",
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = Color.White
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                        Text(
+                                                            text = "${modelInfo.sizeMb} MB • ${modelInfo.architecture}",
+                                                            fontSize = 11.sp,
+                                                            color = Color(0xFF64748B),
+                                                            modifier = Modifier.padding(top = 2.dp)
+                                                        )
+                                                    }
+                                                    IconButton(
+                                                        onClick = { chatViewModel.deleteLocalLlmModel(modelInfo) },
+                                                        modifier = Modifier.size(30.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Delete,
+                                                            contentDescription = "Delete Model",
+                                                            tint = Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                // ------------------------------------------
+                                // CLOUD API TAB CONTENT
+                                // ------------------------------------------
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Cloud,
+                                                contentDescription = null,
+                                                tint = Color(0xFF0F172A),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Cloud Model Presets",
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A),
+                                                fontSize = 14.sp
+                                            )
+                                        }
+                                        Text(
+                                            text = "Connect Familia to cloud AI providers.",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF64748B),
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFFF1F5F9))
+                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                            .clickable { showAddCloudForm = !showAddCloudForm }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = if (showAddCloudForm) "Close Form" else "+ Add Model",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                    }
+                                }
+
+                                // Add New Cloud Model Inline Form
+                                AnimatedVisibility(visible = showAddCloudForm) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 12.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFFF8FAFC))
+                                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                            .padding(14.dp)
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "Add New Cloud Model",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                color = Color(0xFF0F172A)
+                                            )
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            // Provider Selector Dropdown
+                                            Text(
+                                                text = "Provider",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color(0xFF475569),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Box(modifier = Modifier.fillMaxWidth()) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Color.White)
+                                                        .border(1.dp, Color(0xFFD1D5DB), RoundedCornerShape(10.dp))
+                                                        .clickable { providerDropdownExpanded = true }
+                                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
                                                     Text(
-                                                        text = "${modelInfo.sizeMb} MB | arch: ${modelInfo.architecture}",
-                                                        fontSize = 11.sp,
-                                                        color = Color(0xFF64748B)
+                                                        text = selectedProvider,
+                                                        fontSize = 13.sp,
+                                                        color = Color(0xFF0F172A),
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.Filled.KeyboardArrowDown,
+                                                        contentDescription = "Select Provider",
+                                                        tint = Color(0xFF64748B),
+                                                        modifier = Modifier.size(20.dp)
                                                     )
                                                 }
-                                                if (isSelected) {
-                                                    Box(
+                                                DropdownMenu(
+                                                    expanded = providerDropdownExpanded,
+                                                    onDismissRequest = { providerDropdownExpanded = false },
+                                                    modifier = Modifier.background(Color.White)
+                                                ) {
+                                                    LlmProviders.all.forEach { provider ->
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Text(
+                                                                    text = provider,
+                                                                    fontSize = 13.sp,
+                                                                    color = Color(0xFF0F172A),
+                                                                    fontWeight = if (provider == selectedProvider) FontWeight.Bold else FontWeight.Normal
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                selectedProvider = provider
+                                                                providerDropdownExpanded = false
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            // Custom Base URL (only when Other Provider is chosen)
+                                            AnimatedVisibility(visible = selectedProvider == LlmProviders.OTHER) {
+                                                Column(modifier = Modifier.padding(top = 10.dp)) {
+                                                    Text(
+                                                        text = "Base URL",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = Color(0xFF475569),
                                                         modifier = Modifier
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .background(Color(0xFF18181B))
-                                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                                    ) {
+                                                            .fillMaxWidth()
+                                                            .padding(bottom = 4.dp),
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                    OutlinedTextField(
+                                                        value = cloudCustomBaseUrlInput,
+                                                        onValueChange = { cloudCustomBaseUrlInput = it },
+                                                        placeholder = { Text("https://api.example.com/v1", fontSize = 12.sp, color = Color(0xFF94A3B8)) },
+                                                        singleLine = true,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        colors = OutlinedTextFieldDefaults.colors(
+                                                            focusedContainerColor = Color.White,
+                                                            unfocusedContainerColor = Color.White,
+                                                            focusedBorderColor = Color(0xFF18181B),
+                                                            unfocusedBorderColor = Color(0xFFD1D5DB)
+                                                        ),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            // Model Name / ID
+                                            Text(
+                                                text = "Model Name / ID",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color(0xFF475569),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            OutlinedTextField(
+                                                value = cloudModelNameInput,
+                                                onValueChange = { cloudModelNameInput = it },
+                                                placeholder = {
+                                                    Text(
+                                                        text = LlmProviders.placeholderModelFor(selectedProvider),
+                                                        fontSize = 12.sp,
+                                                        color = Color(0xFF94A3B8)
+                                                    )
+                                                },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedContainerColor = Color.White,
+                                                    unfocusedContainerColor = Color.White,
+                                                    focusedBorderColor = Color(0xFF18181B),
+                                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            // API Key
+                                            Text(
+                                                text = "API Key",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color(0xFF475569),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            OutlinedTextField(
+                                                value = cloudApiKeyInput,
+                                                onValueChange = { cloudApiKeyInput = it },
+                                                placeholder = { Text("Paste your API key", fontSize = 12.sp, color = Color(0xFF94A3B8)) },
+                                                singleLine = true,
+                                                visualTransformation = if (showCloudApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                                trailingIcon = {
+                                                    IconButton(onClick = { showCloudApiKey = !showCloudApiKey }) {
+                                                        Icon(
+                                                            imageVector = if (showCloudApiKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                                            contentDescription = "Toggle API key visibility",
+                                                            tint = Color(0xFF64748B),
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedContainerColor = Color.White,
+                                                    unfocusedContainerColor = Color.White,
+                                                    focusedBorderColor = Color(0xFF18181B),
+                                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            // Display Alias (Optional)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp),
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                Text(
+                                                    text = "Display Alias ",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Color(0xFF475569)
+                                                )
+                                                Text(
+                                                    text = "(Optional)",
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF94A3B8)
+                                                )
+                                            }
+                                            OutlinedTextField(
+                                                value = cloudAliasInput,
+                                                onValueChange = { cloudAliasInput = it },
+                                                placeholder = { Text("e.g. My Fast Model", fontSize = 12.sp, color = Color(0xFF94A3B8)) },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedContainerColor = Color.White,
+                                                    unfocusedContainerColor = Color.White,
+                                                    focusedBorderColor = Color(0xFF18181B),
+                                                    unfocusedBorderColor = Color(0xFFD1D5DB)
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+
+                                            Spacer(modifier = Modifier.height(14.dp))
+
+                                            // Action Buttons: Cancel & Save Model
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                TextButton(
+                                                    onClick = {
+                                                        showAddCloudForm = false
+                                                        cloudModelNameInput = ""
+                                                        cloudApiKeyInput = ""
+                                                        cloudAliasInput = ""
+                                                        cloudCustomBaseUrlInput = ""
+                                                    }
+                                                ) {
+                                                    Text("Cancel", color = Color(0xFF475569), fontSize = 13.sp)
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Button(
+                                                    onClick = {
+                                                        if (cloudModelNameInput.isNotBlank()) {
+                                                            val newPreset = CloudModelPreset(
+                                                                alias = cloudAliasInput.trim(),
+                                                                provider = selectedProvider,
+                                                                modelName = cloudModelNameInput.trim(),
+                                                                apiKey = cloudApiKeyInput.trim(),
+                                                                customBaseUrl = cloudCustomBaseUrlInput.trim()
+                                                            )
+                                                            chatViewModel.addCloudPreset(newPreset)
+                                                            showAddCloudForm = false
+                                                            cloudModelNameInput = ""
+                                                            cloudApiKeyInput = ""
+                                                            cloudAliasInput = ""
+                                                            cloudCustomBaseUrlInput = ""
+                                                        } else {
+                                                            chatViewModel.showBanner("Masukkan Model Name / ID terlebih dahulu")
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
+                                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                                                ) {
+                                                    Text("Save Model", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                if (cloudPresets.isEmpty()) {
+                                    Text(
+                                        text = "Belum ada model Cloud. Ketuk '+ Add Model' untuk menghubungkan API.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF94A3B8),
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        cloudPresets.forEach { preset ->
+                                            val isSelected = preset.id == activeCloudPresetId
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (isSelected) Color(0xFFF8FAFC) else Color.White)
+                                                    .border(
+                                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                                        color = if (isSelected) Color(0xFF18181B) else Color(0xFFE2E8F0),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable { chatViewModel.selectCloudPreset(preset.id) }
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = preset.displayName,
+                                                                fontSize = 14.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFF0F172A),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f, fill = false)
+                                                            )
+                                                            if (isSelected) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .clip(RoundedCornerShape(6.dp))
+                                                                        .background(Color(0xFF18181B))
+                                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = "ACTIVE",
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = Color.White
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
                                                         Text(
-                                                            text = "ACTIVE",
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color.White
+                                                            text = "${preset.provider} • ${preset.modelName}",
+                                                            fontSize = 12.sp,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            color = Color(0xFF64748B),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.padding(top = 2.dp)
+                                                        )
+                                                    }
+                                                    IconButton(
+                                                        onClick = { chatViewModel.deleteCloudPreset(preset.id) },
+                                                        modifier = Modifier.size(30.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Delete,
+                                                            contentDescription = "Delete Cloud Preset",
+                                                            tint = Color(0xFF94A3B8),
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                     }
                                                 }
@@ -1240,7 +1866,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // ==========================================
-                    // CARD 5: FAMILIA-AI TAILSCALE NETWORK
+                    // CARD 5: FAMILIA P2P NETWORK (TAILSCALE)
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -1248,98 +1874,502 @@ fun MainScreen(
                         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val clipboardManager = LocalClipboardManager.current
+                        var inviteCodeInput by remember { mutableStateOf("") }
+                        var pairFeedbackMsg by remember { mutableStateOf<String?>(null) }
+                        var pairFeedbackIsError by remember { mutableStateOf(false) }
+
                         Column(modifier = Modifier.padding(16.dp)) {
+                            // Header Row + Subtitle
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "5. Jaringan Tailscale & Kantor Pos (:8089)",
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F172A),
-                                    fontSize = 15.sp
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Familia P2P Network (Tailscale)",
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A),
+                                        fontSize = 15.sp
+                                    )
+                                    Text(
+                                        text = "${nodeStatus.agentName} @ ${nodeStatus.deviceName}",
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFF475569),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
                                 IconButton(
                                     onClick = { chatViewModel.reconnectNetwork() },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(34.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.Refresh,
-                                        contentDescription = "Reconnect",
+                                        contentDescription = "Refresh P2P Network",
                                         tint = Color(0xFF0F172A),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "IP Tailscale: ${tailscaleIp ?: "Belum terdeteksi (Nyalakan VPN Tailscale)"}",
-                                fontSize = 13.sp,
-                                color = Color(0xFF475569)
-                            )
-                            Text(
-                                text = "Status WebSocket: $networkStatus",
-                                fontSize = 13.sp,
-                                color = Color(0xFF475569)
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                            val agentsListText = if (registeredAgents.isEmpty()) {
-                                "Belum ada data agen dari server"
-                            } else {
-                                registeredAgents.joinToString(", ") { "${it.name} (${it.status})" }
-                            }
-                            Text(
-                                text = "Agen Terdaftar: $agentsListText",
-                                fontSize = 13.sp,
-                                color = Color(0xFF64748B),
-                                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
-                            )
-
-                            // Direct Message Test Box to Charlotte
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = directReceiver,
-                                    onValueChange = { directReceiver = it },
-                                    label = { Text("Target", fontSize = 12.sp) },
-                                    modifier = Modifier.width(100.dp),
-                                    singleLine = true,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF18181B),
-                                        unfocusedBorderColor = Color(0xFFD1D5DB)
-                                    )
-                                )
-                                OutlinedTextField(
-                                    value = directContent,
-                                    onValueChange = { directContent = it },
-                                    label = { Text("Kirim surat ke Charlotte...", fontSize = 12.sp) },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF18181B),
-                                        unfocusedBorderColor = Color(0xFFD1D5DB)
-                                    )
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    if (directContent.isNotBlank()) {
-                                        chatViewModel.sendDirectToAgent(directReceiver, directContent)
-                                        directContent = ""
-                                    }
-                                },
+                            // Sub-card 1: TAILSCALE IP
+                            val isTailscaleConnected = !tailscaleIp.isNullOrBlank()
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 10.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF8FAFC))
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                    .padding(12.dp)
                             ) {
-                                Text("Kirim Surat via Kantor Pos", color = Color.White, fontSize = 13.sp)
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "TAILSCALE IP",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF64748B)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (isTailscaleConnected) Color(0xFF18181B) else Color(0xFF94A3B8))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isTailscaleConnected) "Connected" else "Offline",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = tailscaleIp ?: "Not detected (Enable Tailscale VPN)",
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                        if (isTailscaleConnected) {
+                                            IconButton(
+                                                onClick = {
+                                                    clipboardManager.setText(AnnotatedString(tailscaleIp.orEmpty()))
+                                                    chatViewModel.showBanner("IP Tailscale disalin")
+                                                },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.ContentCopy,
+                                                    contentDescription = "Copy IP",
+                                                    tint = Color(0xFF64748B),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Sub-card 2: LOCAL P2P NODE
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF8FAFC))
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "LOCAL P2P NODE",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF64748B)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (nodeStatus.isListening) Color(0xFF18181B) else Color(0xFF94A3B8))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (nodeStatus.isListening) "Listening" else "Idle",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = if (nodeStatus.tailscaleIp != null) {
+                                            "${nodeStatus.tailscaleIp}:${nodeStatus.port}"
+                                        } else {
+                                            nodeStatus.errorMessage ?: "Waiting for Tailscale connection..."
+                                        },
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Sub-card 3: Pair Devices (1-Time Invite)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF8FAFC))
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Pair Devices (1-Time Invite)",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFF0F172A),
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                pairFeedbackMsg = null
+                                                chatViewModel.generateInvite { res ->
+                                                    res.onFailure { err ->
+                                                        pairFeedbackIsError = true
+                                                        pairFeedbackMsg = err.message
+                                                    }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Key,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Generate Invite (5m)",
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+
+                                    // Display active generated invite code if available
+                                    AnimatedVisibility(visible = activeInviteResult != null) {
+                                        val inv = activeInviteResult
+                                        if (inv != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 10.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(Color.White)
+                                                    .border(1.dp, Color(0xFF18181B), RoundedCornerShape(10.dp))
+                                                    .padding(10.dp)
+                                            ) {
+                                                Column {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "1x Use • Berlaku 5 menit",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF0F172A)
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .background(Color(0xFF18181B))
+                                                                .clickable {
+                                                                    clipboardManager.setText(AnnotatedString(inv.code))
+                                                                    chatViewModel.showBanner("Kode invite disalin ke clipboard")
+                                                                }
+                                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        ) {
+                                                            Text("Copy", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    Text(
+                                                        text = inv.code,
+                                                        fontSize = 11.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = Color(0xFF475569),
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    // Input paste invite code + Pair button
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = inviteCodeInput,
+                                            onValueChange = { inviteCodeInput = it },
+                                            placeholder = {
+                                                Text(
+                                                    text = "Paste familia-pair://... code",
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF94A3B8)
+                                                )
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = Color.White,
+                                                unfocusedContainerColor = Color.White,
+                                                focusedBorderColor = Color(0xFF18181B),
+                                                unfocusedBorderColor = Color(0xFFD1D5DB)
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                pairFeedbackMsg = null
+                                                chatViewModel.pairWithInvite(inviteCodeInput) { res ->
+                                                    res.onSuccess { peer ->
+                                                        pairFeedbackIsError = false
+                                                        pairFeedbackMsg = "Paired with ${peer.agentName} (${peer.tailscaleIp})"
+                                                        inviteCodeInput = ""
+                                                    }.onFailure { err ->
+                                                        pairFeedbackIsError = true
+                                                        pairFeedbackMsg = err.message ?: "Pairing failed"
+                                                    }
+                                                }
+                                            },
+                                            enabled = inviteCodeInput.isNotBlank(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF18181B),
+                                                disabledContainerColor = Color(0xFF94A3B8)
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Link,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Pair", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+
+                                    if (pairFeedbackMsg != null) {
+                                        Text(
+                                            text = pairFeedbackMsg.orEmpty(),
+                                            fontSize = 12.sp,
+                                            color = if (pairFeedbackIsError) Color(0xFFDC2626) else Color(0xFF16A34A),
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Section: Paired Peers
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Paired Peers",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = "${peerStatuses.size} peers",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF64748B)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            if (peerStatuses.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFFF8FAFC))
+                                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                        .padding(14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "No paired peers yet. Generate an invite on one device and paste it on the other over Tailscale.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B),
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = 17.sp
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    peerStatuses.forEach { peer ->
+                                        val isOnline = peer.status == "online"
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color.White)
+                                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = peer.agentName,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF0F172A)
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(if (isOnline) Color(0xFF18181B) else Color(0xFFF1F5F9))
+                                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = if (isOnline) "Online (${peer.latencyMs}ms)" else "Offline",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = if (isOnline) Color.White else Color(0xFF64748B)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "${peer.deviceName} • ${peer.tailscaleIp}:${peer.port}",
+                                                        fontSize = 11.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = Color(0xFF64748B),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(top = 2.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { chatViewModel.removePeer(peer.id) },
+                                                    modifier = Modifier.size(30.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Delete,
+                                                        contentDescription = "Unpair Peer",
+                                                        tint = Color(0xFF94A3B8),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                // Quick P2P Test Message Box
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = directReceiver,
+                                        onValueChange = { directReceiver = it },
+                                        label = { Text("Peer", fontSize = 12.sp) },
+                                        modifier = Modifier.width(96.dp),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color(0xFF18181B),
+                                            unfocusedBorderColor = Color(0xFFD1D5DB)
+                                        )
+                                    )
+                                    OutlinedTextField(
+                                        value = directContent,
+                                        onValueChange = { directContent = it },
+                                        label = { Text("Direct P2P message...", fontSize = 12.sp) },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color(0xFF18181B),
+                                            unfocusedBorderColor = Color(0xFFD1D5DB)
+                                        )
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        if (directContent.isNotBlank()) {
+                                            chatViewModel.sendDirectToAgent(directReceiver, directContent)
+                                            directContent = ""
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B))
+                                ) {
+                                    Text("Send P2P Message (Fail-Fast)", color = Color.White, fontSize = 13.sp)
+                                }
                             }
                         }
                     }

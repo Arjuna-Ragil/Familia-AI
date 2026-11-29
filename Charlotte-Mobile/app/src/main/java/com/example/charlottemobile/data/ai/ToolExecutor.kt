@@ -75,13 +75,31 @@ object ToolExecutor {
                 val receiver = argsObj["receiver"]?.jsonPrimitive?.content.orEmpty()
                 val content = argsObj["content"]?.jsonPrimitive?.content.orEmpty()
 
-                val res = FamiliaNetworkService.sendMessageToAgent(
-                    serverUrl = baseServerUrl,
-                    sender = FamiliaNetworkService.AGENT_NAME,
+                val res = FamiliaNetworkService.sendP2PMessage(
                     receiver = receiver,
                     content = content
                 )
-                res.getOrElse { "Error sending message to agent: ${it.message}" }
+                res.getOrElse { it.message ?: "Error sending P2P message" }
+            }
+
+            "check_agent_status" -> {
+                val filterName = argsObj["agent_name"]?.jsonPrimitive?.content?.trim()
+                val statuses = FamiliaNetworkService.checkPeersStatus(filterName)
+                if (statuses.isEmpty()) {
+                    if (filterName.isNullOrBlank()) {
+                        "No paired peers configured yet."
+                    } else {
+                        "No paired peer found matching '$filterName'."
+                    }
+                } else {
+                    statuses.joinToString("\n") { peer ->
+                        if (peer.status == "online") {
+                            "- ${peer.agentName} (${peer.deviceName}, ${peer.tailscaleIp}:${peer.port}): ONLINE (${peer.latencyMs}ms)"
+                        } else {
+                            "- ${peer.agentName} (${peer.deviceName}, ${peer.tailscaleIp}:${peer.port}): OFFLINE (${peer.error})"
+                        }
+                    }
+                }
             }
 
             "save_memory" -> postJsonToServer("$baseServerUrl/api/memory/save", toolCall.function.arguments, "Memory saved successfully: ")

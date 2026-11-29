@@ -3,13 +3,13 @@ package helpers
 import (
 	"Familia/internal"
 	"Familia/internal/dto"
+	"Familia/internal/helpers/memory"
 	"Familia/internal/helpers/workspace"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image/png"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -89,26 +89,6 @@ func ResolveToolPathArg(path, filePath, filepathAlias, filename string) string {
 	return ""
 }
 
-func PostMemoryAPI(endpoint string, rawBody []byte) (string, error) {
-	cfg := internal.GetConfig()
-	serverURL := NormalizeURL(cfg.BaseServerURL, "http://localhost:8081")
-	resp, err := http.Post(serverURL+endpoint, "application/json", bytes.NewBuffer(rawBody))
-	if err != nil {
-		return "", fmt.Errorf("error connecting to memory server: %w", err)
-	}
-	defer func() {
-		if closeErr := resp.Body.Close(); closeErr != nil {
-			fmt.Println("Error closing response body:", closeErr)
-		}
-	}()
-
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("server error: %s", string(body))
-	}
-	return string(body), nil
-}
-
 func ExecuteTool(toolCall dto.ToolCall) string {
 	toolRegistryMu.RLock()
 	handler, registered := toolRegistry[toolCall.Function.Name]
@@ -122,11 +102,24 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 
 	switch toolCall.Function.Name {
 	case "read_memory":
-		body, err := PostMemoryAPI("/api/memory/read", []byte(toolCall.Function.Arguments))
-		if err != nil {
-			return err.Error()
+		if cfg != nil && !cfg.MemoryEnabled {
+			return "Local memory is currently disabled in Settings -> General."
 		}
-		return body
+		var args struct {
+			Query string `json:"query"`
+		}
+		if strings.TrimSpace(toolCall.Function.Arguments) != "" {
+			_ = json.Unmarshal([]byte(toolCall.Function.Arguments), &args)
+		}
+		baseDir, err := memory.GetBaseDir()
+		if err != nil {
+			return "Error locating memory folder: " + err.Error()
+		}
+		out, err := memory.ReadMemory(baseDir, args.Query)
+		if err != nil {
+			return "Error reading local memory: " + err.Error()
+		}
+		return out
 
 	case "take_screenshot":
 		bounds := screenshot.GetDisplayBounds(0)

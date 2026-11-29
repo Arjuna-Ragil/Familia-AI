@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
 import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 
-export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServerUrl = '' }) {
+export function useNetworkSettings({ isOpen, characterName = 'Familia' }) {
   const [networkStatus, setNetworkStatus] = useState({
     agentName: '',
     deviceName: '',
     tailscaleIp: '',
-    serverUrl: '',
-    serverOnline: false,
-    wsConnected: false,
-    agents: [],
+    p2pPort: 47777,
+    listening: false,
+    listeningAddr: '',
+    peers: [],
     errorMessage: '',
     loading: false
   });
@@ -23,10 +23,10 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
       agentName: status.agentName || characterName || 'Familia',
       deviceName: status.deviceName || '',
       tailscaleIp: status.tailscaleIp || '',
-      serverUrl: status.serverUrl || baseServerUrl || '',
-      serverOnline: Boolean(status.serverOnline),
-      wsConnected: Boolean(status.wsConnected),
-      agents: Array.isArray(status.agents) ? status.agents : [],
+      p2pPort: status.p2pPort || 47777,
+      listening: Boolean(status.listening),
+      listeningAddr: status.listeningAddr || '',
+      peers: Array.isArray(status.peers) ? status.peers : [],
       errorMessage: status.errorMessage || '',
       loading: false
     });
@@ -52,23 +52,42 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
     }
   };
 
-  const reconfigureNetwork = async (newServerUrl) => {
-    setNetworkStatus(prev => ({ ...prev, loading: true }));
+  const generateInvite = async () => {
+    if (!window.go?.handlers?.NetworkHandler?.GenerateInvite) {
+      throw new Error('NetworkHandler.GenerateInvite is unavailable');
+    }
+    return window.go.handlers.NetworkHandler.GenerateInvite();
+  };
+
+  const pairWithInvite = async (code) => {
+    setNetworkStatus(prev => ({ ...prev, loading: true, errorMessage: '' }));
     try {
-      let status = null;
-      if (window.go?.handlers?.NetworkHandler?.ReconfigureNetwork) {
-        status = await window.go.handlers.NetworkHandler.ReconfigureNetwork(newServerUrl);
-      } else if (window.go?.handlers?.NetworkHandler?.RefreshNetwork) {
-        status = await window.go.handlers.NetworkHandler.RefreshNetwork();
-      }
+      const status = await window.go.handlers.NetworkHandler.PairWithInvite(code);
       applyStatus(status);
+      return status;
     } catch (err) {
-      console.warn('[Settings] Failed to reconfigure network:', err);
       setNetworkStatus(prev => ({
         ...prev,
         loading: false,
         errorMessage: err?.message || String(err)
       }));
+      throw err;
+    }
+  };
+
+  const removePeer = async (peerId) => {
+    setNetworkStatus(prev => ({ ...prev, loading: true, errorMessage: '' }));
+    try {
+      const status = await window.go.handlers.NetworkHandler.RemovePeer(peerId);
+      applyStatus(status);
+      return status;
+    } catch (err) {
+      setNetworkStatus(prev => ({
+        ...prev,
+        loading: false,
+        errorMessage: err?.message || String(err)
+      }));
+      throw err;
     }
   };
 
@@ -79,41 +98,24 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
   }, [isOpen]);
 
   useEffect(() => {
-    const handleWsStatus = (connected) => {
-      const isConn = Boolean(connected);
-      setNetworkStatus(prev => {
-        const selfName = (prev.agentName || characterName || 'familia').toLowerCase();
-        const updatedAgents = Array.isArray(prev.agents)
-          ? prev.agents.map(ag => {
-              if (ag.name?.toLowerCase() === selfName && isConn) {
-                return { ...ag, status: 'online' };
-              }
-              return ag;
-            })
-          : prev.agents;
-
-        return {
-          ...prev,
-          wsConnected: isConn,
-          agents: updatedAgents
-        };
-      });
+    const handlePeersUpdated = () => {
+      loadNetworkStatus(false);
     };
 
     let cancel;
     if (typeof EventsOn === 'function') {
-      cancel = EventsOn('network_ws_status', handleWsStatus);
+      cancel = EventsOn('network_peers_updated', handlePeersUpdated);
     } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('network_ws_status', handleWsStatus);
+      cancel = window.runtime.EventsOn('network_peers_updated', handlePeersUpdated);
     }
 
     return () => {
       if (typeof cancel === 'function') {
         cancel();
       } else if (typeof EventsOff === 'function') {
-        EventsOff('network_ws_status');
+        EventsOff('network_peers_updated');
       } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('network_ws_status');
+        window.runtime.EventsOff('network_peers_updated');
       }
     };
   }, []);
@@ -122,7 +124,8 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia', baseServ
     networkStatus,
     setNetworkStatus,
     loadNetworkStatus,
-    reconfigureNetwork
+    generateInvite,
+    pairWithInvite,
+    removePeer
   };
 }
-

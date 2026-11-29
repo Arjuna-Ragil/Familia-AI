@@ -63,8 +63,14 @@ export default function SettingsOverlay({
     triggerImport,
     handleOpenWorkspaceFolder,
     handleResetFocusFolder,
+    memoryStatus,
+    handleOpenMemoryFolder,
+    handleDistillMemoryNow,
     networkStatus,
     loadNetworkStatus,
+    generateInvite,
+    pairWithInvite,
+    removePeer,
     llamaConfig,
     llamaStatus,
     llamaDetected,
@@ -84,7 +90,8 @@ export default function SettingsOverlay({
     handleDeleteCloudModel,
     handleLlmProviderModeChange,
     handleToggleWebcam,
-    handleUpdateProactiveSettings
+    handleUpdateProactiveSettings,
+    handleUpdateMemorySettings
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -209,6 +216,12 @@ export default function SettingsOverlay({
               onOpenWorkspaceFolder={handleOpenWorkspaceFolder}
               focusFolder={config.focusFolder || ''}
               onResetFocusFolder={handleResetFocusFolder}
+              memoryEnabled={config.memoryEnabled !== false}
+              autoDistillMemory={Boolean(config.autoDistillMemory)}
+              memoryStatus={memoryStatus}
+              onUpdateMemorySettings={handleUpdateMemorySettings}
+              onOpenMemoryFolder={handleOpenMemoryFolder}
+              onDistillMemoryNow={handleDistillMemoryNow}
             />
           )}
 
@@ -280,6 +293,9 @@ export default function SettingsOverlay({
               <NetworkSection
                 networkStatus={networkStatus}
                 onRefresh={loadNetworkStatus}
+                onGenerateInvite={generateInvite}
+                onPairWithInvite={pairWithInvite}
+                onRemovePeer={removePeer}
               />
             </>
           )}

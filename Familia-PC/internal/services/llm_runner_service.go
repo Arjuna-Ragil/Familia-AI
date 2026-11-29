@@ -20,13 +20,20 @@ import (
 )
 
 type LlmRunnerService struct {
-	mu          sync.Mutex
-	cfg         *internal.Config
-	cmd         *exec.Cmd
-	status      dto.LlamaRunnerStatus
-	recentLogs  []string
-	logMu       sync.RWMutex
-	llamaConfig dto.LlamaRunnerConfig
+	mu              sync.Mutex
+	cfg             *internal.Config
+	cmd             *exec.Cmd
+	status          dto.LlamaRunnerStatus
+	recentLogs      []string
+	logMu           sync.RWMutex
+	llamaConfig     dto.LlamaRunnerConfig
+	onServerStarted func()
+}
+
+func (s *LlmRunnerService) SetOnServerStarted(fn func()) {
+	s.mu.Lock()
+	s.onServerStarted = fn
+	s.mu.Unlock()
 }
 
 func NewLlmRunnerService(cfg *internal.Config) *LlmRunnerService {
@@ -259,6 +266,13 @@ func (s *LlmRunnerService) StartLlamaServer(cfg dto.LlamaRunnerConfig) error {
 
 	s.appendLog(fmt.Sprintf("[System] Started llama-server (PID: %d, Port: %d)", cmd.Process.Pid, port))
 	s.emitStatus()
+
+	s.mu.Lock()
+	onStarted := s.onServerStarted
+	s.mu.Unlock()
+	if onStarted != nil {
+		onStarted()
+	}
 
 	go s.streamLogs(stdoutPipe)
 	go s.streamLogs(stderrPipe)

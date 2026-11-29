@@ -6,20 +6,24 @@ export function FlushPendingPrompts() {
   return window['go']['handlers']['NetworkHandler']['FlushPendingPrompts']();
 }
 
-export function GetAgents() {
-  return window['go']['handlers']['NetworkHandler']['GetAgents']();
+export function GenerateInvite() {
+  return window['go']['handlers']['NetworkHandler']['GenerateInvite']();
 }
 
 export function GetNetworkStatus() {
   return window['go']['handlers']['NetworkHandler']['GetNetworkStatus']();
 }
 
-export function ReconfigureNetwork(arg1) {
-  return window['go']['handlers']['NetworkHandler']['ReconfigureNetwork'](arg1);
+export function PairWithInvite(arg1) {
+  return window['go']['handlers']['NetworkHandler']['PairWithInvite'](arg1);
 }
 
 export function RefreshNetwork() {
   return window['go']['handlers']['NetworkHandler']['RefreshNetwork']();
+}
+
+export function RemovePeer(arg1) {
+  return window['go']['handlers']['NetworkHandler']['RemovePeer'](arg1);
 }
 
 export function SendMessage(arg1, arg2) {

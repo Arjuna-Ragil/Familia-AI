@@ -54,12 +54,15 @@ type Config struct {
 	TtsSid             int                        `json:"ttsSid"`
 	Persona            PersonaConfig              `json:"persona"`
 	MCPServers         map[string]MCPServerConfig `json:"mcpServers"`
-	AgentName          string                     `json:"agentName,omitempty"`
-	DeviceName         string                     `json:"deviceName,omitempty"`
+	AgentName                string                     `json:"agentName,omitempty"`
+	DeviceName               string                     `json:"deviceName,omitempty"`
+	P2PPort                  int                        `json:"p2pPort,omitempty"`
 	LlamaPath                string                     `json:"llamaPath,omitempty"`
 	WebcamEnabled            bool                       `json:"webcamEnabled"`
 	ProactiveEnabled         bool                       `json:"proactiveEnabled"`
 	ProactiveIntervalMinutes int                        `json:"proactiveIntervalMinutes"`
+	MemoryEnabled            bool                       `json:"memoryEnabled"`
+	AutoDistillMemory        bool                       `json:"autoDistillMemory"`
 	FocusFolder              string                     `json:"focusFolder"`
 	DisabledInternalSkills   []string                   `json:"disabledInternalSkills,omitempty"`
 }
@@ -96,6 +99,15 @@ func (c *Config) GetDeviceName() string {
 		return fmt.Sprintf("desktop-%s (%s)", osName, hostname)
 	}
 	return fmt.Sprintf("desktop-%s", osName)
+}
+
+const DefaultP2PPort = 47777
+
+func (c *Config) GetP2PPort() int {
+	if c != nil && c.P2PPort > 0 && c.P2PPort <= 65535 {
+		return c.P2PPort
+	}
+	return DefaultP2PPort
 }
 
 func (c *Config) GetUserName() string {
@@ -140,10 +152,19 @@ func (c *Config) GetActiveLlmEndpoint() (endpointURL string, model string, apiKe
 }
 
 var (
-	AppConfig *Config
-	AppCtx    context.Context
-	configMu  sync.RWMutex
+	AppConfig             *Config
+	AppCtx                context.Context
+	configMu              sync.RWMutex
+	memoryPromptMu        sync.RWMutex
+	memoryPromptBuilderFn func() string
 )
+
+// SetMemoryPromptBuilder registers a callback providing learned profile & local memory index text.
+func SetMemoryPromptBuilder(fn func() string) {
+	memoryPromptMu.Lock()
+	memoryPromptBuilderFn = fn
+	memoryPromptMu.Unlock()
+}
 
 const (
 	ConfigFileName      = "config.json"
@@ -204,12 +225,15 @@ func LoadConfig() (*Config, error) {
 		SearchServerURL: getEnv("SEARCH_SERVER_URL", "http://localhost:8082"),
 		LlmServerURL:    getEnv("LLM_SERVER_URL", "http://localhost:8080/v1/chat/completions"),
 		LlmModel:        getEnv("LLM_MODEL", "gemma-4-E4B"),
-		TtsSid:                   0,
+		P2PPort:         DefaultP2PPort,
+		TtsSid:          0,
 		Persona:                  defaultPersona(),
 		MCPServers:               make(map[string]MCPServerConfig),
 		WebcamEnabled:            false,
 		ProactiveEnabled:         false,
 		ProactiveIntervalMinutes: 30,
+		MemoryEnabled:            true,
+		AutoDistillMemory:        false,
 	}
 
 	if data, err := os.ReadFile(ConfigFileName); err == nil {
@@ -376,7 +400,18 @@ func (c *Config) BuildSystemPrompt() string {
 	rolePurpose := strings.TrimSpace(c.Persona.RolePurpose)
 	additional := strings.TrimSpace(c.Persona.AdditionalNotes)
 	focusFolder := strings.TrimSpace(c.FocusFolder)
+	memoryEnabled := c.MemoryEnabled
 	configMu.RUnlock()
+
+	var memCtx string
+	if memoryEnabled {
+		memoryPromptMu.RLock()
+		fn := memoryPromptBuilderFn
+		memoryPromptMu.RUnlock()
+		if fn != nil {
+			memCtx = strings.TrimSpace(fn())
+		}
+	}
 
 	workspaceScopeDesc := "your default personal workspace at Documents/Familia"
 	if focusFolder != "" {
@@ -396,6 +431,9 @@ func (c *Config) BuildSystemPrompt() string {
 	}
 	if additional != "" {
 		fmt.Fprintf(&sb, "Additional Guidelines: %s\n", additional)
+	}
+	if memCtx != "" {
+		sb.WriteString("\n" + memCtx + "\n")
 	}
 
 	sb.WriteString(`

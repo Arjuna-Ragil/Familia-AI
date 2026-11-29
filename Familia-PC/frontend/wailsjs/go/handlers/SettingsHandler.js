@@ -6,12 +6,20 @@ export function DeleteModel(arg1) {
   return window['go']['handlers']['SettingsHandler']['DeleteModel'](arg1);
 }
 
+export function DistillPendingMemoriesNow() {
+  return window['go']['handlers']['SettingsHandler']['DistillPendingMemoriesNow']();
+}
+
 export function GetCloudModels() {
   return window['go']['handlers']['SettingsHandler']['GetCloudModels']();
 }
 
 export function GetConfig() {
   return window['go']['handlers']['SettingsHandler']['GetConfig']();
+}
+
+export function GetMemoryStatus() {
+  return window['go']['handlers']['SettingsHandler']['GetMemoryStatus']();
 }
 
 export function GetModelBase64(arg1) {
@@ -28,6 +36,10 @@ export function GetSkills() {
 
 export function ImportModel() {
   return window['go']['handlers']['SettingsHandler']['ImportModel']();
+}
+
+export function OpenMemoryFolder() {
+  return window['go']['handlers']['SettingsHandler']['OpenMemoryFolder']();
 }
 
 export function OpenSkillsFolder() {
@@ -48,6 +60,10 @@ export function SaveCloudModels(arg1) {
 
 export function SaveConfig(arg1) {
   return window['go']['handlers']['SettingsHandler']['SaveConfig'](arg1);
+}
+
+export function SetMemoryService(arg1) {
+  return window['go']['handlers']['SettingsHandler']['SetMemoryService'](arg1);
 }
 
 export function SetProactiveService(arg1) {

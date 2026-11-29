@@ -16,11 +16,17 @@ import com.example.charlottemobile.data.local.AppPreferences
 import com.example.charlottemobile.data.local.GgufModelInfo
 import com.example.charlottemobile.data.local.Model3dItem
 import com.example.charlottemobile.data.local.ModelFileManager
-import com.example.charlottemobile.data.model.AgentInfo
+import com.example.charlottemobile.data.local.PeerStore
 import com.example.charlottemobile.data.model.CharacterPersona
-import com.example.charlottemobile.data.model.IncomingNetworkBatch
+import com.example.charlottemobile.data.model.CloudModelPreset
+import com.example.charlottemobile.data.model.IncomingPeerMessage
+import com.example.charlottemobile.data.model.InviteResult
+import com.example.charlottemobile.data.model.LlmRunnerMode
 import com.example.charlottemobile.data.model.Message
 import com.example.charlottemobile.data.model.NetworkConnectionStatus
+import com.example.charlottemobile.data.model.P2PNodeStatus
+import com.example.charlottemobile.data.model.PeerConfig
+import com.example.charlottemobile.data.model.PeerStatus
 import com.example.charlottemobile.data.network.FamiliaNetworkService
 import com.example.charlottemobile.data.repository.SttClient
 import com.example.charlottemobile.data.repository.fetchTts
@@ -65,6 +71,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (wakeWordEnabled && customWakeWord.isBlank()) {
             startWakeWordListening()
         }
+        FamiliaNetworkService.refreshNetwork(viewModelScope)
     }
 
     // 3D Models State (Default: asset:Charlotte.vrm + any imported .vrm/.glb files)
@@ -184,7 +191,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var isChangingModel by mutableStateOf(true)
     var isInitialLoad by mutableStateOf(true)
 
-    // GGUF LLM Models State
+    // LLM Runner State (Hybrid Local & Cloud API)
+    private val _llmRunnerMode = MutableStateFlow(prefs.llmRunnerMode)
+    val llmRunnerMode: StateFlow<LlmRunnerMode> = _llmRunnerMode.asStateFlow()
+
+    private val _cloudPresets = MutableStateFlow(prefs.loadCloudPresets())
+    val cloudPresets: StateFlow<List<CloudModelPreset>> = _cloudPresets.asStateFlow()
+
+    private val _activeCloudPresetId = MutableStateFlow(prefs.activeCloudPresetId)
+    val activeCloudPresetId: StateFlow<String> = _activeCloudPresetId.asStateFlow()
+
+    // GGUF / LiteRT-LM Local Models State
     private val _availableGgufModels = MutableStateFlow<List<GgufModelInfo>>(emptyList())
     val availableGgufModels: StateFlow<List<GgufModelInfo>> = _availableGgufModels.asStateFlow()
 
@@ -193,7 +210,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     // Network & Audio StateFlows
     val networkStatus: StateFlow<NetworkConnectionStatus> = FamiliaNetworkService.connectionStatus
     val tailscaleIp: StateFlow<String?> = FamiliaNetworkService.tailscaleIp
-    val registeredAgents: StateFlow<List<AgentInfo>> = FamiliaNetworkService.registeredAgents
+    val nodeStatus: StateFlow<P2PNodeStatus> = FamiliaNetworkService.nodeStatus
+    val peerStatuses: StateFlow<List<PeerStatus>> = FamiliaNetworkService.peerStatuses
+    val activeInviteResult: StateFlow<InviteResult?> = FamiliaNetworkService.activeInviteResult
     val mouthOpen: StateFlow<Float> = NativeAudioPlayer.mouthOpen
     val isSpeaking: StateFlow<Boolean> = NativeAudioPlayer.isSpeaking
 
@@ -203,50 +222,57 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
-    // FIFO Queue for incoming network messages/batches (matching useCharlotteLogic.js in Charlotte-PC)
-    private val networkFifoQueue = ConcurrentLinkedQueue<IncomingNetworkBatch>()
+    // FIFO Queue for incoming real-time P2P messages (serializes LLM/TTS turns)
+    private val networkFifoQueue = ConcurrentLinkedQueue<IncomingPeerMessage>()
     private val _pendingQueueCount = MutableStateFlow(0)
     val pendingQueueCount: StateFlow<Int> = _pendingQueueCount.asStateFlow()
 
     init {
         ToolExecutor.initialize(application)
+        PeerStore.initialize(application)
         refreshModelLists()
 
-        // Restore previously selected GGUF model if available
-        val savedGguf = prefs.selectedGgufPath
-        if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
-            LlamaEngine.loadGgufModelFromPath(savedGguf)
-        } else {
-            val firstGguf = _availableGgufModels.value.firstOrNull { it.isValidGguf }
-            if (firstGguf != null) {
-                LlamaEngine.loadGgufModelFromPath(firstGguf.filePath)
-                prefs.selectedGgufPath = firstGguf.filePath
+        // Only load local LiteRT-LM model if runner mode is LOCAL
+        if (_llmRunnerMode.value == LlmRunnerMode.LOCAL) {
+            val savedGguf = prefs.selectedGgufPath
+            if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
+                LlamaEngine.loadGgufModelFromPath(savedGguf)
+            } else {
+                val firstGguf = _availableGgufModels.value.firstOrNull { it.isValidGguf }
+                if (firstGguf != null) {
+                    LlamaEngine.loadGgufModelFromPath(firstGguf.filePath)
+                    prefs.selectedGgufPath = firstGguf.filePath
+                }
             }
         }
 
-        // Start Familia-AI Autonomous Boot Lifecycle (Tailscale Scan -> Register -> Inbox Drain -> WS)
-        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+        // Start Decentralized P2P Node over Tailscale
+        FamiliaNetworkService.startLifecycle(
+            scope = viewModelScope,
+            getAgentName = { _characterPersona.value.characterName },
+            getPort = { prefs.p2pPort }
+        )
 
         if (wakeWordEnabled) {
             startWakeWordListening()
         }
 
-        // Collect incoming real-time & inbox batches into FIFO queue
+        // Collect incoming real-time P2P messages into local UI serial queue
         viewModelScope.launch {
-            FamiliaNetworkService.incomingBatches.collect { batch ->
-                networkFifoQueue.add(batch)
+            FamiliaNetworkService.incomingMessages.collect { msg ->
+                networkFifoQueue.add(msg)
                 _pendingQueueCount.value = networkFifoQueue.size
             }
         }
 
-        // FIFO Queue Consumer Loop: only processes next batch when Clara is neither thinking nor speaking
+        // FIFO Queue Consumer Loop: only processes next message when Clara is neither thinking nor speaking
         viewModelScope.launch {
             while (isActive) {
                 if (!_isThinking.value && !isSpeaking.value && networkFifoQueue.isNotEmpty()) {
-                    val nextBatch = networkFifoQueue.poll()
+                    val nextMsg = networkFifoQueue.poll()
                     _pendingQueueCount.value = networkFifoQueue.size
-                    if (nextBatch != null) {
-                        processIncomingNetworkBatch(nextBatch)
+                    if (nextMsg != null) {
+                        processIncomingPeerMessage(nextMsg)
                     }
                 }
                 delay(250)
@@ -342,16 +368,124 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun switchLlmRunnerMode(mode: LlmRunnerMode) {
+        if (_llmRunnerMode.value == mode) return
+        _llmRunnerMode.value = mode
+        prefs.llmRunnerMode = mode
+
+        if (mode == LlmRunnerMode.CLOUD) {
+            // Unload LiteRT-LM native engine immediately to free up RAM
+            LlamaEngine.releaseLocalEngine()
+            showBanner("Mode Cloud API aktif (RAM lokal dibebaskan)")
+        } else {
+            val savedGguf = prefs.selectedGgufPath
+            val targetPath = if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
+                savedGguf
+            } else {
+                _availableGgufModels.value.firstOrNull { it.isValidGguf }?.filePath ?: ""
+            }
+            if (targetPath.isNotBlank()) {
+                selectGgufModel(targetPath)
+            } else {
+                showBanner("Mode Local aktif (pilih model .litertlm)")
+            }
+        }
+    }
+
+    fun deleteLocalLlmModel(info: GgufModelInfo) {
+        val wasActive = LlamaEngine.loadedGgufModel.value?.filePath == info.filePath
+        if (ModelFileManager.deleteLlmModel(info.filePath)) {
+            if (wasActive) {
+                LlamaEngine.releaseLocalEngine()
+                prefs.selectedGgufPath = ""
+            }
+            refreshModelLists()
+            if (wasActive && _llmRunnerMode.value == LlmRunnerMode.LOCAL) {
+                val next = _availableGgufModels.value.firstOrNull { it.isValidGguf }
+                if (next != null) {
+                    selectGgufModel(next.filePath)
+                }
+            }
+            showBanner("Model ${info.fileName} dihapus")
+        }
+    }
+
+    fun addCloudPreset(preset: CloudModelPreset) {
+        val updated = _cloudPresets.value + preset
+        _cloudPresets.value = updated
+        prefs.saveCloudPresets(updated)
+        selectCloudPreset(preset.id)
+        showBanner("Model Cloud '${preset.displayName}' disimpan")
+    }
+
+    fun selectCloudPreset(presetId: String) {
+        _activeCloudPresetId.value = presetId
+        prefs.activeCloudPresetId = presetId
+        val found = _cloudPresets.value.find { it.id == presetId }
+        if (found != null) {
+            showBanner("Active Cloud Model: ${found.displayName}")
+        }
+    }
+
+    fun deleteCloudPreset(presetId: String) {
+        val updated = _cloudPresets.value.filterNot { it.id == presetId }
+        _cloudPresets.value = updated
+        prefs.saveCloudPresets(updated)
+        if (_activeCloudPresetId.value == presetId) {
+            val nextId = updated.firstOrNull()?.id ?: ""
+            _activeCloudPresetId.value = nextId
+            prefs.activeCloudPresetId = nextId
+        }
+        showBanner("Cloud preset dihapus")
+    }
+
     fun updateServerConfig(baseServerUrl: String, llmServerUrl: String, searchServerUrl: String) {
         prefs.baseServerUrl = baseServerUrl
         prefs.llmServerUrl = llmServerUrl
         prefs.searchServerUrl = searchServerUrl
-        showBanner("Reconnecting to Familia Server ($baseServerUrl)...")
-        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+        showBanner("Konfigurasi server Familia tersimpan ($baseServerUrl)")
     }
 
     fun reconnectNetwork() {
-        FamiliaNetworkService.startLifecycle(viewModelScope) { prefs.baseServerUrl }
+        FamiliaNetworkService.refreshNetwork(viewModelScope)
+    }
+
+    fun generateInvite(onComplete: (Result<InviteResult>) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = FamiliaNetworkService.generateInvite()
+            res.onSuccess {
+                showBanner("Kode invite P2P siap (berlaku 5 menit)")
+            }.onFailure { err ->
+                showBanner("Gagal buat invite: ${err.message}")
+            }
+            onComplete(res)
+        }
+    }
+
+    fun pairWithInvite(code: String, onComplete: (Result<PeerConfig>) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = FamiliaNetworkService.pairWithInvite(code)
+            res.onSuccess { peer ->
+                showBanner("✓ Berhasil pair dengan ${peer.agentName} (${peer.tailscaleIp})")
+            }.onFailure { err ->
+                showBanner("Pairing gagal: ${err.message}")
+            }
+            onComplete(res)
+        }
+    }
+
+    fun removePeer(peerId: String) {
+        viewModelScope.launch {
+            if (FamiliaNetworkService.removePeer(peerId)) {
+                showBanner("Peer dihapus (Unpaired)")
+            }
+        }
+    }
+
+    fun refreshPeersStatus() {
+        viewModelScope.launch {
+            FamiliaNetworkService.checkPeersStatus()
+        }
     }
 
     fun sendMessage(prompt: String) {
@@ -363,15 +497,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         executePromptWithVoice(prompt = prompt, historySnapshot = _chatHistory.value.dropLast(1))
     }
 
-    private suspend fun processIncomingNetworkBatch(batch: IncomingNetworkBatch) {
+    private suspend fun processIncomingPeerMessage(msg: IncomingPeerMessage) {
         val networkMessageEntry = Message(
             role = "user",
-            content = batch.displayLabel
+            content = msg.displayLabel
         )
         _chatHistory.value = _chatHistory.value + networkMessageEntry
 
         executePromptWithVoiceSuspend(
-            prompt = batch.prompt,
+            prompt = msg.prompt,
             historySnapshot = _chatHistory.value.dropLast(1)
         )
     }
@@ -387,12 +521,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _response.value = "Clara is thinking..."
 
         try {
+            val activePreset = _cloudPresets.value.find { it.id == _activeCloudPresetId.value }
             val result = LlamaEngine.generateResponse(
                 userPrompt = prompt,
                 chatHistory = historySnapshot,
                 baseServerUrl = prefs.baseServerUrl,
                 searchServerUrl = prefs.searchServerUrl,
-                persona = _characterPersona.value
+                persona = _characterPersona.value,
+                runnerMode = _llmRunnerMode.value,
+                cloudPreset = activePreset
             )
 
             val assistantMessage = Message(role = "assistant", content = result)
@@ -435,20 +572,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun sendDirectToAgent(receiver: String, content: String) {
         if (content.isBlank()) return
         viewModelScope.launch {
-            val res = FamiliaNetworkService.sendMessageToAgent(
-                serverUrl = prefs.baseServerUrl,
-                sender = FamiliaNetworkService.AGENT_NAME,
+            val res = FamiliaNetworkService.sendP2PMessage(
                 receiver = receiver,
                 content = content
             )
             res.onSuccess { feedback ->
                 _chatHistory.value = _chatHistory.value + Message(
                     role = "assistant",
-                    content = "📤 [To $receiver]: $content\n($feedback)"
+                    content = "📤 [P2P to $receiver]: $content\n($feedback)"
                 )
                 showBanner(feedback)
             }.onFailure { err ->
-                showBanner("Send failed: ${err.message}")
+                showBanner(err.message ?: "Send failed")
             }
         }
     }

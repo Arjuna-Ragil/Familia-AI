@@ -42,6 +42,7 @@ type ChatService struct {
 	cfg             *internal.Config
 	followGlobalCfg bool
 	stateTracker    *sense.StateTracker
+	memoryService   *MemoryService
 	httpClient      *http.Client
 	historyMu       sync.RWMutex
 	recentHistory   []dto.Message
@@ -62,6 +63,10 @@ func NewChatService(cfg *internal.Config) *ChatService {
 
 func (s *ChatService) SetStateTracker(tracker *sense.StateTracker) {
 	s.stateTracker = tracker
+}
+
+func (s *ChatService) SetMemoryService(memoryService *MemoryService) {
+	s.memoryService = memoryService
 }
 
 func (s *ChatService) getConfig() *internal.Config {
@@ -425,6 +430,9 @@ func (s *ChatService) runToolLoopWithUsage(payload dto.LLMRequest, maxSteps int,
 }
 
 func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64 string, documentName string, chatHistory []dto.Message) (dto.ChatResponse, error) {
+	if s.memoryService != nil {
+		s.memoryService.InterruptBackgroundWork()
+	}
 	if s.stateTracker != nil {
 		s.stateTracker.MarkUserChatActivity()
 	}
@@ -505,6 +513,10 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 
 	reply = SanitizeSpokenReply(reply)
 	s.updateRecentHistory(budgetedHistory, prompt, reply)
+	if s.memoryService != nil {
+		s.memoryService.RecordTurn(prompt, documentName, reply)
+		s.memoryService.ScheduleIdleDistill()
+	}
 	return dto.ChatResponse{
 		Reply:          reply,
 		LLMUserContent: llmUserContent,

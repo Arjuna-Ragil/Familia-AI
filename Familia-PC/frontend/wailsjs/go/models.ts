@@ -1,27 +1,5 @@
 export namespace dto {
 	
-	export class AgentInfo {
-	    id: number;
-	    name: string;
-	    device: string;
-	    ip: string;
-	    status: string;
-	    created_at: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new AgentInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.device = source["device"];
-	        this.ip = source["ip"];
-	        this.status = source["status"];
-	        this.created_at = source["created_at"];
-	    }
-	}
 	export class PromptTokensDetails {
 	    cached_tokens?: number;
 	
@@ -103,6 +81,20 @@ export namespace dto {
 		    }
 		    return a;
 		}
+	}
+	export class InviteResult {
+	    code: string;
+	    expiresAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new InviteResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.expiresAt = source["expiresAt"];
+	    }
 	}
 	
 	export class LlamaModelPreset {
@@ -276,6 +268,32 @@ export namespace dto {
 		    return a;
 		}
 	}
+	export class PeerStatus {
+	    id: string;
+	    agentName: string;
+	    deviceName: string;
+	    tailscaleIp: string;
+	    port: number;
+	    status: string;
+	    latencyMs?: number;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PeerStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.agentName = source["agentName"];
+	        this.deviceName = source["deviceName"];
+	        this.tailscaleIp = source["tailscaleIp"];
+	        this.port = source["port"];
+	        this.status = source["status"];
+	        this.latencyMs = source["latencyMs"];
+	        this.error = source["error"];
+	    }
+	}
 	
 
 }
@@ -364,10 +382,13 @@ export namespace internal {
 	    mcpServers: Record<string, MCPServerConfig>;
 	    agentName?: string;
 	    deviceName?: string;
+	    p2pPort?: number;
 	    llamaPath?: string;
 	    webcamEnabled: boolean;
 	    proactiveEnabled: boolean;
 	    proactiveIntervalMinutes: number;
+	    memoryEnabled: boolean;
+	    autoDistillMemory: boolean;
 	    focusFolder: string;
 	    disabledInternalSkills?: string[];
 	
@@ -390,10 +411,13 @@ export namespace internal {
 	        this.mcpServers = this.convertValues(source["mcpServers"], MCPServerConfig, true);
 	        this.agentName = source["agentName"];
 	        this.deviceName = source["deviceName"];
+	        this.p2pPort = source["p2pPort"];
 	        this.llamaPath = source["llamaPath"];
 	        this.webcamEnabled = source["webcamEnabled"];
 	        this.proactiveEnabled = source["proactiveEnabled"];
 	        this.proactiveIntervalMinutes = source["proactiveIntervalMinutes"];
+	        this.memoryEnabled = source["memoryEnabled"];
+	        this.autoDistillMemory = source["autoDistillMemory"];
 	        this.focusFolder = source["focusFolder"];
 	        this.disabledInternalSkills = source["disabledInternalSkills"];
 	    }
@@ -582,6 +606,42 @@ export namespace sense {
 
 export namespace services {
 	
+	export class MemoryService {
+	
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryService(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	
+	    }
+	}
+	export class MemoryStatus {
+	    memoryEnabled: boolean;
+	    autoDistillMemory: boolean;
+	    memoryDir: string;
+	    pendingSessions: number;
+	    isDistilling: boolean;
+	    lastDistillInfo?: string;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.memoryEnabled = source["memoryEnabled"];
+	        this.autoDistillMemory = source["autoDistillMemory"];
+	        this.memoryDir = source["memoryDir"];
+	        this.pendingSessions = source["pendingSessions"];
+	        this.isDistilling = source["isDistilling"];
+	        this.lastDistillInfo = source["lastDistillInfo"];
+	        this.lastError = source["lastError"];
+	    }
+	}
 	export class ModelInfo {
 	    name: string;
 	    fileName: string;
@@ -606,10 +666,10 @@ export namespace services {
 	    agentName: string;
 	    deviceName: string;
 	    tailscaleIp: string;
-	    serverUrl: string;
-	    serverOnline: boolean;
-	    wsConnected: boolean;
-	    agents: dto.AgentInfo[];
+	    p2pPort: number;
+	    listening: boolean;
+	    listeningAddr?: string;
+	    peers: dto.PeerStatus[];
 	    errorMessage?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -621,10 +681,10 @@ export namespace services {
 	        this.agentName = source["agentName"];
 	        this.deviceName = source["deviceName"];
 	        this.tailscaleIp = source["tailscaleIp"];
-	        this.serverUrl = source["serverUrl"];
-	        this.serverOnline = source["serverOnline"];
-	        this.wsConnected = source["wsConnected"];
-	        this.agents = this.convertValues(source["agents"], dto.AgentInfo);
+	        this.p2pPort = source["p2pPort"];
+	        this.listening = source["listening"];
+	        this.listeningAddr = source["listeningAddr"];
+	        this.peers = this.convertValues(source["peers"], dto.PeerStatus);
 	        this.errorMessage = source["errorMessage"];
 	    }
 	

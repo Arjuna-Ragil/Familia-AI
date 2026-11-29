@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigureNetwork }) {
+export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetworkStatus }) {
   const [testStatus, setTestStatus] = useState({});
 
   const handleTestConnection = async (type, url) => {
@@ -39,8 +39,8 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigure
         localStorage.setItem('familia_user_name', newPersona.userName);
       }
 
-      if (prevCharName !== nextCharName && reconfigureNetwork) {
-        await reconfigureNetwork(updatedConfig.baseServerUrl);
+      if (prevCharName !== nextCharName && loadNetworkStatus) {
+        await loadNetworkStatus(false);
       }
 
       if (onConfigSaved) {
@@ -66,10 +66,6 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigure
 
       if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
         await window.go.handlers.SettingsHandler.SaveConfig(updatedConfig);
-      }
-
-      if (reconfigureNetwork && newEndpoints.baseServerUrl) {
-        await reconfigureNetwork(newEndpoints.baseServerUrl);
       }
 
       if (onConfigSaved) {
@@ -115,13 +111,23 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, reconfigure
       'proactiveSettings'
     );
 
+  const handleUpdateMemorySettings = (memoryEnabled, autoDistillMemory) =>
+    saveConfigPatch(
+      {
+        memoryEnabled: Boolean(memoryEnabled),
+        autoDistillMemory: Boolean(autoDistillMemory)
+      },
+      'memorySettings'
+    );
+
   return {
     testStatus,
     handleTestConnection,
     handleSavePersona,
     handleSaveEndpoints,
     handleToggleWebcam,
-    handleUpdateProactiveSettings
+    handleUpdateProactiveSettings,
+    handleUpdateMemorySettings
   };
 }
 

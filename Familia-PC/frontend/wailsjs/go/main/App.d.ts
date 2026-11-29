@@ -10,6 +10,8 @@ export function OpenFolder(arg1:string):Promise<void>;
 
 export function RegisterHotKey(arg1:context.Context):Promise<void>;
 
+export function SetMemoryService(arg1:services.MemoryService):Promise<void>;
+
 export function SetProactiveService(arg1:services.ProactiveService):Promise<void>;
 
 export function SetStateTracker(arg1:sense.StateTracker):Promise<void>;
