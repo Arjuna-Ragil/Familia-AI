@@ -80,7 +80,7 @@ export default function EndpointsSection({
 
       <div>
         <div className="flex justify-between items-center mb-1">
-          <label className="text-xs font-medium text-gray-600">Base Server URL (Familia / Memory / Word)</label>
+          <label className="text-xs font-medium text-gray-600">Base Server URL (Legacy Audio Server)</label>
           <button
             type="button"
             onClick={() => {

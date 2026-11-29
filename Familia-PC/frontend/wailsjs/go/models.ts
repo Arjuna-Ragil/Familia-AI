@@ -295,6 +295,114 @@ export namespace dto {
 	    }
 	}
 	
+	export class WhisperModelPreset {
+	    name: string;
+	    fileName: string;
+	    downloadUrl?: string;
+	    sizeLabel?: string;
+	    downloaded: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new WhisperModelPreset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.fileName = source["fileName"];
+	        this.downloadUrl = source["downloadUrl"];
+	        this.sizeLabel = source["sizeLabel"];
+	        this.downloaded = source["downloaded"];
+	    }
+	}
+	export class SttRunnerConfig {
+	    whisperPath: string;
+	    port: number;
+	    language: string;
+	    useGpu: boolean;
+	    threads: number;
+	    activeModel: string;
+	    models: WhisperModelPreset[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SttRunnerConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.whisperPath = source["whisperPath"];
+	        this.port = source["port"];
+	        this.language = source["language"];
+	        this.useGpu = source["useGpu"];
+	        this.threads = source["threads"];
+	        this.activeModel = source["activeModel"];
+	        this.models = this.convertValues(source["models"], WhisperModelPreset);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SttRunnerStatus {
+	    isRunning: boolean;
+	    pid: number;
+	    port: number;
+	    activeModel: string;
+	    recentLogs: string[];
+	    downloadingModel?: string;
+	    downloadProgress?: number;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SttRunnerStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.isRunning = source["isRunning"];
+	        this.pid = source["pid"];
+	        this.port = source["port"];
+	        this.activeModel = source["activeModel"];
+	        this.recentLogs = source["recentLogs"];
+	        this.downloadingModel = source["downloadingModel"];
+	        this.downloadProgress = source["downloadProgress"];
+	        this.error = source["error"];
+	    }
+	}
+	
+	
+	export class WhisperVerifyResult {
+	    valid: boolean;
+	    resolvedPath: string;
+	    targetPath: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WhisperVerifyResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.valid = source["valid"];
+	        this.resolvedPath = source["resolvedPath"];
+	        this.targetPath = source["targetPath"];
+	        this.error = source["error"];
+	    }
+	}
 
 }
 
@@ -384,6 +492,16 @@ export namespace internal {
 	    deviceName?: string;
 	    p2pPort?: number;
 	    llamaPath?: string;
+	    sttProviderMode?: string;
+	    whisperPath?: string;
+	    sttPort?: number;
+	    sttModel?: string;
+	    sttLanguage?: string;
+	    sttUseGpu: boolean;
+	    sttCloudProvider?: string;
+	    sttCloudEndpoint?: string;
+	    sttCloudApiKey?: string;
+	    sttCloudModel?: string;
 	    webcamEnabled: boolean;
 	    proactiveEnabled: boolean;
 	    proactiveIntervalMinutes: number;
@@ -413,6 +531,16 @@ export namespace internal {
 	        this.deviceName = source["deviceName"];
 	        this.p2pPort = source["p2pPort"];
 	        this.llamaPath = source["llamaPath"];
+	        this.sttProviderMode = source["sttProviderMode"];
+	        this.whisperPath = source["whisperPath"];
+	        this.sttPort = source["sttPort"];
+	        this.sttModel = source["sttModel"];
+	        this.sttLanguage = source["sttLanguage"];
+	        this.sttUseGpu = source["sttUseGpu"];
+	        this.sttCloudProvider = source["sttCloudProvider"];
+	        this.sttCloudEndpoint = source["sttCloudEndpoint"];
+	        this.sttCloudApiKey = source["sttCloudApiKey"];
+	        this.sttCloudModel = source["sttCloudModel"];
 	        this.webcamEnabled = source["webcamEnabled"];
 	        this.proactiveEnabled = source["proactiveEnabled"];
 	        this.proactiveIntervalMinutes = source["proactiveIntervalMinutes"];
@@ -711,6 +839,18 @@ export namespace services {
 	
 	    static createFrom(source: any = {}) {
 	        return new ProactiveService(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	
+	    }
+	}
+	export class SttRunnerService {
+	
+	
+	    static createFrom(source: any = {}) {
+	        return new SttRunnerService(source);
 	    }
 	
 	    constructor(source: any = {}) {

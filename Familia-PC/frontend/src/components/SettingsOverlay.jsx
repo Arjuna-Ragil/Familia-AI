@@ -10,6 +10,7 @@ import NetworkSection from './settings/NetworkSection';
 import VoiceSection from './settings/VoiceSection';
 import DynamicToolsSection from './settings/DynamicToolsSection';
 import LlmRunnerSection from './settings/LlmRunnerSection';
+import SttRunnerSection from './settings/SttRunnerSection';
 
 const SETTINGS_TABS = [
   { id: 'general', label: 'General', icon: Settings },
@@ -91,7 +92,21 @@ export default function SettingsOverlay({
     handleLlmProviderModeChange,
     handleToggleWebcam,
     handleUpdateProactiveSettings,
-    handleUpdateMemorySettings
+    handleUpdateMemorySettings,
+    handleSaveSttSettings,
+    sttConfig,
+    sttStatus,
+    whisperDetected,
+    whisperPathError,
+    sttLoading,
+    sttActionMsg,
+    verifyAndLoadWhisperFolder,
+    handleSelectWhisperFolder,
+    handleSttRunnerConfigChange,
+    handleSelectActiveWhisperModel,
+    handleDownloadWhisperModel,
+    handleStartWhisper,
+    handleStopWhisper
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -283,6 +298,25 @@ export default function SettingsOverlay({
                 onSelectCloudModel={handleSelectCloudModel}
                 onAddCloudModel={handleAddCloudModel}
                 onDeleteCloudModel={handleDeleteCloudModel}
+              />
+              <SttRunnerSection
+                sttProviderMode={config.sttProviderMode}
+                config={config}
+                onSaveSttSettings={handleSaveSttSettings}
+                sttConfig={sttConfig}
+                sttStatus={sttStatus}
+                whisperDetected={whisperDetected}
+                whisperPathError={whisperPathError}
+                sttLoading={sttLoading}
+                sttActionMsg={sttActionMsg}
+                onSelectFolder={handleSelectWhisperFolder}
+                onPathChange={(p) => handleSttRunnerConfigChange('whisperPath', p)}
+                onVerifyPath={verifyAndLoadWhisperFolder}
+                onConfigChange={handleSttRunnerConfigChange}
+                onStartServer={handleStartWhisper}
+                onStopServer={handleStopWhisper}
+                onSelectActiveModel={handleSelectActiveWhisperModel}
+                onDownloadModel={handleDownloadWhisperModel}
               />
               <EndpointsSection
                 config={config}

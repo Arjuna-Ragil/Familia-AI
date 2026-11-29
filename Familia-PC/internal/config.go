@@ -58,6 +58,16 @@ type Config struct {
 	DeviceName               string                     `json:"deviceName,omitempty"`
 	P2PPort                  int                        `json:"p2pPort,omitempty"`
 	LlamaPath                string                     `json:"llamaPath,omitempty"`
+	SttProviderMode          string                     `json:"sttProviderMode,omitempty"`
+	WhisperPath              string                     `json:"whisperPath,omitempty"`
+	SttPort                  int                        `json:"sttPort,omitempty"`
+	SttModel                 string                     `json:"sttModel,omitempty"`
+	SttLanguage              string                     `json:"sttLanguage,omitempty"`
+	SttUseGPU                bool                       `json:"sttUseGpu"`
+	SttCloudProvider         string                     `json:"sttCloudProvider,omitempty"`
+	SttCloudEndpoint         string                     `json:"sttCloudEndpoint,omitempty"`
+	SttCloudApiKey           string                     `json:"sttCloudApiKey,omitempty"`
+	SttCloudModel            string                     `json:"sttCloudModel,omitempty"`
 	WebcamEnabled            bool                       `json:"webcamEnabled"`
 	ProactiveEnabled         bool                       `json:"proactiveEnabled"`
 	ProactiveIntervalMinutes int                        `json:"proactiveIntervalMinutes"`
@@ -101,13 +111,33 @@ func (c *Config) GetDeviceName() string {
 	return fmt.Sprintf("desktop-%s", osName)
 }
 
-const DefaultP2PPort = 47777
+const (
+	DefaultP2PPort = 47777
+	DefaultSttPort = 8085
+)
 
 func (c *Config) GetP2PPort() int {
 	if c != nil && c.P2PPort > 0 && c.P2PPort <= 65535 {
 		return c.P2PPort
 	}
 	return DefaultP2PPort
+}
+
+func (c *Config) GetSttPort() int {
+	if c != nil && c.SttPort > 0 && c.SttPort <= 65535 {
+		return c.SttPort
+	}
+	return DefaultSttPort
+}
+
+func (c *Config) GetSttMode() string {
+	if c != nil {
+		mode := strings.ToLower(strings.TrimSpace(c.SttProviderMode))
+		if mode == "local" || mode == "cloud" || mode == "server" {
+			return mode
+		}
+	}
+	return "server"
 }
 
 func (c *Config) GetUserName() string {
@@ -225,8 +255,16 @@ func LoadConfig() (*Config, error) {
 		SearchServerURL: getEnv("SEARCH_SERVER_URL", "http://localhost:8082"),
 		LlmServerURL:    getEnv("LLM_SERVER_URL", "http://localhost:8080/v1/chat/completions"),
 		LlmModel:        getEnv("LLM_MODEL", "gemma-4-E4B"),
-		P2PPort:         DefaultP2PPort,
-		TtsSid:          0,
+		P2PPort:                  DefaultP2PPort,
+		SttProviderMode:          "server",
+		SttPort:                  DefaultSttPort,
+		SttModel:                 "ggml-base.bin",
+		SttLanguage:              "auto",
+		SttUseGPU:                false,
+		SttCloudProvider:         "openai_compatible",
+		SttCloudEndpoint:         "https://api.groq.com/openai/v1/audio/transcriptions",
+		SttCloudModel:            "whisper-large-v3-turbo",
+		TtsSid:                   0,
 		Persona:                  defaultPersona(),
 		MCPServers:               make(map[string]MCPServerConfig),
 		WebcamEnabled:            false,

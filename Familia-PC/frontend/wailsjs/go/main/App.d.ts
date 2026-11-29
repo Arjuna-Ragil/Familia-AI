@@ -15,3 +15,5 @@ export function SetMemoryService(arg1:services.MemoryService):Promise<void>;
 export function SetProactiveService(arg1:services.ProactiveService):Promise<void>;
 
 export function SetStateTracker(arg1:sense.StateTracker):Promise<void>;
+
+export function SetSttRunnerService(arg1:services.SttRunnerService):Promise<void>;
