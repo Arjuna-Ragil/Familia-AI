@@ -60,7 +60,6 @@ func resolveSheets(spec ExcelWorkbookSpec) ([]ExcelSheetSpec, error) {
 	return nil, fmt.Errorf("no sheets, headers, or rows provided")
 }
 
-// BuildXlsxBytes generates a formatted multi-sheet Excel (.xlsx) workbook using excelize.
 func BuildXlsxBytes(spec ExcelWorkbookSpec) ([]byte, error) {
 	sheets, err := resolveSheets(spec)
 	if err != nil {
@@ -128,7 +127,7 @@ func BuildXlsxBytes(spec ExcelWorkbookSpec) ([]byte, error) {
 				}
 			}
 			if strings.HasPrefix(strings.TrimSpace(s), "=") && maxLine > 16 {
-				maxLine = 14 // Formulas usually evaluate shorter than raw formula text
+				maxLine = 14 
 			}
 			if maxLine > colWidths[colIdx] {
 				colWidths[colIdx] = maxLine

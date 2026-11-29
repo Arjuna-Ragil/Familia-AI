@@ -1,10 +1,6 @@
+import { Mic } from 'lucide-react';
+
 export default function VoiceSection({
-  voiceVolume,
-  setVoiceVolume,
-  voicePitch,
-  setVoicePitch,
-  ttsSid = 0,
-  onSidChange,
   wakeWordEnabled,
   setWakeWordEnabled,
   wakeWord,
@@ -18,64 +14,11 @@ export default function VoiceSection({
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 shadow-sm space-y-3">
       <div className="flex items-center gap-2 font-semibold text-gray-700 border-b border-gray-100 pb-2">
-        <span>Voice & Audio</span>
+        <Mic size={15} className="text-gray-600" />
+        <span>Wake Word &amp; Listening</span>
       </div>
 
-      <div>
-        <div className="flex justify-between items-center text-xs mb-1">
-          <span className="font-medium text-gray-700">TTS Audio Volume</span>
-          <span className="text-gray-500 font-mono">{Math.round(voiceVolume * 100)}%</span>
-        </div>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          value={voiceVolume}
-          onChange={(e) => setVoiceVolume(parseFloat(e.target.value))}
-          className="w-full accent-black cursor-pointer"
-        />
-      </div>
-
-      <div>
-        <div className="flex justify-between items-center text-xs mb-1">
-          <span className="font-medium text-gray-700">Voice Pitch / Detune</span>
-          <span className="text-gray-500 font-mono">{voicePitch}</span>
-        </div>
-        <input
-          type="range"
-          min="-600"
-          max="600"
-          step="25"
-          value={voicePitch}
-          onChange={(e) => setVoicePitch(parseInt(e.target.value, 10))}
-          className="w-full accent-black cursor-pointer"
-        />
-      </div>
-
-      <div>
-        <div className="flex justify-between items-center text-xs mb-1">
-          <span className="font-medium text-gray-700">TTS Sound ID (SID)</span>
-          <span className="text-gray-500 font-mono">ID: {ttsSid ?? 0}</span>
-        </div>
-        <input
-          type="number"
-          min="0"
-          step="1"
-          value={ttsSid ?? 0}
-          onChange={(e) => {
-            const val = parseInt(e.target.value, 10);
-            if (onSidChange) {
-              onSidChange(isNaN(val) ? 0 : Math.max(0, val));
-            }
-          }}
-          className="w-full px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-800 font-mono focus:outline-none focus:ring-1 focus:ring-black"
-          placeholder="0"
-        />
-        <p className="text-[11px] text-gray-500 mt-1">Speaker voice model ID for backend TTS (Default: 0).</p>
-      </div>
-
-      <div className="pt-2 border-t border-gray-100 space-y-2.5">
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between">
           <div>
             <label className="text-xs font-medium text-gray-700">Wake Word Listening</label>

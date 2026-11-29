@@ -70,7 +70,6 @@ func normalizeTextSpaces(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
-// ExtractReadableHTMLText parses HTML and returns the page title and clean, readable text.
 func ExtractReadableHTMLText(rawHTML []byte) (title string, text string) {
 	z := html.NewTokenizer(bytes.NewReader(rawHTML))
 
@@ -225,7 +224,6 @@ func collapseBlankLines(input string) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-// FetchWebPage retrieves a public HTTP(S) page and extracts clean readable content bounded by maxChars.
 func FetchWebPage(client *http.Client, rawURL string, maxChars int) (string, error) {
 	parsedURL, err := validateFetchURL(rawURL)
 	if err != nil {

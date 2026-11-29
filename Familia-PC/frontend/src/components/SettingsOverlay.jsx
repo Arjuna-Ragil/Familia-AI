@@ -12,11 +12,12 @@ import DynamicToolsSection from './settings/DynamicToolsSection';
 import LlmRunnerSection from './settings/LlmRunnerSection';
 import SttRunnerSection from './settings/SttRunnerSection';
 import TtsRunnerSection from './settings/TtsRunnerSection';
+import SystemQuickStartCard from './settings/SystemQuickStartCard';
 
 const SETTINGS_TABS = [
   { id: 'general', label: 'General', icon: Settings },
   { id: 'character', label: 'Character', icon: User },
-  { id: 'ai_server', label: 'AI & Server', icon: Server },
+  { id: 'system', label: 'System', icon: Server },
   { id: 'tools_mcp', label: 'Tools & MCP', icon: Wrench }
 ];
 
@@ -44,7 +45,6 @@ export default function SettingsOverlay({
 }) {
   const {
     config,
-    setConfig,
     skills,
     showAddMcp,
     setShowAddMcp,
@@ -122,7 +122,11 @@ export default function SettingsOverlay({
     handleTtsRunnerConfigChange,
     handleSelectActivePiperModel,
     handleDownloadPiperModel,
-    handleTestVoice
+    handleTestVoice,
+    quickStarting,
+    quickActionMsg,
+    handleQuickStartAll,
+    handleQuickStopAll
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -136,6 +140,7 @@ export default function SettingsOverlay({
 
   const [activeTab, setActiveTab] = useState(() => {
     const saved = sessionStorage.getItem('familia_settings_tab');
+    if (saved === 'ai_server') return 'system';
     return SETTINGS_TABS.some(t => t.id === saved) ? saved : 'general';
   });
 
@@ -272,12 +277,6 @@ export default function SettingsOverlay({
                 isImporting={isImporting}
               />
               <VoiceSection
-                voiceVolume={voiceVolume}
-                setVoiceVolume={setVoiceVolume}
-                voicePitch={voicePitch}
-                setVoicePitch={setVoicePitch}
-                ttsSid={config.ttsSid}
-                onSidChange={(newSid) => setConfig(prev => ({ ...prev, ttsSid: newSid }))}
                 wakeWordEnabled={wakeWordEnabled}
                 setWakeWordEnabled={setWakeWordEnabled}
                 wakeWord={wakeWord}
@@ -289,8 +288,23 @@ export default function SettingsOverlay({
             </>
           )}
 
-          {activeTab === 'ai_server' && (
+          {activeTab === 'system' && (
             <>
+              <SystemQuickStartCard
+                config={config}
+                llamaConfig={llamaConfig}
+                llamaStatus={llamaStatus}
+                llamaDetected={llamaDetected}
+                sttConfig={sttConfig}
+                sttStatus={sttStatus}
+                whisperDetected={whisperDetected}
+                ttsConfig={ttsConfig}
+                piperDetected={piperDetected}
+                quickStarting={quickStarting}
+                quickActionMsg={quickActionMsg}
+                onQuickStartAll={handleQuickStartAll}
+                onQuickStopAll={handleQuickStopAll}
+              />
               <LlmRunnerSection
                 llmProviderMode={config.llmProviderMode}
                 onModeChange={handleLlmProviderModeChange}
@@ -337,6 +351,10 @@ export default function SettingsOverlay({
               <TtsRunnerSection
                 ttsProviderMode={config.ttsProviderMode}
                 config={config}
+                voiceVolume={voiceVolume}
+                setVoiceVolume={setVoiceVolume}
+                voicePitch={voicePitch}
+                setVoicePitch={setVoicePitch}
                 onSaveTtsSettings={handleSaveTtsSettings}
                 ttsConfig={ttsConfig}
                 ttsStatus={ttsStatus}
@@ -353,18 +371,18 @@ export default function SettingsOverlay({
                 onDownloadModel={handleDownloadPiperModel}
                 onTestVoice={handleTestVoice}
               />
-              <EndpointsSection
-                config={config}
-                onSave={handleSaveEndpoints}
-                onTestConnection={handleTestConnection}
-                testStatus={testStatus}
-              />
               <NetworkSection
                 networkStatus={networkStatus}
                 onRefresh={loadNetworkStatus}
                 onGenerateInvite={generateInvite}
                 onPairWithInvite={pairWithInvite}
                 onRemovePeer={removePeer}
+              />
+              <EndpointsSection
+                config={config}
+                onSave={handleSaveEndpoints}
+                onTestConnection={handleTestConnection}
+                testStatus={testStatus}
               />
             </>
           )}

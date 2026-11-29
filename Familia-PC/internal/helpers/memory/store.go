@@ -31,7 +31,7 @@ var (
 	dateSlugRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
 
-// GetBaseDir returns the user's persistent local memory directory (~/Documents/Familia/memory).
+// ~/Documents/Familia/memory
 func GetBaseDir() (string, error) {
 	homeDir, err := workspace.GetHomeDir()
 	if err != nil {
@@ -40,7 +40,6 @@ func GetBaseDir() (string, error) {
 	return filepath.Join(homeDir, MemoryDirName), nil
 }
 
-// EnsureLayout ensures root and all required subdirectories exist.
 func EnsureLayout(root string) error {
 	for _, sub := range []string{"", TopicsDirName, DailyDirName, PendingDirName, TrashDirName} {
 		dir := root
@@ -54,7 +53,6 @@ func EnsureLayout(root string) error {
 	return nil
 }
 
-// Slugify converts a free-form title or topic into a safe lowercase hyphenated stem.
 func Slugify(raw string) string {
 	s := strings.TrimSpace(strings.ToLower(raw))
 	s = strings.TrimSuffix(s, ".md")
@@ -96,7 +94,6 @@ func safeResolveUnder(root, relPath string) (string, error) {
 	return candidate, nil
 }
 
-// ReadProfile returns the contents of profile.md capped cleanly to MaxProfileChars.
 func ReadProfile(root string) string {
 	memoryMu.RLock()
 	defer memoryMu.RUnlock()
@@ -108,7 +105,7 @@ func ReadProfile(root string) string {
 	return truncateRunes(string(data), MaxProfileChars)
 }
 
-// WriteProfile overwrites profile.md with concise learned communication preferences.
+// overwrites profile.md with concise learned communication preferences.
 func WriteProfile(root, content string) error {
 	trimmed := truncateRunes(content, MaxProfileChars)
 	if trimmed == "" {
@@ -124,7 +121,7 @@ func WriteProfile(root, content string) error {
 	return os.WriteFile(filepath.Join(root, ProfileFileName), []byte(trimmed+"\n"), 0644)
 }
 
-// AppendDailyNote appends a time-stamped session summary to daily/<sessionStart date>.md.
+// daily memory (daily/<sessionStart date>.md)
 func AppendDailyNote(root string, sessionStart, sessionEnd time.Time, note string) error {
 	cleanNote := strings.TrimSpace(note)
 	if cleanNote == "" {
@@ -164,7 +161,7 @@ func AppendDailyNote(root string, sessionStart, sessionEnd time.Time, note strin
 	return os.WriteFile(path, []byte(sb.String()), 0644)
 }
 
-// SaveOrAppendTopic creates or updates a topic markdown note under topics/<slug>.md.
+// Topic Memory (topics/<slug>.md)
 func SaveOrAppendTopic(root, slugOrTitle, content, mode string) (string, error) {
 	cleanContent := strings.TrimSpace(content)
 	if cleanContent == "" {
@@ -208,14 +205,12 @@ func SaveOrAppendTopic(root, slugOrTitle, content, mode string) (string, error) 
 	return relPath, nil
 }
 
-// ListTopicSlugs lists sorted topic file stems inside topics/.
 func ListTopicSlugs(root string) []string {
 	memoryMu.RLock()
 	defer memoryMu.RUnlock()
 	return listMarkdownStemsLocked(filepath.Join(root, TopicsDirName), false)
 }
 
-// ListRecentDailyDates lists daily YYYY-MM-DD file stems sorted newest first.
 func ListRecentDailyDates(root string, limit int) []string {
 	memoryMu.RLock()
 	defer memoryMu.RUnlock()
@@ -248,7 +243,6 @@ func listMarkdownStemsLocked(dir string, reverse bool) []string {
 	return stems
 }
 
-// ResolveMemoryFile locates an existing markdown file inside root by relative path, stem, or slug.
 func ResolveMemoryFile(root, title string) (string, string, error) {
 	raw := strings.TrimSpace(title)
 	if raw == "" {
@@ -258,7 +252,6 @@ func ResolveMemoryFile(root, title string) (string, string, error) {
 	memoryMu.RLock()
 	defer memoryMu.RUnlock()
 
-	// 1. Direct relative path inside memory dir.
 	candidates := []string{raw}
 	if !strings.HasSuffix(strings.ToLower(raw), ".md") {
 		candidates = append(candidates, raw+".md")
@@ -272,7 +265,6 @@ func ResolveMemoryFile(root, title string) (string, string, error) {
 		}
 	}
 
-	// 2. Profile match.
 	lower := strings.ToLower(strings.TrimSuffix(raw, ".md"))
 	if lower == "profile" || lower == "communication profile" || lower == "user profile" {
 		full := filepath.Join(root, ProfileFileName)
@@ -281,7 +273,6 @@ func ResolveMemoryFile(root, title string) (string, string, error) {
 		}
 	}
 
-	// 3. Exact slug match in topics/ or daily/.
 	slug := Slugify(raw)
 	for _, sub := range []string{TopicsDirName, DailyDirName} {
 		rel := filepath.ToSlash(filepath.Join(sub, slug+".md"))
@@ -291,7 +282,6 @@ func ResolveMemoryFile(root, title string) (string, string, error) {
 		}
 	}
 
-	// 4. Case-insensitive partial stem match across topics/ and daily/.
 	var partialMatches []string
 	for _, sub := range []string{TopicsDirName, DailyDirName} {
 		for _, stem := range listMarkdownStemsLocked(filepath.Join(root, sub), false) {
@@ -311,7 +301,6 @@ func ResolveMemoryFile(root, title string) (string, string, error) {
 	return "", "", fmt.Errorf("memory '%s' not found (call read_memory to inspect available files)", raw)
 }
 
-// SaveMemoryEntry creates or appends a memory entry locally in topic, daily, or profile category.
 func SaveMemoryEntry(root, title, content, category string) (string, error) {
 	cleanTitle := strings.TrimSpace(title)
 	cleanContent := strings.TrimSpace(content)
@@ -351,7 +340,6 @@ func SaveMemoryEntry(root, title, content, category string) (string, error) {
 	}
 }
 
-// UpdateMemoryEntry updates an existing local memory file in "append" or "overwrite" mode.
 func UpdateMemoryEntry(root, title, newContent, mode string) (string, error) {
 	cleanNew := strings.TrimSpace(newContent)
 	if cleanNew == "" {
@@ -400,7 +388,6 @@ func UpdateMemoryEntry(root, title, newContent, mode string) (string, error) {
 	return relPath, nil
 }
 
-// RemoveMemoryEntry moves a local memory file safely into memory/.trash/.
 func RemoveMemoryEntry(root, title string) (string, error) {
 	relPath, fullPath, err := ResolveMemoryFile(root, title)
 	if err != nil {
@@ -430,7 +417,7 @@ func RemoveMemoryEntry(root, title string) (string, error) {
 	return relPath, nil
 }
 
-// BuildPromptContext builds the compact communication profile + file index snippet injected into System Prompt.
+// communication profile + file index snippet.
 func BuildPromptContext(root string) string {
 	var sb strings.Builder
 
@@ -446,10 +433,10 @@ func BuildPromptContext(root string) string {
 	if len(topics) > 0 || len(recentDaily) > 0 {
 		sb.WriteString("\n--- LOCAL MEMORY INDEX ---\n")
 		if len(topics) > 0 {
-			sb.WriteString("Topic files: " + strings.Join(topics, ", ") + "\n")
+			sb.WriteString("Topic files: ");sb.WriteString(strings.Join(topics, ", "));sb.WriteString("\n")
 		}
 		if len(recentDaily) > 0 {
-			sb.WriteString("Recent daily logs: " + strings.Join(recentDaily, ", ") + "\n")
+			sb.WriteString("Recent daily logs: ");sb.WriteString(strings.Join(recentDaily, ", "));sb.WriteString("\n")
 		}
 		sb.WriteString("Call read_memory(query) whenever past context from these files is relevant.\n")
 	}

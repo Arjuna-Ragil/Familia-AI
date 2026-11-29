@@ -22,6 +22,8 @@ export function useSettingsLogic({
 }) {
   const [config, setConfig] = useState(getDefaultConfig);
   const [isImporting, setIsImporting] = useState(false);
+  const [quickStarting, setQuickStarting] = useState(false);
+  const [quickActionMsg, setQuickActionMsg] = useState('');
   const [memoryStatus, setMemoryStatus] = useState({
     memoryEnabled: true,
     autoDistillMemory: false,
@@ -277,11 +279,80 @@ export function useSettingsLogic({
     };
   }, []);
 
+  const handleQuickStartAll = async () => {
+    setQuickStarting(true);
+    setQuickActionMsg('');
+    const started = [];
+    const skipped = [];
+
+    try {
+      if ((config.llmProviderMode || 'local') === 'local') {
+        if (!llamaRunner.llamaStatus?.isRunning) {
+          if (llamaRunner.llamaDetected && llamaRunner.llamaConfig?.activeModel) {
+            await llamaRunner.handleStartLlama();
+            started.push('LLM');
+          } else {
+            skipped.push('LLM');
+          }
+        }
+      }
+
+      if (config.sttProviderMode !== 'cloud') {
+        const sttModelReady = (sttRunner.sttConfig?.models || []).some(
+          (m) => m.fileName === sttRunner.sttConfig?.activeModel && m.downloaded
+        );
+        if (!sttRunner.sttStatus?.isRunning) {
+          if (sttRunner.whisperDetected && sttModelReady) {
+            await sttRunner.handleStartWhisper();
+            started.push('STT');
+          } else {
+            skipped.push('STT');
+          }
+        }
+      }
+
+      if (started.length > 0 && skipped.length === 0) {
+        setQuickActionMsg(`Started ${started.join(' & ')}`);
+      } else if (started.length > 0) {
+        setQuickActionMsg(`Started ${started.join(' & ')} (${skipped.join(', ')} not configured)`);
+      } else if (skipped.length > 0) {
+        setQuickActionMsg(`Configure ${skipped.join(', ')} below first`);
+      } else {
+        setQuickActionMsg('All active local servers already running');
+      }
+    } finally {
+      setQuickStarting(false);
+      setTimeout(() => setQuickActionMsg(''), 4000);
+    }
+  };
+
+  const handleQuickStopAll = async () => {
+    setQuickStarting(true);
+    try {
+      const tasks = [];
+      if (llamaRunner.llamaStatus?.isRunning) {
+        tasks.push(llamaRunner.handleStopLlama());
+      }
+      if (sttRunner.sttStatus?.isRunning) {
+        tasks.push(sttRunner.handleStopWhisper());
+      }
+      await Promise.allSettled(tasks);
+      setQuickActionMsg('Stopped running local servers');
+    } finally {
+      setQuickStarting(false);
+      setTimeout(() => setQuickActionMsg(''), 3000);
+    }
+  };
+
   return {
     config,
     setConfig,
     isImporting,
     isProactiveSupported,
+    quickStarting,
+    quickActionMsg,
+    handleQuickStartAll,
+    handleQuickStopAll,
     triggerImport,
     handleOpenWorkspaceFolder,
     handleResetFocusFolder,

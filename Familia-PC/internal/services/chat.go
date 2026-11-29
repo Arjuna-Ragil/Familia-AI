@@ -356,9 +356,60 @@ func (s *ChatService) runToolLoop(payload dto.LLMRequest, maxSteps int, allowDyn
 	return reply, err
 }
 
+var deferredPromiseMarkers = []string{
+	"hold on",
+	"one moment",
+	"just a moment",
+	"just a sec",
+	"wait a moment",
+	"wait a second",
+	"hang on",
+	"please wait",
+	"bear with me",
+	"give me a moment",
+	"give me a second",
+	"let me check",
+	"let me look",
+	"let me search",
+	"let me fetch",
+	"let me read",
+	"let me see",
+	"let me find",
+	"let me verify",
+	"let me inspect",
+	"let me process",
+	"i'll check",
+	"i will check",
+	"i'll look",
+	"i will look",
+	"i'll search",
+	"i'll fetch",
+	"i'll read",
+	"i'll create",
+	"i'll generate",
+	"i'll process",
+	"checking now",
+	"looking into",
+}
+
+func looksLikeDeferredToolPromise(reply string) bool {
+	trimmed := strings.TrimSpace(reply)
+	if trimmed == "" || len(trimmed) > 280 || strings.Count(trimmed, "\n") > 2 {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	for _, marker := range deferredPromiseMarkers {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *ChatService) runToolLoopWithUsage(payload dto.LLMRequest, maxSteps int, allowDynamicTools bool) (string, *dto.LLMUsage, error) {
 	var totalUsage *dto.LLMUsage
 	sentSkills := make(map[string]bool)
+	nudgesUsed := 0
 	for step := 1; step <= maxSteps; step++ {
 		stepStart := time.Now()
 		resp, err := s.doRequest(payload)
@@ -422,6 +473,18 @@ func (s *ChatService) runToolLoopWithUsage(payload dto.LLMRequest, maxSteps int,
 		}
 
 		if str, ok := responseMsg.Content.(string); ok {
+			if allowDynamicTools && nudgesUsed == 0 && step < maxSteps && looksLikeDeferredToolPromise(str) {
+				nudgesUsed++
+				log.Printf("[Chat] Detected deferred-action promise without tool call at step=%d; sending 1x auto-nudge", step)
+				if responseMsg.Role == "" {
+					responseMsg.Role = "assistant"
+				}
+				payload.Messages = append(payload.Messages, responseMsg, dto.Message{
+					Role:    "user",
+					Content: "[System Note: Do not ask the user to wait or announce future actions. Invoke the required tool call immediately right now, or provide the direct final answer.]",
+				})
+				continue
+			}
 			return str, totalUsage, nil
 		}
 		return "Received non-text response", totalUsage, nil

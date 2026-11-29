@@ -42,19 +42,19 @@ func formatTreeLocked(root string, files []memoryFileInfo) string {
 	var sb strings.Builder
 	sb.WriteString("Local Memory File Tree (Documents/Familia/memory):\n")
 	for _, f := range files {
-		sb.WriteString("- " + f.relPath + "\n")
+		sb.WriteString("- ");sb.WriteString(f.relPath);sb.WriteString("\n")
 	}
 
 	if data, err := os.ReadFile(filepath.Join(root, ProfileFileName)); err == nil {
 		trimmed := truncateRunes(string(data), MaxProfileChars)
 		if trimmed != "" {
-			sb.WriteString("\n[profile.md]\n" + trimmed + "\n")
+			sb.WriteString("\n[profile.md]\n");sb.WriteString(trimmed);sb.WriteString("\n")
 		}
 	}
 	return strings.TrimSpace(sb.String())
 }
 
-// ReadMemory lists the local memory file tree (when query is empty/"*"/"tree") or searches matching files/lines.
+// lists the local memory file tree (when query is empty/"*"/"tree") or searches matching files/lines.
 func ReadMemory(root, query string) (string, error) {
 	memoryMu.RLock()
 	defer memoryMu.RUnlock()
@@ -168,7 +168,7 @@ func ReadMemory(root, query string) (string, error) {
 				limit = 12
 			}
 			for _, hit := range m.lineHits[:limit] {
-				block.WriteString(hit + "\n")
+				block.WriteString(hit);block.WriteString("\n")
 			}
 			if len(m.lineHits) > limit {
 				fmt.Fprintf(&block, "...(%d more matching lines; read %s directly for full content)", len(m.lineHits)-limit, m.file.relPath)

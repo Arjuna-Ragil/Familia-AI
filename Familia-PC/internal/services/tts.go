@@ -15,11 +15,6 @@ import (
 	"time"
 )
 
-type TtsRequest struct {
-	Text string `json:"text"`
-	Sid  int    `json:"sid"`
-}
-
 type TtsService struct {
 	cfg             *internal.Config
 	followGlobalCfg bool
@@ -68,14 +63,10 @@ func (s *TtsService) Generate(text string, sid int) ([]byte, error) {
 		sid = cfg.TtsSid
 	}
 
-	switch cfg.GetTtsMode() {
-	case "local":
-		return s.generateLocalPiper(cfg, text, sid)
-	case "cloud":
+	if cfg.GetTtsMode() == "cloud" {
 		return s.generateCloud(cfg, text)
-	default:
-		return s.generateLegacyServer(cfg, text, sid)
 	}
+	return s.generateLocalPiper(cfg, text, sid)
 }
 
 func (s *TtsService) generateLocalPiper(cfg *internal.Config, text string, sid int) ([]byte, error) {
@@ -92,12 +83,12 @@ func (s *TtsService) generateLocalPiper(cfg *internal.Config, text string, sid i
 
 	valid, resolvedDir, binaryPath, err := runner.VerifyPiperPath(piperPath)
 	if !valid {
-		return nil, fmt.Errorf("local Piper executable not configured (set Piper folder in Settings -> AI & Server): %w", err)
+		return nil, fmt.Errorf("local Piper executable not configured (set Piper folder in Settings -> System): %w", err)
 	}
 
 	modelPath, ok := findPiperModelPath(resolvedDir, modelRef)
 	if !ok {
-		return nil, fmt.Errorf("piper voice model %q not found in %s (download or select one in Settings -> AI & Server)", modelRef, resolvedDir)
+		return nil, fmt.Errorf("piper voice model %q not found in %s (download or select one in Settings -> System)", modelRef, resolvedDir)
 	}
 
 	numSpeakers, _ := ParsePiperModelSpeakers(modelPath)
@@ -210,22 +201,6 @@ func (s *TtsService) generateCloud(cfg *internal.Config, text string) ([]byte, e
 	}
 
 	return s.postJsonAudio(endpoint, payload, headers, "cloud TTS server")
-}
-
-func (s *TtsService) generateLegacyServer(cfg *internal.Config, text string, sid int) ([]byte, error) {
-	baseURL := ""
-	if cfg != nil {
-		baseURL = strings.TrimSpace(cfg.BaseServerURL)
-	}
-	if baseURL == "" {
-		baseURL = "http://localhost:8081"
-	}
-	if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
-		baseURL = "http://" + baseURL
-	}
-	endpoint := strings.TrimRight(baseURL, "/") + "/api/tts"
-
-	return s.postJsonAudio(endpoint, TtsRequest{Text: text, Sid: sid}, nil, "TTS server")
 }
 
 func (s *TtsService) postJsonAudio(endpoint string, payload any, headers map[string]string, label string) ([]byte, error) {

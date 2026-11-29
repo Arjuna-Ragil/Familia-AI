@@ -41,20 +41,6 @@ func (s *SttService) getConfig() *internal.Config {
 	return internal.GetConfig()
 }
 
-func (s *SttService) getServerEndpoint(cfg *internal.Config) string {
-	baseURL := ""
-	if cfg != nil {
-		baseURL = strings.TrimSpace(cfg.BaseServerURL)
-	}
-	if baseURL == "" {
-		baseURL = "http://localhost:8081"
-	}
-	if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
-		baseURL = "http://" + baseURL
-	}
-	return strings.TrimRight(baseURL, "/") + "/api/stt"
-}
-
 type sttResponse struct {
 	Text  string `json:"text"`
 	Error string `json:"error"`
@@ -69,16 +55,10 @@ func detectAudioFileName(audioBytes []byte) string {
 
 func (s *SttService) Transcribe(audioBytes []byte) (string, error) {
 	cfg := s.getConfig()
-	mode := cfg.GetSttMode()
-
-	switch mode {
-	case "local":
-		return s.transcribeLocalWhisper(cfg, audioBytes)
-	case "cloud":
+	if cfg.GetSttMode() == "cloud" {
 		return s.transcribeCloud(cfg, audioBytes)
-	default:
-		return s.transcribeLegacyServer(cfg, audioBytes)
 	}
+	return s.transcribeLocalWhisper(cfg, audioBytes)
 }
 
 func (s *SttService) transcribeLocalWhisper(cfg *internal.Config, audioBytes []byte) (string, error) {
@@ -93,7 +73,7 @@ func (s *SttService) transcribeLocalWhisper(cfg *internal.Config, audioBytes []b
 		fields["language"] = lang
 	}
 
-	return s.postMultipartSTT(endpoint, "file", fileName, audioBytes, fields, nil, fmt.Sprintf("local Whisper server (port %d — make sure it is started in Settings -> AI & Server)", port))
+	return s.postMultipartSTT(endpoint, "file", fileName, audioBytes, fields, nil, fmt.Sprintf("local Whisper server (port %d — start it in Settings -> System)", port))
 }
 
 func (s *SttService) transcribeCloud(cfg *internal.Config, audioBytes []byte) (string, error) {
@@ -136,12 +116,6 @@ func (s *SttService) transcribeCloud(cfg *internal.Config, audioBytes []byte) (s
 	}
 
 	return s.postMultipartSTT(endpoint, "file", fileName, audioBytes, fields, headers, "cloud STT server")
-}
-
-func (s *SttService) transcribeLegacyServer(cfg *internal.Config, audioBytes []byte) (string, error) {
-	endpoint := s.getServerEndpoint(cfg)
-	fileName := detectAudioFileName(audioBytes)
-	return s.postMultipartSTT(endpoint, "audio", fileName, audioBytes, nil, nil, "STT server")
 }
 
 func (s *SttService) postMultipartSTT(endpoint, fileField, fileName string, audioBytes []byte, fields, headers map[string]string, label string) (string, error) {

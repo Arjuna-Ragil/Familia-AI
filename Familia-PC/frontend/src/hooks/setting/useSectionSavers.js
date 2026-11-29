@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
 export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetworkStatus }) {
   const [testStatus, setTestStatus] = useState({});
+  const configRef = useRef(config);
+
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
 
   const handleTestConnection = async (type, url) => {
     setTestStatus(prev => ({ ...prev, [type]: { loading: true } }));
@@ -54,36 +59,21 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetwork
   };
 
   const handleSaveEndpoints = async (newEndpoints) => {
-    try {
-      const updatedConfig = {
-        ...config,
-        baseServerUrl: newEndpoints.baseServerUrl,
-        llmServerUrl: newEndpoints.llmServerUrl,
-        llmModel: newEndpoints.llmModel,
+    return saveConfigPatch(
+      {
         searchServerUrl: newEndpoints.searchServerUrl
-      };
-      setConfig(updatedConfig);
-
-      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-        await window.go.handlers.SettingsHandler.SaveConfig(updatedConfig);
-      }
-
-      if (onConfigSaved) {
-        onConfigSaved(updatedConfig);
-      }
-      return true;
-    } catch (err) {
-      console.error('[Settings] Failed to save endpoints:', err);
-      throw err;
-    }
+      },
+      'searchServerUrl'
+    );
   };
 
   const saveConfigPatch = async (patch, label) => {
     try {
       const updatedConfig = {
-        ...config,
+        ...configRef.current,
         ...patch
       };
+      configRef.current = updatedConfig;
       setConfig(updatedConfig);
 
       if (window.go?.handlers?.SettingsHandler?.SaveConfig) {

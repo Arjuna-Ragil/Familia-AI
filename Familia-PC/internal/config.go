@@ -43,7 +43,6 @@ type CloudModelConfig struct {
 }
 
 type Config struct {
-	BaseServerURL      string                     `json:"baseServerUrl"`
 	SearchServerURL    string                     `json:"searchServerUrl"`
 	LlmServerURL       string                     `json:"llmServerUrl"`
 	LlmModel           string                     `json:"llmModel"`
@@ -139,23 +138,17 @@ func (c *Config) GetSttPort() int {
 }
 
 func (c *Config) GetSttMode() string {
-	if c != nil {
-		mode := strings.ToLower(strings.TrimSpace(c.SttProviderMode))
-		if mode == "local" || mode == "cloud" || mode == "server" {
-			return mode
-		}
+	if c != nil && strings.EqualFold(strings.TrimSpace(c.SttProviderMode), "cloud") {
+		return "cloud"
 	}
-	return "server"
+	return "local"
 }
 
 func (c *Config) GetTtsMode() string {
-	if c != nil {
-		mode := strings.ToLower(strings.TrimSpace(c.TtsProviderMode))
-		if mode == "local" || mode == "cloud" || mode == "server" {
-			return mode
-		}
+	if c != nil && strings.EqualFold(strings.TrimSpace(c.TtsProviderMode), "cloud") {
+		return "cloud"
 	}
-	return "server"
+	return "local"
 }
 
 func (c *Config) GetUserName() string {
@@ -269,12 +262,11 @@ func LoadConfig() (*Config, error) {
 	_ = godotenv.Load()
 
 	cfg := &Config{
-		BaseServerURL:   getEnv("BASE_SERVER_URL", "http://localhost:8081"),
 		SearchServerURL: getEnv("SEARCH_SERVER_URL", "http://localhost:8082"),
 		LlmServerURL:    getEnv("LLM_SERVER_URL", "http://localhost:8080/v1/chat/completions"),
 		LlmModel:        getEnv("LLM_MODEL", "gemma-4-E4B"),
 		P2PPort:                  DefaultP2PPort,
-		SttProviderMode:          "server",
+		SttProviderMode:          "local",
 		SttPort:                  DefaultSttPort,
 		SttModel:                 "ggml-base.bin",
 		SttLanguage:              "auto",
@@ -282,7 +274,7 @@ func LoadConfig() (*Config, error) {
 		SttCloudProvider:         "openai_compatible",
 		SttCloudEndpoint:         "https://api.groq.com/openai/v1/audio/transcriptions",
 		SttCloudModel:            "whisper-large-v3-turbo",
-		TtsProviderMode:          "server",
+		TtsProviderMode:          "local",
 		TtsModel:                 "en_GB-cori-medium.onnx",
 		TtsCloudProvider:         "openai_compatible",
 		TtsCloudEndpoint:         "https://api.openai.com/v1/audio/speech",
@@ -510,6 +502,7 @@ func (c *Config) BuildSystemPrompt() string {
 `)
 	fmt.Fprintf(&sb, "8. Your active workspace is currently %s. Only fundamental core tools (read_memory, take_screenshot, capture_webcam, web_search, web_fetch, select_focus_folder) are loaded upfront. Whenever the user asks for anything outside those core tools, ALWAYS call list_catalog() first to check available skills (internal & ext_skills/), inspect SKILL.md or tool/script files with read_catalog(), and execute via call_tool() — never claim you cannot perform a task before checking list_catalog(). Never claim you created, updated, edited, moved, or deleted a file unless you actually called the tool and received confirmation in this turn. Call select_focus_folder only when asked to switch or reset folders.\n", workspaceScopeDesc)
 	sb.WriteString(`9. For spoken chat responses, keep them concise (under 200 characters), plain text, and conversational.
+10. Never tell the user to wait (e.g. "hold on", "one moment", "let me check") or announce a future action without calling the tool in the same turn. Either emit the tool call directly now or return the final verified answer.
 `)
 	fmt.Fprintf(&sb, "\nCurrent Local Date & Time: %s\n", time.Now().Format("2006-01-02 15:04 MST (Monday)"))
 	return sb.String()

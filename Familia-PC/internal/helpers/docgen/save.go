@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-// SanitizeDocumentFilename cleans a user/LLM-provided filename and ensures it carries the requested extension.
 func SanitizeDocumentFilename(raw, fallback, requiredExt string) string {
 	name := strings.TrimSpace(raw)
 	if name == "" {

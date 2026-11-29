@@ -589,7 +589,6 @@ export namespace internal {
 	    }
 	}
 	export class Config {
-	    baseServerUrl: string;
 	    searchServerUrl: string;
 	    llmServerUrl: string;
 	    llmModel: string;
@@ -636,7 +635,6 @@ export namespace internal {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.baseServerUrl = source["baseServerUrl"];
 	        this.searchServerUrl = source["searchServerUrl"];
 	        this.llmServerUrl = source["llmServerUrl"];
 	        this.llmModel = source["llmModel"];

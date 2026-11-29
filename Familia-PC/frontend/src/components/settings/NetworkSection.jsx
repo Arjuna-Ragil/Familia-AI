@@ -173,7 +173,7 @@ export default function NetworkSection({
 
       <div className="p-2.5 rounded-lg bg-white border border-gray-200 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-gray-700">Pair Devices (1-Time Invite)</span>
+          <span className="text-xs font-semibold text-gray-700">Pair Devices</span>
           <button
             type="button"
             onClick={handleGenerateInvite}
@@ -182,7 +182,7 @@ export default function NetworkSection({
             title="Generate a 5-minute single-use invite code for another device"
           >
             <KeyRound size={12} />
-            <span>{inviteLoading ? 'Generating...' : 'Generate Invite (5m)'}</span>
+            <span>{inviteLoading ? 'Generating...' : 'Generate Invite'}</span>
           </button>
         </div>
 
