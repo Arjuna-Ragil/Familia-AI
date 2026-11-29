@@ -123,6 +123,9 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetwork
   const handleSaveSttSettings = (sttPatch) =>
     saveConfigPatch(sttPatch || {}, 'sttSettings');
 
+  const handleSaveTtsSettings = (ttsPatch) =>
+    saveConfigPatch(ttsPatch || {}, 'ttsSettings');
+
   return {
     testStatus,
     handleTestConnection,
@@ -131,7 +134,8 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetwork
     handleToggleWebcam,
     handleUpdateProactiveSettings,
     handleUpdateMemorySettings,
-    handleSaveSttSettings
+    handleSaveSttSettings,
+    handleSaveTtsSettings
   };
 }
 

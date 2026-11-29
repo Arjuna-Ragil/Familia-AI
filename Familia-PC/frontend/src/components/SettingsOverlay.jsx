@@ -11,6 +11,7 @@ import VoiceSection from './settings/VoiceSection';
 import DynamicToolsSection from './settings/DynamicToolsSection';
 import LlmRunnerSection from './settings/LlmRunnerSection';
 import SttRunnerSection from './settings/SttRunnerSection';
+import TtsRunnerSection from './settings/TtsRunnerSection';
 
 const SETTINGS_TABS = [
   { id: 'general', label: 'General', icon: Settings },
@@ -106,7 +107,22 @@ export default function SettingsOverlay({
     handleSelectActiveWhisperModel,
     handleDownloadWhisperModel,
     handleStartWhisper,
-    handleStopWhisper
+    handleStopWhisper,
+    handleSaveTtsSettings,
+    ttsConfig,
+    ttsStatus,
+    piperDetected,
+    piperBinaryName,
+    piperPathError,
+    ttsLoading,
+    ttsActionMsg,
+    isTestingTts,
+    verifyAndLoadPiperFolder,
+    handleSelectPiperFolder,
+    handleTtsRunnerConfigChange,
+    handleSelectActivePiperModel,
+    handleDownloadPiperModel,
+    handleTestVoice
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -317,6 +333,25 @@ export default function SettingsOverlay({
                 onStopServer={handleStopWhisper}
                 onSelectActiveModel={handleSelectActiveWhisperModel}
                 onDownloadModel={handleDownloadWhisperModel}
+              />
+              <TtsRunnerSection
+                ttsProviderMode={config.ttsProviderMode}
+                config={config}
+                onSaveTtsSettings={handleSaveTtsSettings}
+                ttsConfig={ttsConfig}
+                ttsStatus={ttsStatus}
+                piperDetected={piperDetected}
+                piperBinaryName={piperBinaryName}
+                piperPathError={piperPathError}
+                ttsLoading={ttsLoading}
+                ttsActionMsg={ttsActionMsg}
+                isTestingTts={isTestingTts}
+                onSelectFolder={handleSelectPiperFolder}
+                onPathChange={(p) => handleTtsRunnerConfigChange('piperPath', p)}
+                onVerifyPath={(p) => verifyAndLoadPiperFolder(p, true)}
+                onSelectActiveModel={handleSelectActivePiperModel}
+                onDownloadModel={handleDownloadPiperModel}
+                onTestVoice={handleTestVoice}
               />
               <EndpointsSection
                 config={config}

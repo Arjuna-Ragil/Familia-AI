@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { decodeBase64ToArrayBuffer } from '../../utils/audioUtils';
 
 export function useAudioPlayer() {
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -28,12 +29,12 @@ export function useAudioPlayer() {
       const savedSid = localStorage.getItem('familia_tts_sid');
       const sid = savedSid !== null ? parseInt(savedSid, 10) : 0;
 
-      let base64Wav = null;
+      let base64Audio = null;
       if (window.go?.handlers?.TtsHandler?.GenerateAudio) {
-        base64Wav = await window.go.handlers.TtsHandler.GenerateAudio(text, isNaN(sid) ? 0 : sid);
+        base64Audio = await window.go.handlers.TtsHandler.GenerateAudio(text, isNaN(sid) ? 0 : sid);
       }
 
-      if (!base64Wav) {
+      if (!base64Audio) {
         console.error("[useAudioPlayer] No audio returned from backend");
         setIsSpeaking(false);
         return;
@@ -41,10 +42,7 @@ export function useAudioPlayer() {
 
       const audioCtx = audioCtxRef.current;
       const analyser = analyserRef.current;
-
-      const response = await fetch("data:audio/wav;base64," + base64Wav);
-      const arrayBuffer = await response.arrayBuffer();
-      const buffer = await audioCtx.decodeAudioData(arrayBuffer);
+      const buffer = await audioCtx.decodeAudioData(decodeBase64ToArrayBuffer(base64Audio));
 
       if (audioSourceRef.current) {
         audioSourceRef.current.stop();

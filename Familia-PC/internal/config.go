@@ -68,6 +68,14 @@ type Config struct {
 	SttCloudEndpoint         string                     `json:"sttCloudEndpoint,omitempty"`
 	SttCloudApiKey           string                     `json:"sttCloudApiKey,omitempty"`
 	SttCloudModel            string                     `json:"sttCloudModel,omitempty"`
+	TtsProviderMode          string                     `json:"ttsProviderMode,omitempty"`
+	PiperPath                string                     `json:"piperPath,omitempty"`
+	TtsModel                 string                     `json:"ttsModel,omitempty"`
+	TtsCloudProvider         string                     `json:"ttsCloudProvider,omitempty"`
+	TtsCloudEndpoint         string                     `json:"ttsCloudEndpoint,omitempty"`
+	TtsCloudApiKey           string                     `json:"ttsCloudApiKey,omitempty"`
+	TtsCloudModel            string                     `json:"ttsCloudModel,omitempty"`
+	TtsCloudVoice            string                     `json:"ttsCloudVoice,omitempty"`
 	WebcamEnabled            bool                       `json:"webcamEnabled"`
 	ProactiveEnabled         bool                       `json:"proactiveEnabled"`
 	ProactiveIntervalMinutes int                        `json:"proactiveIntervalMinutes"`
@@ -133,6 +141,16 @@ func (c *Config) GetSttPort() int {
 func (c *Config) GetSttMode() string {
 	if c != nil {
 		mode := strings.ToLower(strings.TrimSpace(c.SttProviderMode))
+		if mode == "local" || mode == "cloud" || mode == "server" {
+			return mode
+		}
+	}
+	return "server"
+}
+
+func (c *Config) GetTtsMode() string {
+	if c != nil {
+		mode := strings.ToLower(strings.TrimSpace(c.TtsProviderMode))
 		if mode == "local" || mode == "cloud" || mode == "server" {
 			return mode
 		}
@@ -264,6 +282,12 @@ func LoadConfig() (*Config, error) {
 		SttCloudProvider:         "openai_compatible",
 		SttCloudEndpoint:         "https://api.groq.com/openai/v1/audio/transcriptions",
 		SttCloudModel:            "whisper-large-v3-turbo",
+		TtsProviderMode:          "server",
+		TtsModel:                 "en_GB-cori-medium.onnx",
+		TtsCloudProvider:         "openai_compatible",
+		TtsCloudEndpoint:         "https://api.openai.com/v1/audio/speech",
+		TtsCloudModel:            "tts-1",
+		TtsCloudVoice:            "nova",
 		TtsSid:                   0,
 		Persona:                  defaultPersona(),
 		MCPServers:               make(map[string]MCPServerConfig),

@@ -46,6 +46,9 @@ func main() {
 	sttRunnerService := services.NewSttRunnerService(cfg)
 	sttRunnerHandler := handlers.NewSttRunnerHandler(sttRunnerService)
 
+	ttsRunnerService := services.NewTtsRunnerService(cfg)
+	ttsRunnerHandler := handlers.NewTtsRunnerHandler(ttsRunnerService)
+
 	memoryService := services.NewMemoryService(cfg)
 	memoryService.SetStateTracker(stateTracker)
 	internal.SetMemoryPromptBuilder(func() string {
@@ -125,6 +128,7 @@ func main() {
 			settingsHandler,
 			llmRunnerHandler,
 			sttRunnerHandler,
+			ttsRunnerHandler,
 			proactiveHandler,
 		},
 	})
