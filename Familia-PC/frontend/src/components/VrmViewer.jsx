@@ -1,4 +1,5 @@
 import VrmScene from './VrmScene';
+import PngTuberScene from './PngTuberScene';
 import SettingsOverlay from './SettingsOverlay';
 import ChangingOverlay from './viewer/ChangingOverlay';
 import SubtitleOverlay from './viewer/SubtitleOverlay';
@@ -49,12 +50,22 @@ export default function VrmViewer() {
       <SettingsOverlay
         isOpen={logic.isSettingsOpen}
         onClose={() => logic.setIsSettingsOpen(false)}
+        avatarMode={logic.avatarMode}
+        onChangeAvatarMode={logic.handleAvatarModeChange}
+        idleBrightness={logic.idleBrightness}
+        onIdleBrightnessChange={logic.handleIdleBrightnessChange}
         models={logic.models}
         currentModelIndex={logic.currentModelIndex}
         onSelectModel={logic.handleModelChange}
         onImportModel={logic.handleImportModel}
         onDeleteModel={logic.handleDeleteModel}
         onReloadModels={logic.loadAvailableModels}
+        images={logic.images}
+        currentImageIndex={logic.currentImageIndex}
+        onSelectImage={logic.handleImageChange}
+        onImportImage={logic.handleImportImage}
+        onDeleteImage={logic.handleDeleteImage}
+        onReloadImages={logic.loadAvailableImages}
         voiceVolume={logic.voiceVolume}
         setVoiceVolume={logic.setVoiceVolume}
         voicePitch={logic.voicePitch}
@@ -68,12 +79,22 @@ export default function VrmViewer() {
         isGhostMode={logic.isGhostMode}
         onConfigSaved={logic.handleConfigSaved}
       />
-      {logic.activeModelBlobUrl && (
+      {logic.avatarMode === '3d' && logic.activeModelBlobUrl && (
         <VrmScene
           key={logic.activeModelBlobUrl}
           analyserRef={logic.refs.analyserRef}
           modelUrl={logic.activeModelBlobUrl}
           onModelLoad={logic.handleModelLoad}
+        />
+      )}
+      {logic.avatarMode === '2d' && (
+        <PngTuberScene
+          key={logic.activeImageUrl || 'empty-2d'}
+          imageUrl={logic.activeImageUrl}
+          isSpeaking={logic.state.isSpeaking}
+          analyserRef={logic.refs.analyserRef}
+          idleBrightness={logic.idleBrightness}
+          onImageLoad={logic.handleImageLoad}
         />
       )}
     </div>

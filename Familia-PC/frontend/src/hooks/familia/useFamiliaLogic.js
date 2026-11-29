@@ -261,6 +261,7 @@ export function useFamiliaLogic() {
       inputText,
       displayedText: typewriter.displayedText,
       isTyping: typewriter.isTyping,
+      isSpeaking: audio.isSpeaking,
       isLoading,
       ttsEnabled: audio.ttsEnabled,
       chatHistory,

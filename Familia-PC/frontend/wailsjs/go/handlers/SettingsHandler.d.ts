@@ -5,6 +5,8 @@ import {internal} from '../models';
 import {skill} from '../models';
 import {sense} from '../models';
 
+export function DeleteImage(arg1:string):Promise<void>;
+
 export function DeleteModel(arg1:string):Promise<void>;
 
 export function DistillPendingMemoriesNow():Promise<services.MemoryStatus>;
@@ -13,6 +15,10 @@ export function GetCloudModels():Promise<Array<internal.CloudModelConfig>>;
 
 export function GetConfig():Promise<internal.Config>;
 
+export function GetImageBase64(arg1:string):Promise<string>;
+
+export function GetImages():Promise<Array<services.ModelInfo>>;
+
 export function GetMemoryStatus():Promise<services.MemoryStatus>;
 
 export function GetModelBase64(arg1:string):Promise<string>;
@@ -20,6 +26,8 @@ export function GetModelBase64(arg1:string):Promise<string>;
 export function GetModels():Promise<Array<services.ModelInfo>>;
 
 export function GetSkills():Promise<Array<skill.SkillMeta>>;
+
+export function ImportImage():Promise<Array<services.ModelInfo>>;
 
 export function ImportModel():Promise<Array<services.ModelInfo>>;
 

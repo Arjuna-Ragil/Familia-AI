@@ -141,6 +141,22 @@ func (h *SettingsHandler) GetModelBase64(fileName string) (string, error) {
 	return h.modelService.GetModelBase64(fileName)
 }
 
+func (h *SettingsHandler) GetImages() ([]services.ModelInfo, error) {
+	return h.modelService.GetImages()
+}
+
+func (h *SettingsHandler) ImportImage() ([]services.ModelInfo, error) {
+	return h.modelService.ImportImage(internal.AppCtx)
+}
+
+func (h *SettingsHandler) DeleteImage(fileName string) error {
+	return h.modelService.DeleteImage(fileName)
+}
+
+func (h *SettingsHandler) GetImageBase64(fileName string) (string, error) {
+	return h.modelService.GetImageBase64(fileName)
+}
+
 func (h *SettingsHandler) TestConnection(rawURL string) (bool, string) {
 	cleanURL := strings.TrimSpace(rawURL)
 	if cleanURL == "" {
