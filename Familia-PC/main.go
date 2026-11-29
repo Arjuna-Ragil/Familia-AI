@@ -7,6 +7,7 @@ import (
 	"Familia/internal"
 	"Familia/internal/handlers"
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/memory"
 	"Familia/internal/sense"
 	"Familia/internal/services"
 
@@ -42,12 +43,27 @@ func main() {
 	llmRunnerService := services.NewLlmRunnerService(cfg)
 	llmRunnerHandler := handlers.NewLlmRunnerHandler(llmRunnerService)
 
+	memoryService := services.NewMemoryService(cfg)
+	memoryService.SetStateTracker(stateTracker)
+	internal.SetMemoryPromptBuilder(func() string {
+		dir, err := memory.GetBaseDir()
+		if err != nil {
+			return ""
+		}
+		return memory.BuildPromptContext(dir)
+	})
+
 	app := NewApp(networkService, llmRunnerService)
 	app.SetStateTracker(stateTracker)
+	app.SetMemoryService(memoryService)
 
 	chatService := services.NewChatService(cfg)
 	chatService.SetStateTracker(stateTracker)
+	chatService.SetMemoryService(memoryService)
 	chatHandler := handlers.NewChatHandler(chatService)
+
+	llmRunnerService.SetOnServerStarted(memoryService.NotifyLlamaStarted)
+	settingsHandler.SetMemoryService(memoryService)
 
 	proactiveService := services.NewProactiveService(cfg, chatService, stateTracker)
 	app.SetProactiveService(proactiveService)

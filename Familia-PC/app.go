@@ -25,6 +25,7 @@ type App struct {
 	llmRunnerService *services.LlmRunnerService
 	stateTracker     *sense.StateTracker
 	proactiveService *services.ProactiveService
+	memoryService    *services.MemoryService
 }
 
 // NewApp creates a new App application struct
@@ -41,6 +42,10 @@ func (a *App) SetStateTracker(tracker *sense.StateTracker) {
 
 func (a *App) SetProactiveService(proactiveService *services.ProactiveService) {
 	a.proactiveService = proactiveService
+}
+
+func (a *App) SetMemoryService(memoryService *services.MemoryService) {
+	a.memoryService = memoryService
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -66,6 +71,10 @@ func (a *App) startup(ctx context.Context) {
 		a.proactiveService.Start(ctx)
 	}
 
+	if a.memoryService != nil {
+		a.memoryService.Start(ctx)
+	}
+
 	a.initPlatformWindow()
 	a.RegisterHotKey(ctx)
 }
@@ -73,6 +82,9 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) shutdown(ctx context.Context) {
 	if a.hk != nil {
 		_ = a.hk.Unregister()
+	}
+	if a.memoryService != nil {
+		a.memoryService.InterruptBackgroundWork()
 	}
 	if a.llmRunnerService != nil {
 		a.llmRunnerService.Shutdown()

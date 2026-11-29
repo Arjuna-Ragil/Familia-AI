@@ -111,13 +111,23 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetwork
       'proactiveSettings'
     );
 
+  const handleUpdateMemorySettings = (memoryEnabled, autoDistillMemory) =>
+    saveConfigPatch(
+      {
+        memoryEnabled: Boolean(memoryEnabled),
+        autoDistillMemory: Boolean(autoDistillMemory)
+      },
+      'memorySettings'
+    );
+
   return {
     testStatus,
     handleTestConnection,
     handleSavePersona,
     handleSaveEndpoints,
     handleToggleWebcam,
-    handleUpdateProactiveSettings
+    handleUpdateProactiveSettings,
+    handleUpdateMemorySettings
   };
 }
 

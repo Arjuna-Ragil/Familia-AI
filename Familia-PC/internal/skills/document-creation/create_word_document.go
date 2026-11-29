@@ -3,12 +3,10 @@ package worddocument
 import (
 	"Familia/internal"
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/docgen"
 	"Familia/internal/helpers/workspace"
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,66 +15,19 @@ import (
 )
 
 type CreateWordDocumentArgs struct {
-	Filename string `json:"filename"` // Dont include extension
-	Content  string `json:"content"`
+	Filename string `json:"filename"` // Output filename without extension (.docx appended automatically)
+	Content  string `json:"content"`  // Document body in clean Markdown (headings, lists, tables, bold/italic) or basic HTML
 }
 
 func init() {
 	helpers.RegisterTool("create_word_document", runCreateWordDocument)
 }
 
-func runCreateWordDocument(argumentsJSON string) string {
-	var args CreateWordDocumentArgs
-	if err := json.Unmarshal([]byte(argumentsJSON), &args); err != nil {
-		return "Error parsing document arguments: " + err.Error()
-	}
-
-	filename := strings.TrimSpace(args.Filename)
-	if filename == "" {
-		filename = "document"
-	}
-	filename = strings.TrimSuffix(filename, ".docx")
-	filename = strings.TrimSuffix(filename, ".md")
-
-	reqPayload := map[string]string{
-		"filename": filename,
-		"content":  args.Content,
-	}
-	reqBytes, err := json.Marshal(reqPayload)
-	if err != nil {
-		return "Error encoding request to document server: " + err.Error()
-	}
-
-	cfg := internal.GetConfig()
-	serverURL := helpers.NormalizeURL(cfg.BaseServerURL, "http://localhost:8081")
-	resp, err := http.Post(serverURL+"/api/word/convert", "application/json", bytes.NewBuffer(reqBytes))
-	if err != nil {
-		return "Error connecting to document server: " + err.Error()
-	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Sprintf("Document server returned error (%d): %s", resp.StatusCode, string(body))
-	}
-
-	docBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "Error reading document response: " + err.Error()
-	}
-
-	targetDir, err := workspace.EnsureHomeDir()
-	if err != nil {
-		return "Error creating directory for documents: " + err.Error()
-	}
-
-	finalFileName := filename + ".docx"
+func saveAndNotifyDocument(targetDir, rawFilename, fallback, ext string, fileBytes []byte) (string, string, error) {
+	finalFileName := docgen.SanitizeDocumentFilename(rawFilename, fallback, ext)
 	finalPath := filepath.Join(targetDir, finalFileName)
-
-	if err := os.WriteFile(finalPath, docBytes, 0644); err != nil {
-		return "Error saving document to file: " + err.Error()
+	if err := os.WriteFile(finalPath, fileBytes, 0644); err != nil {
+		return "", "", err
 	}
 
 	if ctx := internal.AppCtx; ctx != nil {
@@ -85,6 +36,32 @@ func runCreateWordDocument(argumentsJSON string) string {
 			"filePath": finalPath,
 		})
 	}
+	return finalFileName, finalPath, nil
+}
 
-	return fmt.Sprintf("Document '%s' successfully created and saved at: %s", finalFileName, finalPath)
+func runCreateWordDocument(argumentsJSON string) string {
+	var args CreateWordDocumentArgs
+	if err := json.Unmarshal([]byte(argumentsJSON), &args); err != nil {
+		return "Error parsing document arguments: " + err.Error()
+	}
+	if strings.TrimSpace(args.Content) == "" {
+		return "Error: 'content' is required for create_word_document."
+	}
+
+	docBytes, err := docgen.BuildDocxBytes(args.Content)
+	if err != nil {
+		return "Error generating Word document: " + err.Error()
+	}
+
+	targetDir, err := workspace.EnsureHomeDir()
+	if err != nil {
+		return "Error creating directory for documents: " + err.Error()
+	}
+
+	finalFileName, finalPath, err := saveAndNotifyDocument(targetDir, args.Filename, "document", ".docx", docBytes)
+	if err != nil {
+		return "Error saving document to file: " + err.Error()
+	}
+
+	return fmt.Sprintf("Document '%s' successfully created locally and saved at: %s", finalFileName, finalPath)
 }

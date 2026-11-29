@@ -1,4 +1,4 @@
-import { Power, Camera, Sparkles, AlertTriangle, FolderOpen, RotateCcw, Ghost } from 'lucide-react';
+import { Power, Camera, Sparkles, AlertTriangle, FolderOpen, RotateCcw, Ghost, Brain, Play } from 'lucide-react';
 
 const PROACTIVE_INTERVAL_OPTIONS = [5, 10, 15, 30, 45, 60];
 
@@ -13,8 +13,21 @@ export default function GeneralSection({
   onUpdateProactive,
   onOpenWorkspaceFolder,
   focusFolder = '',
-  onResetFocusFolder
+  onResetFocusFolder,
+  memoryEnabled = true,
+  autoDistillMemory = false,
+  memoryStatus = {},
+  onUpdateMemorySettings,
+  onOpenMemoryFolder,
+  onDistillMemoryNow
 }) {
+  const {
+    pendingSessions = 0,
+    isDistilling = false,
+    lastDistillInfo = '',
+    lastError = ''
+  } = memoryStatus || {};
+
   return (
     <div className="bg-white/70 border border-gray-200 rounded-xl p-3.5 text-left shadow-sm space-y-3">
       <div className="flex items-center gap-2 font-semibold text-gray-700 border-b border-gray-100 pb-2">
@@ -83,6 +96,94 @@ export default function GeneralSection({
         </div>
       </div>
 
+      <div className="pt-2 border-t border-gray-100 space-y-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="font-medium text-gray-800 flex items-center gap-1.5">
+              <Brain size={15} className="text-gray-600" />
+              <span>Enable Local Memory</span>
+            </div>
+            <div className="text-xs text-gray-500">
+              Allow AI to read and save notes locally in Documents/Familia/memory (zero background cost)
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={memoryEnabled}
+            onChange={(e) => onUpdateMemorySettings && onUpdateMemorySettings(e.target.checked, autoDistillMemory)}
+            className="w-4 h-4 accent-black rounded cursor-pointer"
+          />
+        </div>
+
+        {memoryEnabled && (
+          <div className="space-y-2 pl-2 border-l-2 border-gray-200">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-medium text-gray-800">Auto-Summarize Chats in Background</div>
+                <div className="text-[11px] text-gray-500">
+                  Automatically record and summarize past chats when idle or when the AI starts (pauses if you chat)
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={autoDistillMemory}
+                onChange={(e) => onUpdateMemorySettings && onUpdateMemorySettings(memoryEnabled, e.target.checked)}
+                className="w-4 h-4 accent-black rounded cursor-pointer"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="text-[11px] text-gray-600 font-mono">
+                {isDistilling
+                  ? 'Summarizing session...'
+                  : `${pendingSessions} pending session${pendingSessions !== 1 ? 's' : ''}`}
+              </div>
+              <div className="flex items-center gap-1.5">
+                {onDistillMemoryNow && (
+                  <button
+                    type="button"
+                    onClick={onDistillMemoryNow}
+                    disabled={isDistilling}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-gray-900 text-white hover:bg-black disabled:opacity-40 cursor-pointer transition-colors"
+                    title="Summarize recorded sessions into permanent memory now"
+                  >
+                    <Play size={11} />
+                    <span>{isDistilling ? 'Running...' : 'Summarize Now'}</span>
+                  </button>
+                )}
+                {onOpenMemoryFolder && (
+                  <button
+                    type="button"
+                    onClick={onOpenMemoryFolder}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 cursor-pointer transition-colors"
+                    title="Open Documents/Familia/memory folder"
+                  >
+                    <FolderOpen size={11} />
+                    <span>Folder</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {lastDistillInfo && (
+              <div className="text-[11px] text-emerald-700">{lastDistillInfo}</div>
+            )}
+            {lastError && (
+              <div className="text-[11px] text-amber-700">{lastError}</div>
+            )}
+
+            {autoDistillMemory && (
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] leading-snug">
+                <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+                <span>
+                  Background auto-summary uses 1 LLM request per meaningful session (very short chats are skipped at 0 tokens). Turn off if using strict paid Cloud APIs.
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {isProactiveSupported && (
         <div className="pt-2 border-t border-gray-100 space-y-2.5">
           <div className="flex items-center justify-between gap-3">
@@ -102,7 +203,7 @@ export default function GeneralSection({
           </div>
 
           {proactiveEnabled && (
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-3 border-l-2 border-gray-200 pl-2">
               <div>
                 <div className="text-xs font-medium text-gray-700">Check Interval</div>
                 <div className="text-[11px] text-gray-500">How often background context checks run</div>

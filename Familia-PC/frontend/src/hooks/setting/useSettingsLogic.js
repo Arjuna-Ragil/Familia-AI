@@ -20,6 +20,15 @@ export function useSettingsLogic({
 }) {
   const [config, setConfig] = useState(getDefaultConfig);
   const [isImporting, setIsImporting] = useState(false);
+  const [memoryStatus, setMemoryStatus] = useState({
+    memoryEnabled: true,
+    autoDistillMemory: false,
+    memoryDir: '',
+    pendingSessions: 0,
+    isDistilling: false,
+    lastDistillInfo: '',
+    lastError: ''
+  });
   const [isProactiveSupported, setIsProactiveSupported] = useState(() => {
     if (typeof navigator !== 'undefined') {
       return /win/i.test(navigator.platform || navigator.userAgent || '');
@@ -112,6 +121,8 @@ export function useSettingsLogic({
               webcamEnabled: backendCfg.webcamEnabled !== undefined ? backendCfg.webcamEnabled : (prev.webcamEnabled !== undefined ? prev.webcamEnabled : true),
               proactiveEnabled: Boolean(backendCfg.proactiveEnabled),
               proactiveIntervalMinutes: backendCfg.proactiveIntervalMinutes > 0 ? backendCfg.proactiveIntervalMinutes : (prev.proactiveIntervalMinutes || 30),
+              memoryEnabled: backendCfg.memoryEnabled !== undefined ? Boolean(backendCfg.memoryEnabled) : true,
+              autoDistillMemory: Boolean(backendCfg.autoDistillMemory),
               persona: {
                 ...prev.persona,
                 ...(backendCfg.persona || {})
@@ -174,25 +185,77 @@ export function useSettingsLogic({
     }
   };
 
+  const loadMemoryStatus = async () => {
+    try {
+      if (window.go?.handlers?.SettingsHandler?.GetMemoryStatus) {
+        const st = await window.go.handlers.SettingsHandler.GetMemoryStatus();
+        if (st) setMemoryStatus(st);
+      }
+    } catch (err) {
+      console.warn('[Settings] Failed to load memory status:', err);
+    }
+  };
+
+  const handleOpenMemoryFolder = async () => {
+    try {
+      if (window.go?.handlers?.SettingsHandler?.OpenMemoryFolder) {
+        await window.go.handlers.SettingsHandler.OpenMemoryFolder();
+      }
+    } catch (err) {
+      console.error('[Settings] Failed to open memory folder:', err);
+    }
+  };
+
+  const handleDistillMemoryNow = async () => {
+    try {
+      if (window.go?.handlers?.SettingsHandler?.DistillPendingMemoriesNow) {
+        const st = await window.go.handlers.SettingsHandler.DistillPendingMemoriesNow();
+        if (st) setMemoryStatus(st);
+      }
+    } catch (err) {
+      console.warn('[Settings] Memory distillation warning:', err);
+      await loadMemoryStatus();
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      loadMemoryStatus();
+    }
+  }, [isOpen]);
+
   useEffect(() => {
     const handleFocusChanged = (newPath) => {
       setConfig(prev => ({ ...prev, focusFolder: typeof newPath === 'string' ? newPath : '' }));
     };
+    const handleMemoryStatus = (st) => {
+      if (st) setMemoryStatus(st);
+    };
 
-    let cancel;
+    let cancelFocus;
+    let cancelMemory;
     if (typeof EventsOn === 'function') {
-      cancel = EventsOn('focus_folder_changed', handleFocusChanged);
+      cancelFocus = EventsOn('focus_folder_changed', handleFocusChanged);
+      cancelMemory = EventsOn('memory_status_updated', handleMemoryStatus);
     } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('focus_folder_changed', handleFocusChanged);
+      cancelFocus = window.runtime.EventsOn('focus_folder_changed', handleFocusChanged);
+      cancelMemory = window.runtime.EventsOn('memory_status_updated', handleMemoryStatus);
     }
 
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
+      if (typeof cancelFocus === 'function') {
+        cancelFocus();
       } else if (typeof EventsOff === 'function') {
         EventsOff('focus_folder_changed');
       } else if (window.runtime?.EventsOff) {
         window.runtime.EventsOff('focus_folder_changed');
+      }
+      if (typeof cancelMemory === 'function') {
+        cancelMemory();
+      } else if (typeof EventsOff === 'function') {
+        EventsOff('memory_status_updated');
+      } else if (window.runtime?.EventsOff) {
+        window.runtime.EventsOff('memory_status_updated');
       }
     };
   }, []);
@@ -205,6 +268,9 @@ export function useSettingsLogic({
     triggerImport,
     handleOpenWorkspaceFolder,
     handleResetFocusFolder,
+    memoryStatus,
+    handleOpenMemoryFolder,
+    handleDistillMemoryNow,
     networkStatus,
     loadNetworkStatus,
     generateInvite,

@@ -1,14 +1,16 @@
 package memorymanagement
 
 import (
+	"Familia/internal"
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/memory"
 	"encoding/json"
 	"strings"
 )
 
-// Note: Call core read_memory first to verify the exact existing title.
+// Note: Call core read_memory first to verify the exact existing title or path.
 type RemoveMemoryArgs struct {
-	Title string `json:"title"` // Required exact title of the memory to move to trash
+	Title string `json:"title"` // Required existing memory title, slug, or path to move to .trash
 }
 
 func init() {
@@ -16,6 +18,11 @@ func init() {
 }
 
 func runRemoveMemory(argumentsJSON string) string {
+	cfg := internal.GetConfig()
+	if cfg != nil && !cfg.MemoryEnabled {
+		return "Local memory is currently disabled in Settings -> General."
+	}
+
 	var args RemoveMemoryArgs
 	if err := json.Unmarshal([]byte(argumentsJSON), &args); err != nil {
 		return "Error parsing remove_memory arguments: " + err.Error()
@@ -24,9 +31,13 @@ func runRemoveMemory(argumentsJSON string) string {
 		return "Error: 'title' is required for remove_memory."
 	}
 
-	body, err := helpers.PostMemoryAPI("/api/memory/delete", []byte(argumentsJSON))
+	baseDir, err := memory.GetBaseDir()
 	if err != nil {
-		return err.Error()
+		return "Error locating memory folder: " + err.Error()
 	}
-	return "Memory removed successfully: " + body
+	relPath, err := memory.RemoveMemoryEntry(baseDir, args.Title)
+	if err != nil {
+		return "Error removing memory: " + err.Error()
+	}
+	return "Memory moved to .trash: " + relPath
 }

@@ -387,6 +387,8 @@ export namespace internal {
 	    webcamEnabled: boolean;
 	    proactiveEnabled: boolean;
 	    proactiveIntervalMinutes: number;
+	    memoryEnabled: boolean;
+	    autoDistillMemory: boolean;
 	    focusFolder: string;
 	    disabledInternalSkills?: string[];
 	
@@ -414,6 +416,8 @@ export namespace internal {
 	        this.webcamEnabled = source["webcamEnabled"];
 	        this.proactiveEnabled = source["proactiveEnabled"];
 	        this.proactiveIntervalMinutes = source["proactiveIntervalMinutes"];
+	        this.memoryEnabled = source["memoryEnabled"];
+	        this.autoDistillMemory = source["autoDistillMemory"];
 	        this.focusFolder = source["focusFolder"];
 	        this.disabledInternalSkills = source["disabledInternalSkills"];
 	    }
@@ -602,6 +606,42 @@ export namespace sense {
 
 export namespace services {
 	
+	export class MemoryService {
+	
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryService(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	
+	    }
+	}
+	export class MemoryStatus {
+	    memoryEnabled: boolean;
+	    autoDistillMemory: boolean;
+	    memoryDir: string;
+	    pendingSessions: number;
+	    isDistilling: boolean;
+	    lastDistillInfo?: string;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.memoryEnabled = source["memoryEnabled"];
+	        this.autoDistillMemory = source["autoDistillMemory"];
+	        this.memoryDir = source["memoryDir"];
+	        this.pendingSessions = source["pendingSessions"];
+	        this.isDistilling = source["isDistilling"];
+	        this.lastDistillInfo = source["lastDistillInfo"];
+	        this.lastError = source["lastError"];
+	    }
+	}
 	export class ModelInfo {
 	    name: string;
 	    fileName: string;

@@ -61,6 +61,8 @@ type Config struct {
 	WebcamEnabled            bool                       `json:"webcamEnabled"`
 	ProactiveEnabled         bool                       `json:"proactiveEnabled"`
 	ProactiveIntervalMinutes int                        `json:"proactiveIntervalMinutes"`
+	MemoryEnabled            bool                       `json:"memoryEnabled"`
+	AutoDistillMemory        bool                       `json:"autoDistillMemory"`
 	FocusFolder              string                     `json:"focusFolder"`
 	DisabledInternalSkills   []string                   `json:"disabledInternalSkills,omitempty"`
 }
@@ -150,10 +152,19 @@ func (c *Config) GetActiveLlmEndpoint() (endpointURL string, model string, apiKe
 }
 
 var (
-	AppConfig *Config
-	AppCtx    context.Context
-	configMu  sync.RWMutex
+	AppConfig             *Config
+	AppCtx                context.Context
+	configMu              sync.RWMutex
+	memoryPromptMu        sync.RWMutex
+	memoryPromptBuilderFn func() string
 )
+
+// SetMemoryPromptBuilder registers a callback providing learned profile & local memory index text.
+func SetMemoryPromptBuilder(fn func() string) {
+	memoryPromptMu.Lock()
+	memoryPromptBuilderFn = fn
+	memoryPromptMu.Unlock()
+}
 
 const (
 	ConfigFileName      = "config.json"
@@ -221,6 +232,8 @@ func LoadConfig() (*Config, error) {
 		WebcamEnabled:            false,
 		ProactiveEnabled:         false,
 		ProactiveIntervalMinutes: 30,
+		MemoryEnabled:            true,
+		AutoDistillMemory:        false,
 	}
 
 	if data, err := os.ReadFile(ConfigFileName); err == nil {
@@ -387,7 +400,18 @@ func (c *Config) BuildSystemPrompt() string {
 	rolePurpose := strings.TrimSpace(c.Persona.RolePurpose)
 	additional := strings.TrimSpace(c.Persona.AdditionalNotes)
 	focusFolder := strings.TrimSpace(c.FocusFolder)
+	memoryEnabled := c.MemoryEnabled
 	configMu.RUnlock()
+
+	var memCtx string
+	if memoryEnabled {
+		memoryPromptMu.RLock()
+		fn := memoryPromptBuilderFn
+		memoryPromptMu.RUnlock()
+		if fn != nil {
+			memCtx = strings.TrimSpace(fn())
+		}
+	}
 
 	workspaceScopeDesc := "your default personal workspace at Documents/Familia"
 	if focusFolder != "" {
@@ -407,6 +431,9 @@ func (c *Config) BuildSystemPrompt() string {
 	}
 	if additional != "" {
 		fmt.Fprintf(&sb, "Additional Guidelines: %s\n", additional)
+	}
+	if memCtx != "" {
+		sb.WriteString("\n" + memCtx + "\n")
 	}
 
 	sb.WriteString(`

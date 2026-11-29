@@ -3,6 +3,7 @@ package handlers
 import (
 	"Familia/internal"
 	"Familia/internal/helpers"
+	"Familia/internal/helpers/memory"
 	"Familia/internal/helpers/workspace"
 	"Familia/internal/sense"
 	"Familia/internal/services"
@@ -19,6 +20,7 @@ type SettingsHandler struct {
 	skillService       *skill.Service
 	stateTracker       *sense.StateTracker
 	proactiveService   *services.ProactiveService
+	memoryService      *services.MemoryService
 }
 
 func NewSettingsHandler(modelService *services.ModelService) *SettingsHandler {
@@ -35,6 +37,10 @@ func (h *SettingsHandler) SetStateTracker(tracker *sense.StateTracker) {
 
 func (h *SettingsHandler) SetProactiveService(proactiveService *services.ProactiveService) {
 	h.proactiveService = proactiveService
+}
+
+func (h *SettingsHandler) SetMemoryService(memoryService *services.MemoryService) {
+	h.memoryService = memoryService
 }
 
 func (h *SettingsHandler) GetSkills() ([]skill.SkillMeta, error) {
@@ -57,6 +63,31 @@ func (h *SettingsHandler) OpenWorkspaceFolder() error {
 	return helpers.OpenFolder(dir)
 }
 
+func (h *SettingsHandler) OpenMemoryFolder() error {
+	dir, err := memory.GetBaseDir()
+	if err != nil {
+		return err
+	}
+	if err := memory.EnsureLayout(dir); err != nil {
+		return err
+	}
+	return helpers.OpenFolder(dir)
+}
+
+func (h *SettingsHandler) GetMemoryStatus() services.MemoryStatus {
+	if h.memoryService == nil {
+		return services.MemoryStatus{}
+	}
+	return h.memoryService.GetStatus()
+}
+
+func (h *SettingsHandler) DistillPendingMemoriesNow() (services.MemoryStatus, error) {
+	if h.memoryService == nil {
+		return services.MemoryStatus{}, fmt.Errorf("memory service is not initialized")
+	}
+	return h.memoryService.DistillPendingNow()
+}
+
 func (h *SettingsHandler) ResetFocusFolder() error {
 	_, err := workspace.SelectFocusFolder("reset")
 	return err
@@ -75,6 +106,9 @@ func (h *SettingsHandler) SaveConfig(cfg *internal.Config) error {
 	}
 	if h.proactiveService != nil && cfg != nil {
 		h.proactiveService.NotifyConfigChanged()
+	}
+	if h.memoryService != nil && cfg != nil {
+		h.memoryService.NotifyConfigChanged()
 	}
 	return nil
 }

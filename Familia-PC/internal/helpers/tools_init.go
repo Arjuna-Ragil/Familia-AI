@@ -13,16 +13,15 @@ const defaultToolsRawJSON = `[
     "type": "function",
     "function": {
       "name": "read_memory",
-      "description": "Searches long-term memory entries matching query in the title and reads their contents.",
+      "description": "Lists the local memory file tree or searches/reads markdown notes in Documents/Familia/memory (profile, topics, and daily logs). Pass query=\"\" or \"tree\" to inspect available files, or a keyword/topic slug to read matching entries.",
       "parameters": {
         "type": "object",
         "properties": {
           "query": {
             "type": "string",
-            "description": "Search query to match against memory titles"
+            "description": "Search keyword, topic/date filename, or empty/\"tree\" to list all memory files"
           }
-        },
-        "required": ["query"]
+        }
       }
     }
   },
