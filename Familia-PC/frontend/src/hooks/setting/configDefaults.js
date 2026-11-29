@@ -1,7 +1,6 @@
 export function getDefaultConfig() {
   const savedMode = localStorage.getItem('familia_llm_mode') || 'local';
   return {
-    baseServerUrl: 'http://localhost:8081',
     searchServerUrl: 'http://localhost:8082',
     llmServerUrl: 'http://localhost:8080/v1/chat/completions',
     llmModel: 'gemma-4-E4B',
@@ -10,7 +9,7 @@ export function getDefaultConfig() {
     cloudModels: [],
     activeCloudModelId: '',
     llamaPath: '',
-    sttProviderMode: 'server',
+    sttProviderMode: 'local',
     whisperPath: '',
     sttPort: 8085,
     sttModel: 'ggml-base.bin',
@@ -20,7 +19,7 @@ export function getDefaultConfig() {
     sttCloudEndpoint: 'https://api.groq.com/openai/v1/audio/transcriptions',
     sttCloudApiKey: '',
     sttCloudModel: 'whisper-large-v3-turbo',
-    ttsProviderMode: 'server',
+    ttsProviderMode: 'local',
     piperPath: '',
     ttsModel: 'en_GB-cori-medium.onnx',
     ttsCloudProvider: 'openai_compatible',

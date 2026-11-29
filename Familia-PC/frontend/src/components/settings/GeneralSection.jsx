@@ -148,7 +148,7 @@ export default function GeneralSection({
                     title="Summarize recorded sessions into permanent memory now"
                   >
                     <Play size={11} />
-                    <span>{isDistilling ? 'Running...' : 'Summarize Now'}</span>
+                    <span>{isDistilling ? 'Running...' : 'Summarize'}</span>
                   </button>
                 )}
                 {onOpenMemoryFolder && (

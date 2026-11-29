@@ -57,7 +57,6 @@ func GetDefaultAgentName(characterName string) string {
 	return "familia"
 }
 
-// GetTailscaleIP returns the first active Tailscale IPv4 address (100.64.0.0/10).
 func GetTailscaleIP() (string, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
@@ -104,7 +103,6 @@ func GetTailscaleIP() (string, error) {
 	return "", fmt.Errorf("didn't find Tailscale IP")
 }
 
-// GenerateRandomToken generates a cryptographically random hex token.
 func GenerateRandomToken(numBytes int) (string, error) {
 	if numBytes <= 0 {
 		numBytes = 32
@@ -116,7 +114,7 @@ func GenerateRandomToken(numBytes int) (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// ConstantTimeEqual compares two non-empty secret strings in constant time.
+// Compares two non-empty secret strings in constant time.
 func ConstantTimeEqual(a, b string) bool {
 	if a == "" || b == "" {
 		return false
@@ -124,7 +122,6 @@ func ConstantTimeEqual(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-// ExtractBearerToken parses the bearer token from an HTTP Authorization header.
 func ExtractBearerToken(authHeader string) string {
 	trimmed := strings.TrimSpace(authHeader)
 	if len(trimmed) < 7 || !strings.EqualFold(trimmed[:7], "Bearer ") {
@@ -133,7 +130,7 @@ func ExtractBearerToken(authHeader string) string {
 	return strings.TrimSpace(trimmed[7:])
 }
 
-// EncodeInviteCode serializes an InvitePayload into a shareable familia-pair:// string.
+// serializes an InvitePayload into a shareable familia-pair:// string.
 func EncodeInviteCode(payload dto.InvitePayload) (string, error) {
 	if payload.Version == 0 {
 		payload.Version = 1
@@ -145,7 +142,7 @@ func EncodeInviteCode(payload dto.InvitePayload) (string, error) {
 	return InvitePrefix + base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-// DecodeInviteCode parses and validates a familia-pair:// invite string.
+// parses and validates a familia-pair:// invite string.
 func DecodeInviteCode(raw string) (*dto.InvitePayload, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -221,14 +218,14 @@ func writePeersLocked(path string, peers []dto.PeerConfig) error {
 	return os.WriteFile(resolvedPeersPath(path), data, 0600)
 }
 
-// LoadPairedPeersFromFile reads paired peers from the given JSON store.
+// reads paired peers from the given JSON store.
 func LoadPairedPeersFromFile(path string) ([]dto.PeerConfig, error) {
 	peersFileMu.RLock()
 	defer peersFileMu.RUnlock()
 	return readPeersLocked(path)
 }
 
-// UpsertPairedPeerInFile adds or updates a paired peer record keyed by ID or endpoint.
+// adds or updates a paired peer record keyed by ID or endpoint.
 func UpsertPairedPeerInFile(path string, peer dto.PeerConfig) error {
 	if strings.TrimSpace(peer.ID) == "" {
 		peer.ID = normalizePeerID(peer.AgentName, peer.TailscaleIP, peer.Port)
@@ -263,7 +260,6 @@ func UpsertPairedPeerInFile(path string, peer dto.PeerConfig) error {
 	return writePeersLocked(path, peers)
 }
 
-// RemovePairedPeerFromFile deletes a peer by ID or agent name.
 func RemovePairedPeerFromFile(path, peerID string) (bool, error) {
 	target := strings.TrimSpace(peerID)
 	if target == "" {
@@ -293,7 +289,7 @@ func RemovePairedPeerFromFile(path, peerID string) (bool, error) {
 	return true, writePeersLocked(path, filtered)
 }
 
-// FindPeerByInboundTokenInFile returns the paired peer whose inbound token matches token.
+// returns the paired peer whose inbound token matches token.
 func FindPeerByInboundTokenInFile(path, token string) (*dto.PeerConfig, error) {
 	if strings.TrimSpace(token) == "" {
 		return nil, nil
@@ -311,7 +307,7 @@ func FindPeerByInboundTokenInFile(path, token string) (*dto.PeerConfig, error) {
 	return nil, nil
 }
 
-// FindPeerByAgentNameInFile looks up a paired peer by agent name (case-insensitive) or peer ID.
+// looks up a paired peer by agent name (case-insensitive) or peer ID.
 func FindPeerByAgentNameInFile(path, receiver string) (*dto.PeerConfig, []dto.PeerConfig, error) {
 	target := strings.TrimSpace(receiver)
 	peers, err := LoadPairedPeersFromFile(path)
@@ -331,7 +327,7 @@ func peerBaseURL(ip string, port int) string {
 	return "http://" + net.JoinHostPort(strings.TrimSpace(ip), strconv.Itoa(port))
 }
 
-// ExchangePairInvite sends a pairing handshake to an inviting peer over Tailscale.
+// sends a pairing handshake to an inviting peer over Tailscale.
 func ExchangePairInvite(client *http.Client, invite dto.InvitePayload, selfAgent, selfDevice, selfIP string, selfPort int, tokenForSelf string) (*dto.P2PPairResponse, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Second}
@@ -373,7 +369,6 @@ func ExchangePairInvite(client *http.Client, invite dto.InvitePayload, selfAgent
 	return &pairResp, nil
 }
 
-// PingPeer checks real-time reachability and latency of a single paired peer.
 func PingPeer(client *http.Client, peer dto.PeerConfig) dto.PeerStatus {
 	status := dto.PeerStatus{
 		ID:          peer.ID,
@@ -421,7 +416,6 @@ func PingPeer(client *http.Client, peer dto.PeerConfig) dto.PeerStatus {
 	return status
 }
 
-// CheckAllPeersStatus pings all paired peers concurrently and returns their statuses in order.
 func CheckAllPeersStatus(client *http.Client, peers []dto.PeerConfig) []dto.PeerStatus {
 	results := make([]dto.PeerStatus, len(peers))
 	if len(peers) == 0 {
@@ -440,7 +434,6 @@ func CheckAllPeersStatus(client *http.Client, peers []dto.PeerConfig) []dto.Peer
 	return results
 }
 
-// SendP2PMessageToPeer directly delivers a prompt message to a paired peer (fail-fast, no offline queue).
 func SendP2PMessageToPeer(client *http.Client, peer dto.PeerConfig, content string) (string, error) {
 	if client == nil {
 		client = &http.Client{Timeout: DefaultSendTimeout}
@@ -479,7 +472,6 @@ func SendP2PMessageToPeer(client *http.Client, peer dto.PeerConfig, content stri
 	return fmt.Sprintf("Message delivered directly to agent '%s' (%s:%d) [status: online].", peer.AgentName, peer.TailscaleIP, peer.Port), nil
 }
 
-// SendP2PMessageFromFile validates inputs, looks up the peer in peersPath, and sends the direct message.
 func SendP2PMessageFromFile(peersPath string, client *http.Client, selfAgent, receiver, content string) (string, error) {
 	receiverClean := strings.TrimSpace(receiver)
 	contentClean := strings.TrimSpace(content)
@@ -512,12 +504,10 @@ func SendP2PMessageFromFile(peersPath string, client *http.Client, selfAgent, re
 	return SendP2PMessageToPeer(client, *matchedPeer, contentClean)
 }
 
-// SendP2PMessage sends a direct P2P message using the default peer store file.
 func SendP2PMessage(selfAgent, receiver, content string) (string, error) {
 	return SendP2PMessageFromFile(PeersFileName, nil, selfAgent, receiver, content)
 }
 
-// FormatIncomingPeerPrompt wraps an incoming direct P2P message into a chat prompt and concise UI label.
 func FormatIncomingPeerPrompt(senderAgent, content, timestamp, optionalUserName string) (string, string) {
 	targetUser := strings.TrimSpace(optionalUserName)
 	if targetUser == "" {

@@ -33,7 +33,6 @@ func xmlEscape(s string) string {
 	return buf.String()
 }
 
-// normalizeBasicHTML converts common HTML document snippets to Markdown so both HTML and Markdown inputs render cleanly.
 func normalizeBasicHTML(input string) string {
 	if !htmlTagRe.MatchString(input) {
 		return input
@@ -41,7 +40,6 @@ func normalizeBasicHTML(input string) string {
 
 	s := strings.ReplaceAll(input, "\r\n", "\n")
 
-	// Extract simple HTML tables before stripping general tags.
 	tableRe := regexp.MustCompile(`(?is)<table[^>]*>(.*?)</table>`)
 	trRe := regexp.MustCompile(`(?is)<tr[^>]*>(.*?)</tr>`)
 	cellRe := regexp.MustCompile(`(?is)<t[hd][^>]*>(.*?)</t[hd]>`)
@@ -62,7 +60,7 @@ func normalizeBasicHTML(input string) string {
 			for _, c := range cells {
 				clean := strings.TrimSpace(htmlTagRe.ReplaceAllString(c[1], ""))
 				clean = strings.ReplaceAll(clean, "\n", " ")
-				sb.WriteString(" " + clean + " |")
+				sb.WriteString(" ");sb.WriteString(clean);sb.WriteString(" |")
 			}
 			sb.WriteString("\n")
 			if rIdx == 0 {
@@ -105,7 +103,6 @@ func normalizeBasicHTML(input string) string {
 }
 
 func parseInlineRuns(text string) []textRun {
-	// Normalize markdown links [label](url) -> label (url) so URLs remain visible without external rel complexity.
 	text = linkRe.ReplaceAllString(text, "$1 ($2)")
 
 	var runs []textRun
@@ -361,7 +358,6 @@ func renderDocumentBodyXML(content string) string {
 			continue
 		}
 
-		// Markdown table block.
 		if isMarkdownTableRow(trimmed) {
 			flushPara()
 			var tableRows [][]string
@@ -376,7 +372,7 @@ func renderDocumentBodyXML(content string) string {
 				tableRows = append(tableRows, splitMarkdownTableCells(curTrimmed))
 				i++
 			}
-			i-- // outer loop will increment
+			i--
 			writeTableXML(&sb, tableRows, hasHeader)
 			continue
 		}
@@ -442,7 +438,6 @@ func renderDocumentBodyXML(content string) string {
 	return sb.String()
 }
 
-// BuildDocxBytes compiles Markdown or basic HTML text into a standalone valid OOXML .docx byte slice.
 func BuildDocxBytes(content string) ([]byte, error) {
 	bodyXML := renderDocumentBodyXML(content)
 
