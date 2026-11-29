@@ -10,6 +10,8 @@ import NetworkSection from './settings/NetworkSection';
 import VoiceSection from './settings/VoiceSection';
 import DynamicToolsSection from './settings/DynamicToolsSection';
 import LlmRunnerSection from './settings/LlmRunnerSection';
+import SttRunnerSection from './settings/SttRunnerSection';
+import TtsRunnerSection from './settings/TtsRunnerSection';
 
 const SETTINGS_TABS = [
   { id: 'general', label: 'General', icon: Settings },
@@ -91,7 +93,36 @@ export default function SettingsOverlay({
     handleLlmProviderModeChange,
     handleToggleWebcam,
     handleUpdateProactiveSettings,
-    handleUpdateMemorySettings
+    handleUpdateMemorySettings,
+    handleSaveSttSettings,
+    sttConfig,
+    sttStatus,
+    whisperDetected,
+    whisperPathError,
+    sttLoading,
+    sttActionMsg,
+    verifyAndLoadWhisperFolder,
+    handleSelectWhisperFolder,
+    handleSttRunnerConfigChange,
+    handleSelectActiveWhisperModel,
+    handleDownloadWhisperModel,
+    handleStartWhisper,
+    handleStopWhisper,
+    handleSaveTtsSettings,
+    ttsConfig,
+    ttsStatus,
+    piperDetected,
+    piperBinaryName,
+    piperPathError,
+    ttsLoading,
+    ttsActionMsg,
+    isTestingTts,
+    verifyAndLoadPiperFolder,
+    handleSelectPiperFolder,
+    handleTtsRunnerConfigChange,
+    handleSelectActivePiperModel,
+    handleDownloadPiperModel,
+    handleTestVoice
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -283,6 +314,44 @@ export default function SettingsOverlay({
                 onSelectCloudModel={handleSelectCloudModel}
                 onAddCloudModel={handleAddCloudModel}
                 onDeleteCloudModel={handleDeleteCloudModel}
+              />
+              <SttRunnerSection
+                sttProviderMode={config.sttProviderMode}
+                config={config}
+                onSaveSttSettings={handleSaveSttSettings}
+                sttConfig={sttConfig}
+                sttStatus={sttStatus}
+                whisperDetected={whisperDetected}
+                whisperPathError={whisperPathError}
+                sttLoading={sttLoading}
+                sttActionMsg={sttActionMsg}
+                onSelectFolder={handleSelectWhisperFolder}
+                onPathChange={(p) => handleSttRunnerConfigChange('whisperPath', p)}
+                onVerifyPath={verifyAndLoadWhisperFolder}
+                onConfigChange={handleSttRunnerConfigChange}
+                onStartServer={handleStartWhisper}
+                onStopServer={handleStopWhisper}
+                onSelectActiveModel={handleSelectActiveWhisperModel}
+                onDownloadModel={handleDownloadWhisperModel}
+              />
+              <TtsRunnerSection
+                ttsProviderMode={config.ttsProviderMode}
+                config={config}
+                onSaveTtsSettings={handleSaveTtsSettings}
+                ttsConfig={ttsConfig}
+                ttsStatus={ttsStatus}
+                piperDetected={piperDetected}
+                piperBinaryName={piperBinaryName}
+                piperPathError={piperPathError}
+                ttsLoading={ttsLoading}
+                ttsActionMsg={ttsActionMsg}
+                isTestingTts={isTestingTts}
+                onSelectFolder={handleSelectPiperFolder}
+                onPathChange={(p) => handleTtsRunnerConfigChange('piperPath', p)}
+                onVerifyPath={(p) => verifyAndLoadPiperFolder(p, true)}
+                onSelectActiveModel={handleSelectActivePiperModel}
+                onDownloadModel={handleDownloadPiperModel}
+                onTestVoice={handleTestVoice}
               />
               <EndpointsSection
                 config={config}

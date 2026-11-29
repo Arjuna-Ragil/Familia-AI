@@ -25,3 +25,7 @@ export function SetProactiveService(arg1) {
 export function SetStateTracker(arg1) {
   return window['go']['main']['App']['SetStateTracker'](arg1);
 }
+
+export function SetSttRunnerService(arg1) {
+  return window['go']['main']['App']['SetSttRunnerService'](arg1);
+}

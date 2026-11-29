@@ -1,5 +1,72 @@
 import { useState, useRef, useEffect } from 'react';
 
+function encodeWav16BitMono(samples, sampleRate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+
+  const writeString = (offset, str) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeString(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true);  // PCM format
+  view.setUint16(22, 1, true);  // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // Byte rate
+  view.setUint16(32, 2, true);  // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeString(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++, offset += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Uint8Array(buffer);
+}
+
+function uint8ArrayToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function blobToWav16kBase64(audioBlob) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AudioCtx || !OfflineCtx) {
+    throw new Error('Web Audio API unavailable');
+  }
+
+  const arrayBuffer = await audioBlob.arrayBuffer();
+  const decodeCtx = new AudioCtx();
+  try {
+    const decoded = await decodeCtx.decodeAudioData(arrayBuffer);
+    const targetSampleRate = 16000;
+    const frameCount = Math.max(1, Math.ceil(decoded.duration * targetSampleRate));
+    const offlineCtx = new OfflineCtx(1, frameCount, targetSampleRate);
+    const source = offlineCtx.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offlineCtx.destination);
+    source.start(0);
+    const rendered = await offlineCtx.startRendering();
+    const wavBytes = encodeWav16BitMono(rendered.getChannelData(0), targetSampleRate);
+    return uint8ArrayToBase64(wavBytes);
+  } finally {
+    await decodeCtx.close().catch(() => {});
+  }
+}
+
 export function useSpeechRecorder({ onTranscribed, onStatusChange } = {}) {
   const [isRecording, setIsRecording] = useState(false);
 
@@ -221,27 +288,32 @@ export function useSpeechRecorder({ onTranscribed, onStatusChange } = {}) {
         if (audioBlob.size > 1500) {
           try {
             if (onStatusChange) onStatusChange("Transcribing...");
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-              const base64Audio = reader.result.split(',')[1];
-              try {
-                if (window.go?.handlers?.SttHandler?.TranscribeAudio) {
-                  const rawTranscript = await window.go.handlers.SttHandler.TranscribeAudio(base64Audio);
-                  const transcript = cleanTranscript(rawTranscript);
-                  if (transcript && transcript.length > 1) {
-                    if (onTranscribed) onTranscribed(transcript);
-                  } else {
-                    if (onStatusChange) onStatusChange("");
-                  }
-                }
-              } catch (err) {
-                console.error("[useSpeechRecorder] Transcribe failed:", err);
+            let base64Audio = '';
+            try {
+              base64Audio = await blobToWav16kBase64(audioBlob);
+            } catch (wavErr) {
+              console.warn("[useSpeechRecorder] WAV 16kHz conversion failed, falling back to raw audio:", wavErr);
+              base64Audio = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve((reader.result || '').toString().split(',')[1] || '');
+                reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+                reader.readAsDataURL(audioBlob);
+              });
+            }
+
+            if (base64Audio && window.go?.handlers?.SttHandler?.TranscribeAudio) {
+              const rawTranscript = await window.go.handlers.SttHandler.TranscribeAudio(base64Audio);
+              const transcript = cleanTranscript(rawTranscript);
+              if (transcript && transcript.length > 1) {
+                if (onTranscribed) onTranscribed(transcript);
+              } else {
                 if (onStatusChange) onStatusChange("");
               }
-            };
-            reader.readAsDataURL(audioBlob);
+            } else if (onStatusChange) {
+              onStatusChange("");
+            }
           } catch (err) {
-            console.error("[useSpeechRecorder] Audio processing error:", err);
+            console.error("[useSpeechRecorder] Transcribe failed:", err);
             if (onStatusChange) onStatusChange("");
           }
         } else {

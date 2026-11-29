@@ -3,10 +3,14 @@ package services
 import (
 	"Familia/internal"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -17,37 +21,198 @@ type TtsRequest struct {
 }
 
 type TtsService struct {
-	cfg *internal.Config
+	cfg             *internal.Config
+	followGlobalCfg bool
+	httpClient      *http.Client
+	runner          *TtsRunnerService
 }
 
 func NewTtsService(cfg *internal.Config) (*TtsService, error) {
+	followGlobal := cfg == nil || cfg == internal.AppConfig
 	if cfg == nil {
 		cfg = internal.GetConfig()
 	}
 	return &TtsService{
-		cfg: cfg,
+		cfg:             cfg,
+		followGlobalCfg: followGlobal,
+		runner:          NewTtsRunnerService(cfg),
 	}, nil
 }
 
+func (s *TtsService) getConfig() *internal.Config {
+	if s.followGlobalCfg {
+		if cfg := internal.GetConfig(); cfg != nil {
+			return cfg
+		}
+	}
+	if s.cfg != nil {
+		return s.cfg
+	}
+	return internal.GetConfig()
+}
+
+func (s *TtsService) getRunner(cfg *internal.Config) *TtsRunnerService {
+	if s.runner != nil {
+		return s.runner
+	}
+	return NewTtsRunnerService(cfg)
+}
+
 func (s *TtsService) Generate(text string, sid int) ([]byte, error) {
-	cfg := internal.GetConfig()
-	if cfg == nil {
-		cfg = s.cfg
+	if strings.TrimSpace(text) == "" {
+		return nil, fmt.Errorf("text cannot be empty")
 	}
 
+	cfg := s.getConfig()
 	if sid < 0 && cfg != nil {
 		sid = cfg.TtsSid
 	}
 
-	payload := TtsRequest{
-		Text: text,
-		Sid:  sid,
+	switch cfg.GetTtsMode() {
+	case "local":
+		return s.generateLocalPiper(cfg, text, sid)
+	case "cloud":
+		return s.generateCloud(cfg, text)
+	default:
+		return s.generateLegacyServer(cfg, text, sid)
 	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("failed to encode request: %w", err)
+}
+
+func (s *TtsService) generateLocalPiper(cfg *internal.Config, text string, sid int) ([]byte, error) {
+	runner := s.getRunner(cfg)
+	piperPath := ""
+	modelRef := ""
+	if cfg != nil {
+		piperPath = cfg.PiperPath
+		modelRef = strings.TrimSpace(cfg.TtsModel)
+	}
+	if modelRef == "" {
+		modelRef = "en_GB-cori-medium.onnx"
 	}
 
+	valid, resolvedDir, binaryPath, err := runner.VerifyPiperPath(piperPath)
+	if !valid {
+		return nil, fmt.Errorf("local Piper executable not configured (set Piper folder in Settings -> AI & Server): %w", err)
+	}
+
+	modelPath, ok := findPiperModelPath(resolvedDir, modelRef)
+	if !ok {
+		return nil, fmt.Errorf("piper voice model %q not found in %s (download or select one in Settings -> AI & Server)", modelRef, resolvedDir)
+	}
+
+	numSpeakers, _ := ParsePiperModelSpeakers(modelPath)
+	if numSpeakers > 1 && (sid < 0 || sid >= numSpeakers) {
+		return nil, fmt.Errorf("speaker ID %d is out of range for %s (valid: 0-%d)", sid, modelRef, numSpeakers-1)
+	}
+
+	tmpFile, err := os.CreateTemp("", "familia-piper-*.wav")
+	if err != nil {
+		return nil, fmt.Errorf("failed creating temp wav file: %w", err)
+	}
+	tmpWavPath := tmpFile.Name()
+	_ = tmpFile.Close()
+	defer func() {
+		_ = os.Remove(tmpWavPath)
+	}()
+
+	args := []string{"-m", modelPath}
+	if numSpeakers > 1 {
+		args = append(args, "--speaker", strconv.Itoa(sid))
+	}
+	args = append(args, "-f", tmpWavPath)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, binaryPath, args...)
+	cmd.Dir = resolvedDir
+	configureProcessAttributes(cmd)
+	cmd.Stdin = strings.NewReader(text + "\n")
+	var stderrBuf bytes.Buffer
+	cmd.Stderr = &stderrBuf
+
+	if err := cmd.Run(); err != nil {
+		detail := strings.TrimSpace(stderrBuf.String())
+		if detail != "" {
+			return nil, fmt.Errorf("piper synthesis failed: %w (%s)", err, detail)
+		}
+		return nil, fmt.Errorf("piper synthesis failed: %w", err)
+	}
+
+	wavBytes, err := os.ReadFile(tmpWavPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed reading piper audio output: %w", err)
+	}
+	if len(wavBytes) == 0 {
+		return nil, fmt.Errorf("piper produced empty audio output")
+	}
+	return wavBytes, nil
+}
+
+func (s *TtsService) generateCloud(cfg *internal.Config, text string) ([]byte, error) {
+	if cfg == nil {
+		return nil, fmt.Errorf("cloud TTS config not initialized")
+	}
+	endpoint := strings.TrimSpace(cfg.TtsCloudEndpoint)
+	if endpoint == "" {
+		return nil, fmt.Errorf("cloud TTS endpoint URL cannot be empty")
+	}
+
+	apiKey := strings.TrimSpace(cfg.TtsCloudApiKey)
+	provider := strings.ToLower(strings.TrimSpace(cfg.TtsCloudProvider))
+	model := strings.TrimSpace(cfg.TtsCloudModel)
+	voice := strings.TrimSpace(cfg.TtsCloudVoice)
+
+	headers := make(map[string]string)
+	var payload any
+
+	if provider == "elevenlabs" {
+		if voice == "" {
+			voice = "21m00Tcm4TlvDq8ikWAM"
+		}
+		if strings.Contains(endpoint, "{voice_id}") {
+			endpoint = strings.ReplaceAll(endpoint, "{voice_id}", voice)
+		} else {
+			trimmedEp := strings.TrimRight(endpoint, "/")
+			if !strings.HasSuffix(trimmedEp, "/"+voice) {
+				endpoint = trimmedEp + "/" + voice
+			} else {
+				endpoint = trimmedEp
+			}
+		}
+		if model == "" {
+			model = "eleven_flash_v2_5"
+		}
+		if apiKey != "" {
+			headers["xi-api-key"] = apiKey
+		}
+		headers["Accept"] = "audio/mpeg"
+		payload = map[string]any{
+			"text":     text,
+			"model_id": model,
+		}
+	} else {
+		if model == "" {
+			model = "tts-1"
+		}
+		if voice == "" {
+			voice = "nova"
+		}
+		if apiKey != "" {
+			headers["Authorization"] = "Bearer " + apiKey
+		}
+		payload = map[string]any{
+			"model":           model,
+			"input":           text,
+			"voice":           voice,
+			"response_format": "mp3",
+		}
+	}
+
+	return s.postJsonAudio(endpoint, payload, headers, "cloud TTS server")
+}
+
+func (s *TtsService) generateLegacyServer(cfg *internal.Config, text string, sid int) ([]byte, error) {
 	baseURL := ""
 	if cfg != nil {
 		baseURL = strings.TrimSpace(cfg.BaseServerURL)
@@ -60,10 +225,32 @@ func (s *TtsService) Generate(text string, sid int) ([]byte, error) {
 	}
 	endpoint := strings.TrimRight(baseURL, "/") + "/api/tts"
 
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Post(endpoint, "application/json", bytes.NewBuffer(body))
+	return s.postJsonAudio(endpoint, TtsRequest{Text: text, Sid: sid}, nil, "TTS server")
+}
+
+func (s *TtsService) postJsonAudio(endpoint string, payload any, headers map[string]string, label string) ([]byte, error) {
+	body, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("fetch failed: %w", err)
+		return nil, fmt.Errorf("failed to encode request: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewBuffer(body))
+	if err != nil {
+		return nil, fmt.Errorf("failed creating request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+
+	client := s.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: 45 * time.Second}
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed reaching %s: %w", label, err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -71,13 +258,12 @@ func (s *TtsService) Generate(text string, sid int) ([]byte, error) {
 
 	if resp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("server returned status %d: %s", resp.StatusCode, string(respBody))
+		return nil, fmt.Errorf("%s returned status %d: %s", label, resp.StatusCode, strings.TrimSpace(string(respBody)))
 	}
 
-	wavBytes, err := io.ReadAll(resp.Body)
+	audioBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read audio bytes: %w", err)
 	}
-
-	return wavBytes, nil
+	return audioBytes, nil
 }

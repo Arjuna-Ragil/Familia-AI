@@ -7,6 +7,8 @@ import { useLlmModeSettings } from './useLlmModeSettings';
 import { useNetworkSettings } from './useNetworkSettings';
 import { useMcpAndToolsSettings } from './useMcpAndToolsSettings';
 import { useLlamaRunnerSettings } from './useLlamaRunnerSettings';
+import { useSttRunnerSettings } from './useSttRunnerSettings';
+import { useTtsRunnerSettings } from './useTtsRunnerSettings';
 
 export function useSettingsLogic({
   isOpen,
@@ -68,6 +70,15 @@ export function useSettingsLogic({
   });
   const llmModeSettings = useLlmModeSettings({ config, setConfig, llamaRunner });
   const sectionSavers = useSectionSavers({ config, setConfig, onConfigSaved, loadNetworkStatus });
+  const sttRunner = useSttRunnerSettings({
+    isOpen,
+    onModePersist: (patch) => sectionSavers.handleSaveSttSettings(patch)
+  });
+  const ttsRunner = useTtsRunnerSettings({
+    isOpen,
+    config,
+    onModePersist: (patch) => sectionSavers.handleSaveTtsSettings(patch)
+  });
   useVoiceAutoSave({
     voiceVolume,
     voicePitch,
@@ -132,6 +143,12 @@ export function useSettingsLogic({
           });
           if (backendCfg.llamaPath) {
             llamaRunner.verifyAndLoadLlamaFolder(backendCfg.llamaPath);
+          }
+          if (backendCfg.whisperPath) {
+            sttRunner.verifyAndLoadWhisperFolder(backendCfg.whisperPath);
+          }
+          if (backendCfg.piperPath) {
+            ttsRunner.verifyAndLoadPiperFolder(backendCfg.piperPath);
           }
         }
       }
@@ -278,6 +295,8 @@ export function useSettingsLogic({
     removePeer,
     ...mcpAndTools,
     ...llamaRunner,
+    ...sttRunner,
+    ...ttsRunner,
     ...llmModeSettings,
     ...sectionSavers
   };

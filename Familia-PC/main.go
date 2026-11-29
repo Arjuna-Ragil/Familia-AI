@@ -43,6 +43,12 @@ func main() {
 	llmRunnerService := services.NewLlmRunnerService(cfg)
 	llmRunnerHandler := handlers.NewLlmRunnerHandler(llmRunnerService)
 
+	sttRunnerService := services.NewSttRunnerService(cfg)
+	sttRunnerHandler := handlers.NewSttRunnerHandler(sttRunnerService)
+
+	ttsRunnerService := services.NewTtsRunnerService(cfg)
+	ttsRunnerHandler := handlers.NewTtsRunnerHandler(ttsRunnerService)
+
 	memoryService := services.NewMemoryService(cfg)
 	memoryService.SetStateTracker(stateTracker)
 	internal.SetMemoryPromptBuilder(func() string {
@@ -56,6 +62,7 @@ func main() {
 	app := NewApp(networkService, llmRunnerService)
 	app.SetStateTracker(stateTracker)
 	app.SetMemoryService(memoryService)
+	app.SetSttRunnerService(sttRunnerService)
 
 	chatService := services.NewChatService(cfg)
 	chatService.SetStateTracker(stateTracker)
@@ -120,6 +127,8 @@ func main() {
 			networkHandler,
 			settingsHandler,
 			llmRunnerHandler,
+			sttRunnerHandler,
+			ttsRunnerHandler,
 			proactiveHandler,
 		},
 	})

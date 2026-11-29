@@ -67,6 +67,27 @@ const defaultToolsRawJSON = `[
   {
     "type": "function",
     "function": {
+      "name": "web_fetch",
+      "description": "Fetches and extracts readable text from a specific HTTP/HTTPS webpage URL (useful for reading full articles, documentation, or inspecting a URL returned by web_search or shared by the user).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The full HTTP or HTTPS URL to fetch"
+          },
+          "max_chars": {
+            "type": "integer",
+            "description": "Optional max characters to return (default 8000, max 24000)"
+          }
+        },
+        "required": ["url"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "select_focus_folder",
       "description": "Prompts the user with a native folder picker dialog (action='pick') to focus workspace tools onto a chosen project folder, or clears back to Documents/Familia (action='reset'). Call only when asked to switch or reset folders.",
       "parameters": {
@@ -86,7 +107,7 @@ const defaultToolsRawJSON = `[
     "type": "function",
     "function": {
       "name": "list_catalog",
-      "description": "Lists available skill folders (built-in internal & ext_skills/), or files inside a specific folder. ALWAYS call this first whenever the user asks for any capability outside the 5 core tools (code/workspace files, Word docs, saving/editing memory, desktop/agent actions, or any custom script/task) — never refuse a request without checking list_catalog first.",
+      "description": "Lists available skill folders (built-in internal & ext_skills/), or files inside a specific folder. ALWAYS call this first whenever the user asks for any capability outside the core tools (code/workspace files, Word docs, saving/editing memory, desktop/agent actions, or any custom script/task) — never refuse a request without checking list_catalog first.",
       "parameters": {
         "type": "object",
         "properties": {

@@ -26,6 +26,7 @@ type App struct {
 	stateTracker     *sense.StateTracker
 	proactiveService *services.ProactiveService
 	memoryService    *services.MemoryService
+	sttRunnerService *services.SttRunnerService
 }
 
 // NewApp creates a new App application struct
@@ -46,6 +47,10 @@ func (a *App) SetProactiveService(proactiveService *services.ProactiveService) {
 
 func (a *App) SetMemoryService(memoryService *services.MemoryService) {
 	a.memoryService = memoryService
+}
+
+func (a *App) SetSttRunnerService(sttRunnerService *services.SttRunnerService) {
+	a.sttRunnerService = sttRunnerService
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -88,6 +93,9 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	if a.llmRunnerService != nil {
 		a.llmRunnerService.Shutdown()
+	}
+	if a.sttRunnerService != nil {
+		a.sttRunnerService.Shutdown()
 	}
 }
 
