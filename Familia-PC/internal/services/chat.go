@@ -226,10 +226,6 @@ func (s *ChatService) CancelCurrentRequest() {
 	}
 }
 
-func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error) {
-	return s.doRequestWithContext(context.Background(), payload)
-}
-
 func (s *ChatService) doRequestWithContext(parentCtx context.Context, payload dto.LLMRequest) (*dto.LLMResponse, error) {
 	if parentCtx == nil {
 		parentCtx = context.Background()
