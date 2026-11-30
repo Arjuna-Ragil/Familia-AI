@@ -15,13 +15,19 @@ func configureProcessAttributes(cmd *exec.Cmd) {
 	}
 }
 
+func newTaskkillCommand(pid int) *exec.Cmd {
+	cmd := exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(pid))
+	configureProcessAttributes(cmd)
+	return cmd
+}
+
 func killProcessTree(cmd *exec.Cmd, pid int) error {
 	var err error
 	if cmd != nil && cmd.Process != nil {
 		err = cmd.Process.Kill()
 	}
 	if pid > 0 {
-		_ = exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(pid)).Run()
+		_ = newTaskkillCommand(pid).Run()
 	}
 	return err
 }

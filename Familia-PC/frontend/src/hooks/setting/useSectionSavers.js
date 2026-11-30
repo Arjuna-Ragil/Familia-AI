@@ -22,40 +22,58 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetwork
     }
   };
 
-  const handleSavePersona = async (newPersona) => {
+  const persistPatch = async (patch, label, { notifySaved = true } = {}) => {
     try {
-      const prevCharName = (config.persona?.characterName || '').trim().toLowerCase();
-      const nextCharName = (newPersona?.characterName || '').trim().toLowerCase();
-
-      const updatedConfig = {
-        ...config,
-        persona: newPersona
+      let nextConfig = {
+        ...configRef.current,
+        ...patch
       };
-      setConfig(updatedConfig);
 
-      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-        await window.go.handlers.SettingsHandler.SaveConfig(updatedConfig);
-      }
-
-      if (newPersona?.characterName) {
-        localStorage.setItem('familia_char_name', newPersona.characterName);
-      }
-      if (newPersona?.userName) {
-        localStorage.setItem('familia_user_name', newPersona.userName);
-      }
-
-      if (prevCharName !== nextCharName && loadNetworkStatus) {
-        await loadNetworkStatus(false);
+      if (window.go?.handlers?.SettingsHandler?.PatchConfig) {
+        const merged = await window.go.handlers.SettingsHandler.PatchConfig(patch);
+        if (merged) {
+          nextConfig = {
+            ...nextConfig,
+            ...merged
+          };
+        }
+      } else if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
+        await window.go.handlers.SettingsHandler.SaveConfig(nextConfig);
       }
 
-      if (onConfigSaved) {
-        onConfigSaved(updatedConfig);
+      configRef.current = nextConfig;
+      setConfig(prev => ({
+        ...prev,
+        ...nextConfig
+      }));
+
+      if (notifySaved && onConfigSaved) {
+        onConfigSaved(nextConfig);
       }
-      return true;
+      return nextConfig;
     } catch (err) {
-      console.error('[Settings] Failed to save persona:', err);
+      console.error(`[Settings] Failed to update ${label}:`, err);
       throw err;
     }
+  };
+
+  const handleSavePersona = async (newPersona) => {
+    const prevCharName = (configRef.current.persona?.characterName || '').trim().toLowerCase();
+    const nextCharName = (newPersona?.characterName || '').trim().toLowerCase();
+
+    await persistPatch({ persona: newPersona }, 'persona');
+
+    if (newPersona?.characterName) {
+      localStorage.setItem('familia_char_name', newPersona.characterName);
+    }
+    if (newPersona?.userName) {
+      localStorage.setItem('familia_user_name', newPersona.userName);
+    }
+
+    if (prevCharName !== nextCharName && loadNetworkStatus) {
+      await loadNetworkStatus(false);
+    }
+    return true;
   };
 
   const handleSaveEndpoints = async (newEndpoints) => {
@@ -68,26 +86,8 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetwork
   };
 
   const saveConfigPatch = async (patch, label) => {
-    try {
-      const updatedConfig = {
-        ...configRef.current,
-        ...patch
-      };
-      configRef.current = updatedConfig;
-      setConfig(updatedConfig);
-
-      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-        await window.go.handlers.SettingsHandler.SaveConfig(updatedConfig);
-      }
-
-      if (onConfigSaved) {
-        onConfigSaved(updatedConfig);
-      }
-      return true;
-    } catch (err) {
-      console.error(`[Settings] Failed to update ${label}:`, err);
-      throw err;
-    }
+    await persistPatch(patch, label);
+    return true;
   };
 
   const handleToggleWebcam = (enabled) => saveConfigPatch({ webcamEnabled: enabled }, 'webcamEnabled');
@@ -118,6 +118,7 @@ export function useSectionSavers({ config, setConfig, onConfigSaved, loadNetwork
 
   return {
     testStatus,
+    saveConfigPatch,
     handleTestConnection,
     handleSavePersona,
     handleSaveEndpoints,

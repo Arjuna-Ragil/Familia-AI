@@ -97,10 +97,37 @@ func (h *SettingsHandler) GetConfig() *internal.Config {
 	return internal.GetConfig()
 }
 
-func (h *SettingsHandler) SaveConfig(cfg *internal.Config) error {
-	if err := internal.SaveConfig(cfg); err != nil {
-		return err
+func preserveBackendOwnedFields(cfg, current *internal.Config) {
+	if cfg == nil || current == nil {
+		return
 	}
+	if strings.TrimSpace(cfg.LlamaPath) == "" && strings.TrimSpace(current.LlamaPath) != "" {
+		cfg.LlamaPath = current.LlamaPath
+	}
+	if strings.TrimSpace(cfg.WhisperPath) == "" && strings.TrimSpace(current.WhisperPath) != "" {
+		cfg.WhisperPath = current.WhisperPath
+	}
+	if strings.TrimSpace(cfg.PiperPath) == "" && strings.TrimSpace(current.PiperPath) != "" {
+		cfg.PiperPath = current.PiperPath
+	}
+	if strings.TrimSpace(cfg.FocusFolder) == "" && strings.TrimSpace(current.FocusFolder) != "" {
+		cfg.FocusFolder = current.FocusFolder
+	}
+	if strings.TrimSpace(cfg.AgentName) == "" && strings.TrimSpace(current.AgentName) != "" {
+		cfg.AgentName = current.AgentName
+	}
+	if strings.TrimSpace(cfg.DeviceName) == "" && strings.TrimSpace(current.DeviceName) != "" {
+		cfg.DeviceName = current.DeviceName
+	}
+	if cfg.P2PPort <= 0 && current.P2PPort > 0 {
+		cfg.P2PPort = current.P2PPort
+	}
+	if cfg.DisabledInternalSkills == nil && current.DisabledInternalSkills != nil {
+		cfg.DisabledInternalSkills = append([]string(nil), current.DisabledInternalSkills...)
+	}
+}
+
+func (h *SettingsHandler) notifyConfigUpdated(cfg *internal.Config) {
 	if h.stateTracker != nil && cfg != nil {
 		h.stateTracker.SetSamplingEnabled(cfg.ProactiveEnabled)
 	}
@@ -110,7 +137,25 @@ func (h *SettingsHandler) SaveConfig(cfg *internal.Config) error {
 	if h.memoryService != nil && cfg != nil {
 		h.memoryService.NotifyConfigChanged()
 	}
+}
+
+func (h *SettingsHandler) SaveConfig(cfg *internal.Config) error {
+	preserveBackendOwnedFields(cfg, internal.GetConfig())
+	if err := internal.SaveConfig(cfg); err != nil {
+		return err
+	}
+	h.notifyConfigUpdated(cfg)
 	return nil
+}
+
+// PatchConfig merges only provided fields onto live backend config so stale UI state cannot wipe runner paths.
+func (h *SettingsHandler) PatchConfig(patch map[string]any) (*internal.Config, error) {
+	merged, err := internal.PatchConfig(patch)
+	if err != nil {
+		return nil, err
+	}
+	h.notifyConfigUpdated(merged)
+	return merged, nil
 }
 
 func (h *SettingsHandler) GetCloudModels() ([]internal.CloudModelConfig, error) {

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 
-export function useSttRunnerSettings({ isOpen, onModePersist }) {
+export function useSttRunnerSettings({ isOpen, onModePersist, onPathSync }) {
   const [sttConfig, setSttConfig] = useState({
     whisperPath: '',
     port: 8085,
@@ -95,8 +95,10 @@ export function useSttRunnerSettings({ isOpen, onModePersist }) {
         }
         setWhisperDetected(true);
         setWhisperPathError('');
-        setSttConfig(prev => ({ ...prev, whisperPath: res.resolvedPath || trimmed }));
-        await loadSttRunnerConfig(res.resolvedPath || trimmed);
+        const resolved = res.resolvedPath || trimmed;
+        setSttConfig(prev => ({ ...prev, whisperPath: resolved }));
+        onPathSync?.(resolved);
+        await loadSttRunnerConfig(resolved);
       }
     } catch (err) {
       setWhisperDetected(false);

@@ -1,24 +1,40 @@
-export function useLlmModeSettings({ config, setConfig, llamaRunner }) {
+export function useLlmModeSettings({ config, setConfig, llamaRunner, saveConfigPatch }) {
+  const persistLlmPatch = async (patch, logLabel) => {
+    if (saveConfigPatch) {
+      try {
+        await saveConfigPatch(patch, logLabel);
+      } catch (e) {
+        console.warn(`[Settings] ${logLabel} error:`, e);
+      }
+      return;
+    }
+
+    let snapshot;
+    setConfig(prev => {
+      snapshot = { ...prev, ...patch };
+      return snapshot;
+    });
+    try {
+      if (window.go?.handlers?.SettingsHandler?.SaveConfig && snapshot) {
+        await window.go.handlers.SettingsHandler.SaveConfig(snapshot);
+      }
+    } catch (e) {
+      console.warn(`[Settings] ${logLabel} error:`, e);
+    }
+  };
+
   const handleSelectCloudModel = async (cloudModel) => {
     if (!cloudModel) return;
     localStorage.setItem('familia_llm_mode', 'cloud');
     localStorage.setItem('familia_active_cloud_id', cloudModel.id);
 
-    const updated = {
-      ...config,
-      llmProviderMode: 'cloud',
-      activeCloudModelId: cloudModel.id
-    };
-
-    setConfig(updated);
-
-    try {
-      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-        await window.go.handlers.SettingsHandler.SaveConfig(updated);
-      }
-    } catch (e) {
-      console.warn('[Settings] Auto-save select cloud error:', e);
-    }
+    await persistLlmPatch(
+      {
+        llmProviderMode: 'cloud',
+        activeCloudModelId: cloudModel.id
+      },
+      'Auto-save select cloud'
+    );
   };
 
   const handleAddCloudModel = async (newModel) => {
@@ -29,25 +45,22 @@ export function useLlmModeSettings({ config, setConfig, llamaRunner }) {
     localStorage.setItem('familia_llm_mode', 'cloud');
     localStorage.setItem('familia_active_cloud_id', newModel.id);
 
-    const updated = {
-      ...config,
-      cloudModels: updatedList,
-      llmProviderMode: 'cloud',
-      activeCloudModelId: newModel.id
-    };
-
-    setConfig(updated);
-
     try {
       if (window.go?.handlers?.SettingsHandler?.SaveCloudModels) {
         await window.go.handlers.SettingsHandler.SaveCloudModels(updatedList);
       }
-      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-        await window.go.handlers.SettingsHandler.SaveConfig(updated);
-      }
     } catch (e) {
       console.warn('[Settings] Auto-save add cloud error:', e);
     }
+
+    await persistLlmPatch(
+      {
+        cloudModels: updatedList,
+        llmProviderMode: 'cloud',
+        activeCloudModelId: newModel.id
+      },
+      'Auto-save add cloud'
+    );
   };
 
   const handleDeleteCloudModel = async (modelId) => {
@@ -59,24 +72,21 @@ export function useLlmModeSettings({ config, setConfig, llamaRunner }) {
       nextActiveId = updatedList.length > 0 ? updatedList[0].id : '';
     }
 
-    const updated = {
-      ...config,
-      cloudModels: updatedList,
-      activeCloudModelId: nextActiveId
-    };
-
-    setConfig(updated);
-
     try {
       if (window.go?.handlers?.SettingsHandler?.SaveCloudModels) {
         await window.go.handlers.SettingsHandler.SaveCloudModels(updatedList);
       }
-      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-        await window.go.handlers.SettingsHandler.SaveConfig(updated);
-      }
     } catch (e) {
       console.warn('[Settings] Auto-save delete cloud error:', e);
     }
+
+    await persistLlmPatch(
+      {
+        cloudModels: updatedList,
+        activeCloudModelId: nextActiveId
+      },
+      'Auto-save delete cloud'
+    );
   };
 
   const handleLlmProviderModeChange = async (mode) => {
@@ -87,21 +97,13 @@ export function useLlmModeSettings({ config, setConfig, llamaRunner }) {
       activeCloudId = config.activeCloudModelId || (Array.isArray(config.cloudModels) && config.cloudModels[0]?.id) || '';
     }
 
-    const updated = {
-      ...config,
-      llmProviderMode: mode,
-      activeCloudModelId: activeCloudId
-    };
-
-    setConfig(updated);
-
-    try {
-      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-        await window.go.handlers.SettingsHandler.SaveConfig(updated);
-      }
-    } catch (e) {
-      console.warn('[Settings] Auto-save mode change error:', e);
-    }
+    await persistLlmPatch(
+      {
+        llmProviderMode: mode,
+        activeCloudModelId: activeCloudId
+      },
+      'Auto-save mode change'
+    );
   };
 
   const handleSelectActiveLlamaModel = async (alias) => {
@@ -109,23 +111,15 @@ export function useLlmModeSettings({ config, setConfig, llamaRunner }) {
     llamaRunner.handleSelectActiveLlamaModel(alias);
 
     const localPort = llamaRunner.llamaConfig.port || 8080;
-    const updated = {
-      ...config,
-      llmProviderMode: 'local',
-      llmModel: alias,
-      llmServerUrl: `http://localhost:${localPort}/v1/chat/completions`,
-      activeCloudModelId: ''
-    };
-
-    setConfig(updated);
-
-    try {
-      if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-        await window.go.handlers.SettingsHandler.SaveConfig(updated);
-      }
-    } catch (e) {
-      console.warn('[Settings] Auto-save select llama model error:', e);
-    }
+    await persistLlmPatch(
+      {
+        llmProviderMode: 'local',
+        llmModel: alias,
+        llmServerUrl: `http://localhost:${localPort}/v1/chat/completions`,
+        activeCloudModelId: ''
+      },
+      'Auto-save select llama model'
+    );
   };
 
   return {

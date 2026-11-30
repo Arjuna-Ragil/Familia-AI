@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 
-export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange }) {
+export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange, onPathSync }) {
   const [llamaConfig, setLlamaConfig] = useState({
     llamaPath: '',
     contextSize: 8192,
@@ -101,6 +101,7 @@ export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange 
         setLlamaDetected(true);
         setLlamaPathError('');
         setLlamaConfig(prev => ({ ...prev, llamaPath: resolvedPath }));
+        onPathSync?.(resolvedPath);
         await loadLlamaConfig(resolvedPath);
       }
     } catch (err) {
