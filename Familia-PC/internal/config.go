@@ -330,7 +330,10 @@ func LoadConfig() (*Config, error) {
 func SaveConfig(newCfg *Config) error {
 	configMu.Lock()
 	defer configMu.Unlock()
+	return saveConfigLocked(newCfg)
+}
 
+func saveConfigLocked(newCfg *Config) error {
 	if newCfg == nil {
 		return fmt.Errorf("config cannot be nil")
 	}
@@ -365,6 +368,38 @@ func SaveConfig(newCfg *Config) error {
 	AppConfig = newCfg
 	log.Printf("[Config] Config saved to %s", ConfigFileName)
 	return nil
+}
+
+// PatchConfig merges a partial JSON patch onto the current live AppConfig without clobbering unrelated fields.
+func PatchConfig(patch map[string]any) (*Config, error) {
+	configMu.Lock()
+	defer configMu.Unlock()
+
+	var merged Config
+	if AppConfig != nil {
+		baseBytes, err := json.Marshal(AppConfig)
+		if err != nil {
+			return nil, fmt.Errorf("failed copying active config: %w", err)
+		}
+		if err := json.Unmarshal(baseBytes, &merged); err != nil {
+			return nil, fmt.Errorf("failed cloning active config: %w", err)
+		}
+	}
+
+	if len(patch) > 0 {
+		patchBytes, err := json.Marshal(patch)
+		if err != nil {
+			return nil, fmt.Errorf("failed encoding config patch: %w", err)
+		}
+		if err := json.Unmarshal(patchBytes, &merged); err != nil {
+			return nil, fmt.Errorf("failed applying config patch: %w", err)
+		}
+	}
+
+	if err := saveConfigLocked(&merged); err != nil {
+		return nil, err
+	}
+	return &merged, nil
 }
 
 // GetFocusFolder returns the active focus folder path if config is loaded, or empty string otherwise.

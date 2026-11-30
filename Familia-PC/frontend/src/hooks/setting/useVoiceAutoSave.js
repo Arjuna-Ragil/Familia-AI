@@ -33,12 +33,7 @@ export function useVoiceAutoSave({
 
         if (config.ttsSid !== undefined) {
           localStorage.setItem('familia_tts_sid', String(config.ttsSid));
-          if (config.ttsSid !== prevTtsSidRef.current) {
-            prevTtsSidRef.current = config.ttsSid;
-            if (window.go?.handlers?.SettingsHandler?.SaveConfig) {
-              await window.go.handlers.SettingsHandler.SaveConfig(config);
-            }
-          }
+          prevTtsSidRef.current = config.ttsSid;
         }
       } catch (err) {
         console.warn('[Settings] Failed debounced voice auto-save:', err);

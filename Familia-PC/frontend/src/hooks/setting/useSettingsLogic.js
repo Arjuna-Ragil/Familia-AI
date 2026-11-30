@@ -51,7 +51,12 @@ export function useSettingsLogic({
     isOpen,
     characterName: config.persona?.characterName
   });
-  const mcpAndTools = useMcpAndToolsSettings({ config, setConfig });
+  const sectionSavers = useSectionSavers({ config, setConfig, onConfigSaved, loadNetworkStatus });
+  const mcpAndTools = useMcpAndToolsSettings({
+    config,
+    setConfig,
+    saveConfigPatch: sectionSavers.saveConfigPatch
+  });
   const llamaRunner = useLlamaRunnerSettings({
     isOpen,
     onServerRunning: ({ serverUrl, model }) => {
@@ -69,18 +74,31 @@ export function useSettingsLogic({
         if (prev.llmProviderMode === 'cloud') return prev;
         return { ...prev, llmModel: model };
       });
+    },
+    onPathSync: (llamaPath) => {
+      setConfig(prev => ({ ...prev, llamaPath }));
     }
   });
-  const llmModeSettings = useLlmModeSettings({ config, setConfig, llamaRunner });
-  const sectionSavers = useSectionSavers({ config, setConfig, onConfigSaved, loadNetworkStatus });
+  const llmModeSettings = useLlmModeSettings({
+    config,
+    setConfig,
+    llamaRunner,
+    saveConfigPatch: sectionSavers.saveConfigPatch
+  });
   const sttRunner = useSttRunnerSettings({
     isOpen,
-    onModePersist: (patch) => sectionSavers.handleSaveSttSettings(patch)
+    onModePersist: (patch) => sectionSavers.handleSaveSttSettings(patch),
+    onPathSync: (whisperPath) => {
+      setConfig(prev => ({ ...prev, whisperPath }));
+    }
   });
   const ttsRunner = useTtsRunnerSettings({
     isOpen,
     config,
-    onModePersist: (patch) => sectionSavers.handleSaveTtsSettings(patch)
+    onModePersist: (patch) => sectionSavers.handleSaveTtsSettings(patch),
+    onPathSync: (piperPath) => {
+      setConfig(prev => ({ ...prev, piperPath }));
+    }
   });
   useVoiceAutoSave({
     voiceVolume,

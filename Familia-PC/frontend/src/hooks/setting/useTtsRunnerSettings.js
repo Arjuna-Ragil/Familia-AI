@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 import { playBase64AudioClip } from '../../utils/audioUtils';
 
-export function useTtsRunnerSettings({ isOpen, config, onModePersist }) {
+export function useTtsRunnerSettings({ isOpen, config, onModePersist, onPathSync }) {
   const [ttsConfig, setTtsConfig] = useState({
     piperPath: '',
     activeModel: 'en_GB-cori-medium.onnx',
@@ -92,6 +92,7 @@ export function useTtsRunnerSettings({ isOpen, config, onModePersist }) {
         setPiperBinaryName(res.binaryName || 'piper');
         setPiperPathError('');
         setTtsConfig((prev) => ({ ...prev, piperPath: resolved }));
+        onPathSync?.(resolved);
         const loadedCfg = await loadTtsRunnerConfig(resolved);
         if (persist && loadedCfg && window.go?.handlers?.TtsRunnerHandler?.SaveTtsRunnerConfig) {
           await window.go.handlers.TtsRunnerHandler.SaveTtsRunnerConfig(loadedCfg).catch(() => {});
