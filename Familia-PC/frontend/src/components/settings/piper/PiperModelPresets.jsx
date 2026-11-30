@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react';
+import ModelPresetActions from '../shared/ModelPresetActions';
 
 export default function PiperModelPresets({
   models = [],
@@ -6,7 +6,8 @@ export default function PiperModelPresets({
   ttsLoading = false,
   downloadingModel = '',
   onSelectActiveModel,
-  onDownloadModel
+  onDownloadModel,
+  onDeleteModel
 }) {
   return (
     <div className="space-y-1.5 text-left">
@@ -31,29 +32,18 @@ export default function PiperModelPresets({
                 )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                {m.downloaded ? (
-                  <button
-                    type="button"
-                    onClick={() => onSelectActiveModel?.(m.fileName)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'bg-black text-white'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    {isSelected ? 'Selected' : 'Use'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onDownloadModel?.(m.fileName)}
-                    disabled={ttsLoading || Boolean(downloadingModel)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-gray-900 text-white hover:bg-black disabled:opacity-40 cursor-pointer"
-                  >
-                    <Download size={11} />
-                    <span>Download</span>
-                  </button>
-                )}
+                <ModelPresetActions
+                  fileName={m.fileName}
+                  downloaded={m.downloaded}
+                  isSelected={isSelected}
+                  busy={ttsLoading}
+                  downloadBlocked={Boolean(downloadingModel)}
+                  deleteDisabled={Boolean(downloadingModel)}
+                  deleteTitle="Delete downloaded Piper voice"
+                  onSelect={onSelectActiveModel}
+                  onDownload={onDownloadModel}
+                  onDelete={onDeleteModel}
+                />
               </div>
             </div>
           );

@@ -125,6 +125,14 @@ func (s *Service) ExecuteCatalogTool(nameArg string, rawArgs string) CatalogExec
 				return s.execScript(*sk, entry, rawArgs)
 			}
 		}
+		toolList := s.listRunnableTools(*sk)
+		if len(toolList) > 0 {
+			return CatalogExecResult{
+				Output: fmt.Sprintf("Skill '%s' contains multiple tools: %s. Pass the specific tool name in 'name', e.g. call_tool({\"name\": %q, \"arguments\": {...}}).", sk.FolderName, strings.Join(toolList, ", "), toolList[0]),
+				SkillFolder: sk.FolderName,
+				IsError:     true,
+			}
+		}
 		return CatalogExecResult{
 			Output:      fmt.Sprintf("Skill '%s' is a multi-tool folder or guide. Call a specific file inside it (e.g. %s).", sk.FolderName, strings.Join(sk.Files, ", ")),
 			SkillFolder: sk.FolderName,
@@ -209,17 +217,19 @@ func (s *Service) DispatchCatalogToolCall(toolCall dto.ToolCall, sentSkills map[
 		return out, true
 
 	case "call_tool":
-		var raw struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
+		toolName, normalizedArgs, parseErr := s.unpackCallToolPayload(toolCall.Function.Arguments)
+		if parseErr != nil {
+			return "Error parsing call_tool arguments: " + parseErr.Error(), true
 		}
-		if strings.TrimSpace(toolCall.Function.Arguments) != "" {
-			if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &raw); err != nil {
-				return "Error parsing call_tool arguments: " + err.Error(), true
+		if strings.TrimSpace(toolName) == "" {
+			out := `Error: 'name' is required at the top level of call_tool, e.g. call_tool({"name": "create_word_document", "arguments": {"filename": "doc", "content": "..."}}).`
+			if hint := s.ListCatalog(""); hint != "" {
+				out += "\n\n" + hint
 			}
+			return out, true
 		}
 
-		execRes := s.ExecuteCatalogTool(raw.Name, normalizeRawToolArgs(raw.Arguments))
+		execRes := s.ExecuteCatalogTool(toolName, normalizedArgs)
 		out := execRes.Output
 
 		if execRes.SkillFolder != "" && !sentSkills[execRes.SkillFolder] {
@@ -236,6 +246,111 @@ func (s *Service) DispatchCatalogToolCall(toolCall dto.ToolCall, sentSkills map[
 	}
 
 	return "", false
+}
+
+func (s *Service) isKnownCatalogTarget(candidate string) bool {
+	clean := strings.TrimSpace(candidate)
+	if clean == "" {
+		return false
+	}
+	norm, err := cleanCatalogRelativePath(clean)
+	if err != nil || norm == "" {
+		return false
+	}
+	if helpers.HasRegisteredTool(strings.TrimSuffix(norm, ".go")) {
+		return true
+	}
+	if strings.Contains(norm, "/") {
+		return true
+	}
+	if sk := s.findSkillByFolder(norm); sk != nil {
+		return true
+	}
+	for _, sk := range s.getEnabledSkills() {
+		for _, sf := range sk.ScriptFiles {
+			if scriptMatchesName(sf, norm) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// extracts top-level tool name & arguments while recovering common local-LLM nesting mistakes:
+// 1) "name" placed inside "arguments" when matching a known skill/tool target
+// 2) argument fields placed flat at the top level alongside "name" without an "arguments" wrapper.
+func (s *Service) unpackCallToolPayload(rawJSON string) (string, string, error) {
+	trimmed := strings.TrimSpace(rawJSON)
+	if trimmed == "" {
+		return "", "{}", nil
+	}
+
+	var topMap map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(trimmed), &topMap); err != nil {
+		return "", "{}", err
+	}
+
+	readString := func(m map[string]json.RawMessage, keys ...string) string {
+		for _, k := range keys {
+			if rawVal, ok := m[k]; ok {
+				var str string
+				if json.Unmarshal(rawVal, &str) == nil && strings.TrimSpace(str) != "" {
+					return strings.TrimSpace(str)
+				}
+			}
+		}
+		return ""
+	}
+
+	toolName := readString(topMap, "name", "tool", "tool_name", "function_name")
+
+	var rawArgs json.RawMessage
+	for _, k := range []string{"arguments", "args", "params", "parameters"} {
+		if v, ok := topMap[k]; ok {
+			rawArgs = v
+			break
+		}
+	}
+
+	normArgs := normalizeRawToolArgs(rawArgs)
+
+	// Recover misplaced routing key inside "arguments" (e.g. {"arguments":{"name":"create_word_document","content":"..."}}).
+	if toolName == "" && normArgs != "{}" {
+		var innerMap map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(normArgs), &innerMap); err == nil && len(innerMap) > 0 {
+			for _, key := range []string{"name", "tool", "tool_name", "function_name"} {
+				if cand := readString(innerMap, key); s.isKnownCatalogTarget(cand) {
+					toolName = cand
+					delete(innerMap, key)
+					if rebuilt, mErr := json.Marshal(innerMap); mErr == nil {
+						normArgs = string(rebuilt)
+					}
+					break
+				}
+			}
+		}
+	}
+
+	// Recover flat top-level arguments when "arguments" wrapper was omitted.
+	if normArgs == "{}" {
+		ignored := map[string]bool{
+			"name": true, "tool": true, "tool_name": true, "function_name": true,
+			"arguments": true, "args": true, "params": true, "parameters": true,
+		}
+		flat := make(map[string]json.RawMessage)
+		for k, v := range topMap {
+			if !ignored[k] {
+				flat[k] = v
+			}
+		}
+		if len(flat) > 0 {
+			if rebuilt, mErr := json.Marshal(flat); mErr == nil {
+				normArgs = string(rebuilt)
+			}
+		}
+	}
+
+	return toolName, normArgs, nil
 }
 
 func normalizeRawToolArgs(raw json.RawMessage) string {

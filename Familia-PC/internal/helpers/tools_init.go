@@ -140,17 +140,17 @@ const defaultToolsRawJSON = `[
     "type": "function",
     "function": {
       "name": "call_tool",
-      "description": "Executes any specialized tool or script from the skills catalog (internal or ext_skills/). Inspect the skill folder with list_catalog / read_catalog first if unsure of exact tool names or arguments.",
+      "description": "Executes a skill tool or script from the catalog. Always place 'name' at the TOP level (NOT inside 'arguments'), e.g. {\"name\": \"create_word_document\", \"arguments\": {\"filename\": \"report\", \"content\": \"# Title\"}}.",
       "parameters": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "Tool or script identifier: bare tool name (e.g. 'tool_1'), skill/file path (e.g. 'skill_1/tool_1.go'), or skill folder name for single-script skills (e.g. 'skill_2')."
+            "description": "REQUIRED at top level. Exact tool name (e.g. 'create_word_document', 'create_excel_document', 'read_workspace_file') or skill/script path (e.g. 'git/git_status.ps1'). For multi-tool folders like 'document-creation', use the specific tool name."
           },
           "arguments": {
             "type": "object",
-            "description": "JSON arguments object matching the target tool's parameters (use {} if none)."
+            "description": "JSON object containing that tool's parameters (use {} if none)."
           }
         },
         "required": ["name"]

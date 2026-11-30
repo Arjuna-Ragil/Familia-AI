@@ -1,4 +1,4 @@
-import { FileText, ExternalLink, FolderOpen, X, Ghost, Move, Eye, Volume2, VolumeX, RotateCcwClock, Settings, Plus, Send, Mic, MicOff } from 'lucide-react';
+import { FileText, ExternalLink, FolderOpen, X, Ghost, Move, Eye, Volume2, VolumeX, RotateCcwClock, Settings, Plus, Send, Mic, MicOff, Square } from 'lucide-react';
 
 export default function ChatControls({
   state,
@@ -11,6 +11,7 @@ export default function ChatControls({
   setIsSettingsOpen,
   onFileChange
 }) {
+  const isBusy = Boolean(state.isLoading || state.isSpeaking || state.isTyping);
   return (
     <div className="absolute bottom-5 left-1/2 -translate-x-1/2 w-7/8 max-w-xl flex flex-col items-center z-30 pointer-events-auto">
       {/* Selected Image Preview */}
@@ -160,7 +161,7 @@ export default function ChatControls({
             accept="image/*,.docx,.pdf,.pptx,.xlsx,.txt,.md,.json,.csv,.log,.yaml"
             onChange={onFileChange}
             className="hidden"
-            disabled={state.isLoading || state.isTyping}
+            disabled={isBusy}
           />
         </label>
 
@@ -169,30 +170,37 @@ export default function ChatControls({
           value={state.inputText}
           onChange={(e) => actions.setInputText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !isBusy) {
               actions.sendMessage(state.inputText);
               actions.setInputText("");
             }
           }}
-          disabled={state.isLoading || state.isTyping}
+          disabled={isBusy}
           placeholder={
             state.isLoading
               ? "Thinking..."
-              : state.isTyping
+              : state.isSpeaking || state.isTyping
                 ? `${characterName} is talking...`
                 : `Talk to ${characterName}...`
           }
           className="flex-1 min-w-0 bg-transparent px-3 py-1.5 text-gray-800 placeholder-gray-500 text-base focus:outline-none border-none outline-none disabled:opacity-50"
         />
 
-        {state.inputText.trim() && !state.isRecording ? (
+        {isBusy ? (
+          <button
+            onClick={actions.stopGeneration}
+            className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-red-500 hover:bg-red-600 text-white active:scale-90 shadow-md transition-all cursor-pointer"
+            title="Stop response"
+          >
+            <Square size={14} className="fill-current" />
+          </button>
+        ) : state.inputText.trim() && !state.isRecording ? (
           <button
             onClick={() => {
               actions.sendMessage(state.inputText);
               actions.setInputText("");
             }}
-            disabled={state.isLoading || state.isTyping}
-            className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-black text-white hover:bg-neutral-800 active:scale-90 shadow-md transition-all cursor-pointer disabled:opacity-50"
+            className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-black text-white hover:bg-neutral-800 active:scale-90 shadow-md transition-all cursor-pointer"
             title="Send message"
           >
             <Send size={16} className="stroke-[2.5]" />
@@ -200,11 +208,10 @@ export default function ChatControls({
         ) : (
           <button
             onClick={actions.toggleRecording}
-            disabled={state.isLoading || state.isTyping}
             className={`shrink-0 flex items-center justify-center w-9 h-9 rounded-full transition-all cursor-pointer ${state.isRecording
                 ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse shadow-md'
                 : 'text-gray-600 hover:text-gray-900 hover:bg-black/5 active:scale-95'
-              } disabled:opacity-50`}
+              }`}
             title={state.isRecording ? "Stop Recording" : "Start Recording"}
           >
             {state.isRecording ? <MicOff size={20} /> : <Mic size={20} />}

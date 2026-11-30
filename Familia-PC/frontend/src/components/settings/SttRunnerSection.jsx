@@ -23,7 +23,8 @@ export default function SttRunnerSection({
   onStartServer,
   onStopServer,
   onSelectActiveModel,
-  onDownloadModel
+  onDownloadModel,
+  onDeleteModel
 }) {
   const normalizedMode = sttProviderMode === 'cloud' ? 'cloud' : 'local';
   const [viewTab, setViewTab] = useState(normalizedMode);
@@ -183,8 +184,10 @@ export default function SttRunnerSection({
                 activeModel={sttConfig.activeModel}
                 sttLoading={sttLoading}
                 downloadingModel={sttStatus.downloadingModel}
+                isServerRunning={isRunning}
                 onSelectActiveModel={onSelectActiveModel}
                 onDownloadModel={onDownloadModel}
+                onDeleteModel={onDeleteModel}
               />
             </div>
           )}

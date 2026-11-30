@@ -18,7 +18,8 @@ export function useSettingsLogic({
   wakeWord,
   wakeWordEnabled,
   onConfigSaved,
-  onImportModel
+  onImportModel,
+  onImportImage
 }) {
   const [config, setConfig] = useState(getDefaultConfig);
   const [isImporting, setIsImporting] = useState(false);
@@ -177,6 +178,18 @@ export function useSettingsLogic({
     try {
       if (onImportModel) {
         await onImportModel();
+      }
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const triggerImportImage = async () => {
+    if (isImporting) return;
+    setIsImporting(true);
+    try {
+      if (onImportImage) {
+        await onImportImage();
       }
     } finally {
       setIsImporting(false);
@@ -348,13 +361,13 @@ export function useSettingsLogic({
     config,
     setConfig,
     isImporting,
+    triggerImport,
+    triggerImportImage,
     isProactiveSupported,
     quickStarting,
     quickActionMsg,
     handleQuickStartAll,
     handleQuickStopAll,
-    triggerImport,
-    handleOpenWorkspaceFolder,
     handleResetFocusFolder,
     memoryStatus,
     handleOpenMemoryFolder,

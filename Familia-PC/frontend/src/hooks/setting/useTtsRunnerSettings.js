@@ -194,6 +194,40 @@ export function useTtsRunnerSettings({ isOpen, config, onModePersist }) {
     }
   };
 
+  const handleDeletePiperModel = async (fileName) => {
+    if (!ttsConfig.piperPath || !fileName) return;
+    setTtsLoading(true);
+    setTtsActionMsg(`Deleting ${fileName}...`);
+    try {
+      if (window.go?.handlers?.TtsRunnerHandler?.DeletePiperModel) {
+        const updatedCfg = await window.go.handlers.TtsRunnerHandler.DeletePiperModel(ttsConfig.piperPath, fileName);
+        if (updatedCfg) {
+          const nextActive = updatedCfg.activeModel || 'en_GB-cori-medium.onnx';
+          const changedActive = ttsConfig.activeModel === fileName;
+          setTtsConfig({
+            piperPath: updatedCfg.piperPath,
+            activeModel: nextActive,
+            activeModelSpeakers: updatedCfg.activeModelSpeakers || 1,
+            speakerOptions: Array.isArray(updatedCfg.speakerOptions) ? updatedCfg.speakerOptions : [],
+            models: Array.isArray(updatedCfg.models) ? updatedCfg.models : []
+          });
+          if (changedActive) {
+            localStorage.setItem('familia_tts_sid', '0');
+            if (onModePersist) {
+              await onModePersist({ ttsModel: nextActive, ttsSid: 0 });
+            }
+          }
+        }
+        setTtsActionMsg(`Deleted ${fileName}`);
+        setTimeout(() => setTtsActionMsg(''), 2500);
+      }
+    } catch (err) {
+      setTtsActionMsg(`Delete error: ${err?.message || err}`);
+    } finally {
+      setTtsLoading(false);
+    }
+  };
+
   const handleTestVoice = async (sampleText = 'Hello! Piper text to speech is working smoothly on Familia.') => {
     if (!window.go?.handlers?.TtsHandler?.GenerateAudio) return;
     setIsTestingTts(true);
@@ -284,6 +318,7 @@ export function useTtsRunnerSettings({ isOpen, config, onModePersist }) {
     handleTtsRunnerConfigChange,
     handleSelectActivePiperModel,
     handleDownloadPiperModel,
+    handleDeletePiperModel,
     handleTestVoice
   };
 }

@@ -63,6 +63,10 @@ func (h *TtsRunnerHandler) DownloadPiperModel(folderPath, modelNameOrFile string
 	return h.RunnerService.DownloadPiperModel(folderPath, modelNameOrFile)
 }
 
+func (h *TtsRunnerHandler) DeletePiperModel(folderPath, modelFileName string) (dto.TtsRunnerConfig, error) {
+	return h.RunnerService.DeletePiperModel(folderPath, modelFileName)
+}
+
 func (h *TtsRunnerHandler) GetTtsRunnerStatus() dto.TtsRunnerStatus {
 	return h.RunnerService.GetTtsRunnerStatus()
 }

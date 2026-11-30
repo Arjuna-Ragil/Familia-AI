@@ -24,12 +24,22 @@ const SETTINGS_TABS = [
 export default function SettingsOverlay({
   isOpen,
   onClose,
+  avatarMode = '3d',
+  onChangeAvatarMode,
+  idleBrightness = 0.45,
+  onIdleBrightnessChange,
   models,
   currentModelIndex,
   onSelectModel,
   onImportModel,
   onDeleteModel,
   onReloadModels,
+  images,
+  currentImageIndex,
+  onSelectImage,
+  onImportImage,
+  onDeleteImage,
+  onReloadImages,
   voiceVolume,
   setVoiceVolume,
   voicePitch,
@@ -63,6 +73,7 @@ export default function SettingsOverlay({
     handleSaveEndpoints,
     handleTestConnection,
     triggerImport,
+    triggerImportImage,
     handleOpenWorkspaceFolder,
     handleResetFocusFolder,
     memoryStatus,
@@ -106,6 +117,7 @@ export default function SettingsOverlay({
     handleSttRunnerConfigChange,
     handleSelectActiveWhisperModel,
     handleDownloadWhisperModel,
+    handleDeleteWhisperModel,
     handleStartWhisper,
     handleStopWhisper,
     handleSaveTtsSettings,
@@ -122,6 +134,7 @@ export default function SettingsOverlay({
     handleTtsRunnerConfigChange,
     handleSelectActivePiperModel,
     handleDownloadPiperModel,
+    handleDeletePiperModel,
     handleTestVoice,
     quickStarting,
     quickActionMsg,
@@ -135,7 +148,8 @@ export default function SettingsOverlay({
     wakeWord,
     wakeWordEnabled,
     onConfigSaved,
-    onImportModel
+    onImportModel,
+    onImportImage
   });
 
   const [activeTab, setActiveTab] = useState(() => {
@@ -268,12 +282,22 @@ export default function SettingsOverlay({
                 onSave={handleSavePersona}
               />
               <ModelsSection
+                avatarMode={avatarMode}
+                onChangeAvatarMode={onChangeAvatarMode}
+                idleBrightness={idleBrightness}
+                onIdleBrightnessChange={onIdleBrightnessChange}
                 models={models}
                 currentModelIndex={currentModelIndex}
                 onSelectModel={onSelectModel}
                 onDeleteModel={onDeleteModel}
                 onReloadModels={onReloadModels}
                 triggerImport={triggerImport}
+                images={images}
+                currentImageIndex={currentImageIndex}
+                onSelectImage={onSelectImage}
+                onDeleteImage={onDeleteImage}
+                onReloadImages={onReloadImages}
+                triggerImportImage={triggerImportImage}
                 isImporting={isImporting}
               />
               <VoiceSection
@@ -347,6 +371,7 @@ export default function SettingsOverlay({
                 onStopServer={handleStopWhisper}
                 onSelectActiveModel={handleSelectActiveWhisperModel}
                 onDownloadModel={handleDownloadWhisperModel}
+                onDeleteModel={handleDeleteWhisperModel}
               />
               <TtsRunnerSection
                 ttsProviderMode={config.ttsProviderMode}
@@ -369,6 +394,7 @@ export default function SettingsOverlay({
                 onVerifyPath={(p) => verifyAndLoadPiperFolder(p, true)}
                 onSelectActiveModel={handleSelectActivePiperModel}
                 onDownloadModel={handleDownloadPiperModel}
+                onDeleteModel={handleDeletePiperModel}
                 onTestVoice={handleTestVoice}
               />
               <NetworkSection
