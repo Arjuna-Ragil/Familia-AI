@@ -37,6 +37,8 @@ export function OpenSkillsFolder():Promise<void>;
 
 export function OpenWorkspaceFolder():Promise<void>;
 
+export function PatchConfig(arg1:Record<string, any>):Promise<internal.Config>;
+
 export function ResetFocusFolder():Promise<void>;
 
 export function SaveCloudModels(arg1:Array<internal.CloudModelConfig>):Promise<void>;

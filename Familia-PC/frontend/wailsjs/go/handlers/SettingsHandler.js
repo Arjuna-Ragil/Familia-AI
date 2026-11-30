@@ -66,6 +66,10 @@ export function OpenWorkspaceFolder() {
   return window['go']['handlers']['SettingsHandler']['OpenWorkspaceFolder']();
 }
 
+export function PatchConfig(arg1) {
+  return window['go']['handlers']['SettingsHandler']['PatchConfig'](arg1);
+}
+
 export function ResetFocusFolder() {
   return window['go']['handlers']['SettingsHandler']['ResetFocusFolder']();
 }
