@@ -184,6 +184,37 @@ export function useSttRunnerSettings({ isOpen, onModePersist }) {
     }
   };
 
+  const handleDeleteWhisperModel = async (fileName) => {
+    if (!sttConfig.whisperPath || !fileName) return;
+    setSttLoading(true);
+    setSttActionMsg(`Deleting ${fileName}...`);
+    try {
+      if (window.go?.handlers?.SttRunnerHandler?.DeleteWhisperModel) {
+        const updatedCfg = await window.go.handlers.SttRunnerHandler.DeleteWhisperModel(sttConfig.whisperPath, fileName);
+        if (updatedCfg) {
+          setSttConfig({
+            whisperPath: updatedCfg.whisperPath,
+            port: updatedCfg.port || sttConfig.port,
+            language: updatedCfg.language || sttConfig.language,
+            useGpu: Boolean(updatedCfg.useGpu),
+            threads: updatedCfg.threads || sttConfig.threads,
+            activeModel: updatedCfg.activeModel || 'ggml-base.bin',
+            models: Array.isArray(updatedCfg.models) ? updatedCfg.models : []
+          });
+          if (onModePersist && sttConfig.activeModel === fileName) {
+            await onModePersist({ sttModel: updatedCfg.activeModel || 'ggml-base.bin' });
+          }
+        }
+        setSttActionMsg(`Deleted ${fileName}`);
+        setTimeout(() => setSttActionMsg(''), 2500);
+      }
+    } catch (err) {
+      setSttActionMsg(`Delete error: ${err?.message || err}`);
+    } finally {
+      setSttLoading(false);
+    }
+  };
+
   const handleStartWhisper = async () => {
     if (!sttConfig.whisperPath) return;
     setSttLoading(true);
@@ -278,6 +309,7 @@ export function useSttRunnerSettings({ isOpen, onModePersist }) {
     handleSttRunnerConfigChange,
     handleSelectActiveWhisperModel,
     handleDownloadWhisperModel,
+    handleDeleteWhisperModel,
     handleStartWhisper,
     handleStopWhisper
   };

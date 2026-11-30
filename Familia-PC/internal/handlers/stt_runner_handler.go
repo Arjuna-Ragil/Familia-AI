@@ -57,6 +57,10 @@ func (h *SttRunnerHandler) DownloadWhisperModel(folderPath, modelNameOrFile stri
 	return h.RunnerService.DownloadWhisperModel(folderPath, modelNameOrFile)
 }
 
+func (h *SttRunnerHandler) DeleteWhisperModel(folderPath, modelFileName string) (dto.SttRunnerConfig, error) {
+	return h.RunnerService.DeleteWhisperModel(folderPath, modelFileName)
+}
+
 func (h *SttRunnerHandler) StartWhisperServer(cfg dto.SttRunnerConfig) error {
 	return h.RunnerService.StartWhisperServer(cfg)
 }

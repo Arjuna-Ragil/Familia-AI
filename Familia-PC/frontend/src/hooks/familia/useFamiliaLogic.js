@@ -35,6 +35,9 @@ export function useFamiliaLogic() {
     content: msg.llmContent || msg.content
   }));
 
+  const activeTurnRef = useRef(0);
+  const activeAssistantMsgIdRef = useRef(null);
+
   const sendMessage = async (text) => {
     if (!text || !text.trim() || isLoading) return;
 
@@ -49,6 +52,8 @@ export function useFamiliaLogic() {
     const docBase64 = docToSend?.base64 || "";
     const docName = docToSend?.name || "";
     const turnId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const turnSeq = ++activeTurnRef.current;
+    activeAssistantMsgIdRef.current = null;
 
     setChatHistory(prev => [...prev, {
       id: turnId,
@@ -65,6 +70,8 @@ export function useFamiliaLogic() {
     try {
       const wailsHistory = buildWailsHistory(chatHistory);
       const res = await window.go.handlers.ChatHandler.FetchLLM(text, imageToSend, docBase64, docName, wailsHistory);
+      if (turnSeq !== activeTurnRef.current) return;
+
       const reply = typeof res === 'string' ? res : res?.reply;
 
       if (res && typeof res === 'object') {
@@ -82,7 +89,11 @@ export function useFamiliaLogic() {
         const fileAttached = fileListener.pendingFileRef.current;
         fileListener.pendingFileRef.current = null;
 
+        const assistantMsgId = `${turnId}-reply`;
+        activeAssistantMsgIdRef.current = assistantMsgId;
+
         setChatHistory(prev => [...prev, {
+          id: assistantMsgId,
           role: 'familia',
           content: reply,
           timestamp: Date.now(),
@@ -91,6 +102,7 @@ export function useFamiliaLogic() {
 
         if (audio.ttsEnabled) {
           await audio.playAudio(reply);
+          if (turnSeq !== activeTurnRef.current) return;
         }
 
         typewriter.startTyping(reply);
@@ -99,10 +111,13 @@ export function useFamiliaLogic() {
         typewriter.startTyping("Received empty response from backend");
       }
     } catch (e) {
+      if (turnSeq !== activeTurnRef.current) return;
       console.error("[useFamiliaLogic] Chat failed:", e);
       typewriter.startTyping("Connection failed: " + (e.message || e));
     } finally {
-      setIsLoading(false);
+      if (turnSeq === activeTurnRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -113,8 +128,12 @@ export function useFamiliaLogic() {
     audio.ensureAudioContext();
 
     const displayLabel = item.displayLabel || item.prompt;
+    const netTurnId = `net-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const turnSeq = ++activeTurnRef.current;
+    activeAssistantMsgIdRef.current = null;
 
     setChatHistory(prev => [...prev, {
+      id: netTurnId,
       role: 'user',
       content: displayLabel,
       timestamp: Date.now()
@@ -126,13 +145,19 @@ export function useFamiliaLogic() {
     try {
       const wailsHistory = buildWailsHistory(chatHistory);
       const res = await window.go.handlers.ChatHandler.FetchLLM(item.prompt, "", "", "", wailsHistory);
+      if (turnSeq !== activeTurnRef.current) return;
+
       const reply = typeof res === 'string' ? res : res?.reply;
 
       if (reply) {
         const fileAttached = fileListener.pendingFileRef.current;
         fileListener.pendingFileRef.current = null;
 
+        const assistantMsgId = `${netTurnId}-reply`;
+        activeAssistantMsgIdRef.current = assistantMsgId;
+
         setChatHistory(prev => [...prev, {
+          id: assistantMsgId,
           role: 'familia',
           content: reply,
           timestamp: Date.now(),
@@ -141,6 +166,7 @@ export function useFamiliaLogic() {
 
         if (audio.ttsEnabled) {
           await audio.playAudio(reply);
+          if (turnSeq !== activeTurnRef.current) return;
         }
 
         typewriter.startTyping(reply);
@@ -148,10 +174,13 @@ export function useFamiliaLogic() {
         typewriter.startTyping("Received empty response from backend");
       }
     } catch (e) {
+      if (turnSeq !== activeTurnRef.current) return;
       console.error("[useFamiliaLogic] Failed processing incoming agent prompt:", e);
       typewriter.startTyping("Connection failed: " + (e.message || e));
     } finally {
-      setIsLoading(false);
+      if (turnSeq === activeTurnRef.current) {
+        setIsLoading(false);
+      }
       networkQueue.isProcessingNetworkRef.current = false;
     }
   };
@@ -202,7 +231,12 @@ export function useFamiliaLogic() {
         return;
       }
 
+      activeTurnRef.current += 1;
+      const assistantMsgId = `proactive-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      activeAssistantMsgIdRef.current = assistantMsgId;
+
       setChatHistory(prev => [...prev, {
+        id: assistantMsgId,
         role: 'familia',
         content: msg,
         timestamp: data?.timestamp || Date.now()
@@ -256,6 +290,30 @@ export function useFamiliaLogic() {
     networkQueue.networkQueueLength
   ]);
 
+  useEffect(() => {
+    if (!isLoading && !audio.isSpeaking && !typewriter.isTyping) {
+      activeAssistantMsgIdRef.current = null;
+    }
+  }, [isLoading, audio.isSpeaking, typewriter.isTyping]);
+
+  const stopGeneration = () => {
+    activeTurnRef.current += 1;
+    setShouldAutoListen(false);
+    setIsLoading(false);
+    audio.stopAudio();
+    typewriter.clearText();
+
+    const interruptedMsgId = activeAssistantMsgIdRef.current;
+    activeAssistantMsgIdRef.current = null;
+    if (interruptedMsgId) {
+      setChatHistory(prev => prev.filter(m => m.id !== interruptedMsgId));
+    }
+
+    if (window.go?.handlers?.ChatHandler?.CancelCurrentRequest) {
+      window.go.handlers.ChatHandler.CancelCurrentRequest().catch(() => {});
+    }
+  };
+
   return {
     state: {
       inputText,
@@ -274,6 +332,7 @@ export function useFamiliaLogic() {
       setInputText,
       setTtsEnabled: audio.setTtsEnabled,
       sendMessage,
+      stopGeneration,
       playAudio: audio.playAudio,
       startRecording: recorder.startRecording,
       stopRecording: recorder.stopRecording,

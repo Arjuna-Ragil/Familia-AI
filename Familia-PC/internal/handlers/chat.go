@@ -20,6 +20,12 @@ func (h *ChatHandler) FetchLLM(prompt, imageBase64, documentBase64, documentName
 	return h.ChatService.FetchLLM(prompt, imageBase64, documentBase64, documentName, chatHistory)
 }
 
+func (h *ChatHandler) CancelCurrentRequest() {
+	if h.ChatService != nil {
+		h.ChatService.CancelCurrentRequest()
+	}
+}
+
 func (h *ChatHandler) ReceiveWebcamFrame(base64Data, errReason string) {
 	helpers.SetWebcamResult(base64Data, errReason)
 }

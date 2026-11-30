@@ -46,6 +46,9 @@ type ChatService struct {
 	httpClient      *http.Client
 	historyMu       sync.RWMutex
 	recentHistory   []dto.Message
+	activeMu        sync.Mutex
+	activeReqSeq    uint64
+	activeCancel    context.CancelFunc
 }
 
 func NewChatService(cfg *internal.Config) *ChatService {
@@ -179,13 +182,64 @@ func (s *ChatService) getHTTPClient() *http.Client {
 	return &http.Client{Timeout: 3 * time.Minute}
 }
 
+func (s *ChatService) beginActiveRequest() (context.Context, uint64) {
+	ctx, cancel := context.WithCancel(context.Background())
+
+	s.activeMu.Lock()
+	prevCancel := s.activeCancel
+	s.activeReqSeq++
+	seq := s.activeReqSeq
+	s.activeCancel = cancel
+	s.activeMu.Unlock()
+
+	if prevCancel != nil {
+		prevCancel()
+	}
+	return ctx, seq
+}
+
+func (s *ChatService) finishActiveRequest(seq uint64) {
+	s.activeMu.Lock()
+	cancel := s.activeCancel
+	if s.activeReqSeq == seq {
+		s.activeCancel = nil
+	} else {
+		cancel = nil
+	}
+	s.activeMu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// CancelCurrentRequest cancels any in-flight FetchLLM HTTP call or tool loop immediately.
+func (s *ChatService) CancelCurrentRequest() {
+	s.activeMu.Lock()
+	cancel := s.activeCancel
+	s.activeCancel = nil
+	s.activeReqSeq++
+	s.activeMu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (s *ChatService) doRequest(payload dto.LLMRequest) (*dto.LLMResponse, error) {
+	return s.doRequestWithContext(context.Background(), payload)
+}
+
+func (s *ChatService) doRequestWithContext(parentCtx context.Context, payload dto.LLMRequest) (*dto.LLMResponse, error) {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
 	jsonBody, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(parentCtx, 3*time.Minute)
 	defer cancel()
 
 	cfg := s.getConfig()
@@ -407,12 +461,22 @@ func looksLikeDeferredToolPromise(reply string) bool {
 }
 
 func (s *ChatService) runToolLoopWithUsage(payload dto.LLMRequest, maxSteps int, allowDynamicTools bool) (string, *dto.LLMUsage, error) {
+	return s.runToolLoopWithContext(context.Background(), payload, maxSteps, allowDynamicTools)
+}
+
+func (s *ChatService) runToolLoopWithContext(ctx context.Context, payload dto.LLMRequest, maxSteps int, allowDynamicTools bool) (string, *dto.LLMUsage, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var totalUsage *dto.LLMUsage
 	sentSkills := make(map[string]bool)
 	nudgesUsed := 0
 	for step := 1; step <= maxSteps; step++ {
+		if err := ctx.Err(); err != nil {
+			return "", totalUsage, err
+		}
 		stepStart := time.Now()
-		resp, err := s.doRequest(payload)
+		resp, err := s.doRequestWithContext(ctx, payload)
 		if err != nil {
 			return "", totalUsage, err
 		}
@@ -436,6 +500,9 @@ func (s *ChatService) runToolLoopWithUsage(payload dto.LLMRequest, maxSteps int,
 			payload.Messages = append(payload.Messages, responseMsg)
 
 			for _, toolCall := range responseMsg.ToolCalls {
+				if err := ctx.Err(); err != nil {
+					return "", totalUsage, err
+				}
 				var result string
 				prefix := "[Proactive]"
 				if allowDynamicTools {
@@ -569,7 +636,10 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 	log.Printf("[Chat Payload] model=%s msgs=%d sys_chars=%d history_msgs=%d history_chars=%d docs=%d doc_chars=%d prompt_chars=%d tools=%d est_input_tokens=%d",
 		activeModel, len(messages), len(systemPrompt), len(budgetedHistory), historyChars, retainedDocs, retainedDocChars, len(userPromptText), len(tools), (totalInputChars+3)/4)
 
-	reply, usage, err := s.runToolLoopWithUsage(payload, 10, true)
+	reqCtx, reqSeq := s.beginActiveRequest()
+	defer s.finishActiveRequest(reqSeq)
+
+	reply, usage, err := s.runToolLoopWithContext(reqCtx, payload, 10, true)
 	if err != nil {
 		return dto.ChatResponse{}, err
 	}

@@ -34,13 +34,13 @@ var defaultWhisperPresets = []dto.WhisperModelPreset{
 		SizeLabel:   "~148 MB",
 	},
 	{
-		Name:        "small (~466 MB, good ID/EN)",
+		Name:        "small (~466 MB, good EN)",
 		FileName:    "ggml-small.bin",
 		DownloadURL: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
 		SizeLabel:   "~466 MB",
 	},
 	{
-		Name:        "large-v3-turbo-q5_0 (~574 MB, best ID/EN)",
+		Name:        "large-v3-turbo-q5_0 (~574 MB, best EN)",
 		FileName:    "ggml-large-v3-turbo-q5_0.bin",
 		DownloadURL: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
 		SizeLabel:   "~574 MB",
@@ -432,6 +432,80 @@ func (s *SttRunnerService) DownloadWhisperModel(folderPath, modelNameOrFile stri
 		currentCfg.WhisperPath = resolvedPath
 		_ = internal.SaveConfig(currentCfg)
 	}
+	return s.GetSttRunnerConfig(resolvedPath)
+}
+
+func validateSafeModelFileName(fileName, expectedExt string) (string, error) {
+	clean := strings.TrimSpace(fileName)
+	if clean == "" || clean == "." || clean == ".." {
+		return "", fmt.Errorf("invalid model filename")
+	}
+	if strings.ContainsAny(clean, `/\`) || filepath.Base(clean) != clean {
+		return "", fmt.Errorf("invalid model filename: %q", fileName)
+	}
+	if !strings.HasSuffix(strings.ToLower(clean), expectedExt) {
+		return "", fmt.Errorf("model filename must end with %s", expectedExt)
+	}
+	return clean, nil
+}
+
+func resolveExistingModelFile(folderPath, cleanName string) (string, bool) {
+	for _, dir := range []string{filepath.Join(folderPath, "models"), folderPath} {
+		cand := filepath.Join(dir, cleanName)
+		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+			return cand, true
+		}
+	}
+	return "", false
+}
+
+// DeleteWhisperModel deletes a downloaded GGML Whisper model (.bin) when it is not actively running.
+func (s *SttRunnerService) DeleteWhisperModel(folderPath, modelFileName string) (dto.SttRunnerConfig, error) {
+	cleanName, err := validateSafeModelFileName(modelFileName, ".bin")
+	if err != nil {
+		return dto.SttRunnerConfig{}, err
+	}
+
+	s.mu.Lock()
+	downloading := s.downloading
+	isRunningActive := s.status.IsRunning && strings.EqualFold(strings.TrimSpace(s.status.ActiveModel), cleanName)
+	s.mu.Unlock()
+
+	if downloading {
+		return dto.SttRunnerConfig{}, fmt.Errorf("cannot delete a model while a download is in progress")
+	}
+	if isRunningActive {
+		return dto.SttRunnerConfig{}, fmt.Errorf("stop whisper-server before deleting the currently running model (%s)", cleanName)
+	}
+
+	valid, resolvedPath, _, err := s.VerifyWhisperPath(folderPath)
+	if !valid {
+		return dto.SttRunnerConfig{}, err
+	}
+
+	targetPath, ok := resolveExistingModelFile(resolvedPath, cleanName)
+	if !ok {
+		return dto.SttRunnerConfig{}, fmt.Errorf("whisper model %q not found on disk", cleanName)
+	}
+
+	if err := os.Remove(targetPath); err != nil {
+		return dto.SttRunnerConfig{}, fmt.Errorf("failed deleting %s: %w", cleanName, err)
+	}
+
+	s.appendLog(fmt.Sprintf("[System] Deleted model %s", cleanName))
+	if currentCfg := s.getConfig(); currentCfg != nil && strings.EqualFold(strings.TrimSpace(currentCfg.SttModel), cleanName) {
+		remaining := scanWhisperModels(resolvedPath)
+		nextActive := "ggml-base.bin"
+		for _, m := range remaining {
+			if m.Downloaded {
+				nextActive = m.FileName
+				break
+			}
+		}
+		currentCfg.SttModel = nextActive
+		_ = internal.SaveConfig(currentCfg)
+	}
+
 	return s.GetSttRunnerConfig(resolvedPath)
 }
 

@@ -23,3 +23,9 @@ func (h *TtsHandler) GenerateAudio(text string, sid int) (string, error) {
 
 	return base64.StdEncoding.EncodeToString(wavBytes), nil
 }
+
+func (h *TtsHandler) CancelAudio() {
+	if h.TtsService != nil {
+		h.TtsService.CancelCurrent()
+	}
+}

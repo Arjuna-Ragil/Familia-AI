@@ -27,10 +27,10 @@ var defaultPiperPresets = []dto.PiperModelPreset{
 		SizeLabel:   "~63 MB",
 	},
 	{
-		Name:        "en_GB Alba Medium (~63 MB, UK Female)",
-		FileName:    "en_GB-alba-medium.onnx",
-		DownloadURL: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alba/medium/en_GB-alba-medium.onnx",
-		ConfigURL:   "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alba/medium/en_GB-alba-medium.onnx.json",
+		Name:        "en_GB Alan Medium (~63 MB, UK Male)",
+		FileName:    "en_GB-alan-medium.onnx",
+		DownloadURL: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx",
+		ConfigURL:   "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx.json",
 		SizeLabel:   "~63 MB",
 	},
 	{
@@ -49,19 +49,19 @@ var defaultPiperPresets = []dto.PiperModelPreset{
 		SizeLabel:   "~63 MB",
 	},
 	{
+		Name:        "en_US Ryan Medium (~63 MB, US Male)",
+		FileName:    "en_US-ryan-medium.onnx",
+		DownloadURL: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx",
+		ConfigURL:   "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx.json",
+		SizeLabel:   "~63 MB",
+	},
+	{
 		Name:        "en_US LibriTTS-R Medium (~77 MB, 904 US Speakers)",
 		FileName:    "en_US-libritts_r-medium.onnx",
 		DownloadURL: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/libritts_r/medium/en_US-libritts_r-medium.onnx",
 		ConfigURL:   "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/libritts_r/medium/en_US-libritts_r-medium.onnx.json",
 		SizeLabel:   "~77 MB",
 		Note:        "904 speakers (choose via Speaker ID)",
-	},
-	{
-		Name:        "id_ID News TTS Medium (~63 MB, Indonesian)",
-		FileName:    "id_ID-news_tts-medium.onnx",
-		DownloadURL: "https://huggingface.co/rhasspy/piper-voices/resolve/main/id/id_ID/news_tts/medium/id_ID-news_tts-medium.onnx",
-		ConfigURL:   "https://huggingface.co/rhasspy/piper-voices/resolve/main/id/id_ID/news_tts/medium/id_ID-news_tts-medium.onnx.json",
-		SizeLabel:   "~63 MB",
 	},
 }
 
@@ -490,6 +490,54 @@ func (s *TtsRunnerService) DownloadPiperModel(folderPath, modelNameOrFile string
 		currentCfg.PiperPath = resolvedPath
 		_ = internal.SaveConfig(currentCfg)
 	}
+	return s.GetTtsRunnerConfig(resolvedPath)
+}
+
+// DeletePiperModel deletes a downloaded Piper voice (.onnx and companion .onnx.json) from the Piper directory.
+func (s *TtsRunnerService) DeletePiperModel(folderPath, modelFileName string) (dto.TtsRunnerConfig, error) {
+	cleanName, err := validateSafeModelFileName(modelFileName, ".onnx")
+	if err != nil {
+		return dto.TtsRunnerConfig{}, err
+	}
+
+	s.mu.Lock()
+	downloading := s.downloading
+	s.mu.Unlock()
+	if downloading {
+		return dto.TtsRunnerConfig{}, fmt.Errorf("cannot delete a voice model while a download is in progress")
+	}
+
+	valid, resolvedPath, _, err := s.VerifyPiperPath(folderPath)
+	if !valid {
+		return dto.TtsRunnerConfig{}, err
+	}
+
+	targetPath, ok := resolveExistingModelFile(resolvedPath, cleanName)
+	if !ok {
+		return dto.TtsRunnerConfig{}, fmt.Errorf("piper voice model %q not found on disk", cleanName)
+	}
+
+	if err := os.Remove(targetPath); err != nil {
+		return dto.TtsRunnerConfig{}, fmt.Errorf("failed deleting %s: %w", cleanName, err)
+	}
+	if err := os.Remove(targetPath + ".json"); err != nil && !os.IsNotExist(err) {
+		return dto.TtsRunnerConfig{}, fmt.Errorf("deleted %s, but failed removing %s.json: %w", cleanName, cleanName, err)
+	}
+
+	if currentCfg := s.getConfig(); currentCfg != nil && strings.EqualFold(strings.TrimSpace(currentCfg.TtsModel), cleanName) {
+		remaining := scanPiperModels(resolvedPath)
+		nextActive := "en_GB-cori-medium.onnx"
+		for _, m := range remaining {
+			if m.Downloaded {
+				nextActive = m.FileName
+				break
+			}
+		}
+		currentCfg.TtsModel = nextActive
+		currentCfg.TtsSid = 0
+		_ = internal.SaveConfig(currentCfg)
+	}
+
 	return s.GetTtsRunnerConfig(resolvedPath)
 }
 

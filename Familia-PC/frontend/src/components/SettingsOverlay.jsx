@@ -117,6 +117,7 @@ export default function SettingsOverlay({
     handleSttRunnerConfigChange,
     handleSelectActiveWhisperModel,
     handleDownloadWhisperModel,
+    handleDeleteWhisperModel,
     handleStartWhisper,
     handleStopWhisper,
     handleSaveTtsSettings,
@@ -133,6 +134,7 @@ export default function SettingsOverlay({
     handleTtsRunnerConfigChange,
     handleSelectActivePiperModel,
     handleDownloadPiperModel,
+    handleDeletePiperModel,
     handleTestVoice,
     quickStarting,
     quickActionMsg,
@@ -369,6 +371,7 @@ export default function SettingsOverlay({
                 onStopServer={handleStopWhisper}
                 onSelectActiveModel={handleSelectActiveWhisperModel}
                 onDownloadModel={handleDownloadWhisperModel}
+                onDeleteModel={handleDeleteWhisperModel}
               />
               <TtsRunnerSection
                 ttsProviderMode={config.ttsProviderMode}
@@ -391,6 +394,7 @@ export default function SettingsOverlay({
                 onVerifyPath={(p) => verifyAndLoadPiperFolder(p, true)}
                 onSelectActiveModel={handleSelectActivePiperModel}
                 onDownloadModel={handleDownloadPiperModel}
+                onDeleteModel={handleDeletePiperModel}
                 onTestVoice={handleTestVoice}
               />
               <NetworkSection

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -20,6 +21,9 @@ type TtsService struct {
 	followGlobalCfg bool
 	httpClient      *http.Client
 	runner          *TtsRunnerService
+	activeMu        sync.Mutex
+	activeSeq       uint64
+	activeCancel    context.CancelFunc
 }
 
 func NewTtsService(cfg *internal.Config) (*TtsService, error) {
@@ -53,10 +57,57 @@ func (s *TtsService) getRunner(cfg *internal.Config) *TtsRunnerService {
 	return NewTtsRunnerService(cfg)
 }
 
+func (s *TtsService) beginActiveTTS() (context.Context, uint64) {
+	ctx, cancel := context.WithCancel(context.Background())
+
+	s.activeMu.Lock()
+	prevCancel := s.activeCancel
+	s.activeSeq++
+	seq := s.activeSeq
+	s.activeCancel = cancel
+	s.activeMu.Unlock()
+
+	if prevCancel != nil {
+		prevCancel()
+	}
+	return ctx, seq
+}
+
+func (s *TtsService) finishActiveTTS(seq uint64) {
+	s.activeMu.Lock()
+	cancel := s.activeCancel
+	if s.activeSeq == seq {
+		s.activeCancel = nil
+	} else {
+		cancel = nil
+	}
+	s.activeMu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// CancelCurrent aborts any in-flight Piper subprocess or cloud TTS HTTP request.
+func (s *TtsService) CancelCurrent() {
+	s.activeMu.Lock()
+	cancel := s.activeCancel
+	s.activeCancel = nil
+	s.activeSeq++
+	s.activeMu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (s *TtsService) Generate(text string, sid int) ([]byte, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, fmt.Errorf("text cannot be empty")
 	}
+
+	ctx, seq := s.beginActiveTTS()
+	defer s.finishActiveTTS(seq)
 
 	cfg := s.getConfig()
 	if sid < 0 && cfg != nil {
@@ -64,12 +115,12 @@ func (s *TtsService) Generate(text string, sid int) ([]byte, error) {
 	}
 
 	if cfg.GetTtsMode() == "cloud" {
-		return s.generateCloud(cfg, text)
+		return s.generateCloud(ctx, cfg, text)
 	}
-	return s.generateLocalPiper(cfg, text, sid)
+	return s.generateLocalPiper(ctx, cfg, text, sid)
 }
 
-func (s *TtsService) generateLocalPiper(cfg *internal.Config, text string, sid int) ([]byte, error) {
+func (s *TtsService) generateLocalPiper(parentCtx context.Context, cfg *internal.Config, text string, sid int) ([]byte, error) {
 	runner := s.getRunner(cfg)
 	piperPath := ""
 	modelRef := ""
@@ -112,7 +163,10 @@ func (s *TtsService) generateLocalPiper(cfg *internal.Config, text string, sid i
 	}
 	args = append(args, "-f", tmpWavPath)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parentCtx, 45*time.Second)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, binaryPath, args...)
@@ -140,7 +194,7 @@ func (s *TtsService) generateLocalPiper(cfg *internal.Config, text string, sid i
 	return wavBytes, nil
 }
 
-func (s *TtsService) generateCloud(cfg *internal.Config, text string) ([]byte, error) {
+func (s *TtsService) generateCloud(ctx context.Context, cfg *internal.Config, text string) ([]byte, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("cloud TTS config not initialized")
 	}
@@ -200,16 +254,22 @@ func (s *TtsService) generateCloud(cfg *internal.Config, text string) ([]byte, e
 		}
 	}
 
-	return s.postJsonAudio(endpoint, payload, headers, "cloud TTS server")
+	return s.postJsonAudio(ctx, endpoint, payload, headers, "cloud TTS server")
 }
 
-func (s *TtsService) postJsonAudio(endpoint string, payload any, headers map[string]string, label string) ([]byte, error) {
+func (s *TtsService) postJsonAudio(parentCtx context.Context, endpoint string, payload any, headers map[string]string, label string) ([]byte, error) {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parentCtx, 45*time.Second)
+	defer cancel()
+
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode request: %w", err)
 	}
 
-	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewBuffer(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewBuffer(body))
 	if err != nil {
 		return nil, fmt.Errorf("failed creating request: %w", err)
 	}

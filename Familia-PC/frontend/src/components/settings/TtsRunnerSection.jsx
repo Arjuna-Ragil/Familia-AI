@@ -27,6 +27,7 @@ export default function TtsRunnerSection({
   onVerifyPath,
   onSelectActiveModel,
   onDownloadModel,
+  onDeleteModel,
   onTestVoice
 }) {
   const normalizedMode = ttsProviderMode === 'cloud' ? 'cloud' : 'local';
@@ -201,6 +202,7 @@ export default function TtsRunnerSection({
                 downloadingModel={ttsStatus.downloadingModel}
                 onSelectActiveModel={onSelectActiveModel}
                 onDownloadModel={onDownloadModel}
+                onDeleteModel={onDeleteModel}
               />
             </div>
           )}

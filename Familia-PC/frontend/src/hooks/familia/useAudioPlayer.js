@@ -8,6 +8,7 @@ export function useAudioPlayer() {
   const audioCtxRef = useRef(null);
   const analyserRef = useRef(null);
   const audioSourceRef = useRef(null);
+  const playbackSeqRef = useRef(0);
 
   const ensureAudioContext = () => {
     if (!audioCtxRef.current) {
@@ -24,6 +25,7 @@ export function useAudioPlayer() {
   const playAudio = async (text) => {
     ensureAudioContext();
     if (!audioCtxRef.current) return;
+    const seq = ++playbackSeqRef.current;
     try {
       setIsSpeaking(true);
       const savedSid = localStorage.getItem('familia_tts_sid');
@@ -32,6 +34,10 @@ export function useAudioPlayer() {
       let base64Audio = null;
       if (window.go?.handlers?.TtsHandler?.GenerateAudio) {
         base64Audio = await window.go.handlers.TtsHandler.GenerateAudio(text, isNaN(sid) ? 0 : sid);
+      }
+
+      if (seq !== playbackSeqRef.current) {
+        return;
       }
 
       if (!base64Audio) {
@@ -43,6 +49,10 @@ export function useAudioPlayer() {
       const audioCtx = audioCtxRef.current;
       const analyser = analyserRef.current;
       const buffer = await audioCtx.decodeAudioData(decodeBase64ToArrayBuffer(base64Audio));
+
+      if (seq !== playbackSeqRef.current) {
+        return;
+      }
 
       if (audioSourceRef.current) {
         audioSourceRef.current.stop();
@@ -63,24 +73,33 @@ export function useAudioPlayer() {
       gainNode.connect(analyser);
 
       source.onended = () => {
-        setIsSpeaking(false);
+        if (audioSourceRef.current === source) {
+          audioSourceRef.current = null;
+          setIsSpeaking(false);
+        }
       };
 
-      source.start();
       audioSourceRef.current = source;
+      source.start();
     } catch (e) {
-      console.error("[useAudioPlayer] Audio generation failed:", e);
-      setIsSpeaking(false);
+      if (seq === playbackSeqRef.current) {
+        console.error("[useAudioPlayer] Audio generation failed:", e);
+        setIsSpeaking(false);
+      }
     }
   };
 
   const stopAudio = () => {
+    playbackSeqRef.current += 1;
     if (audioSourceRef.current) {
       try {
         audioSourceRef.current.stop();
         audioSourceRef.current.disconnect();
       } catch (e) { }
       audioSourceRef.current = null;
+    }
+    if (window.go?.handlers?.TtsHandler?.CancelAudio) {
+      window.go.handlers.TtsHandler.CancelAudio().catch(() => {});
     }
     setIsSpeaking(false);
   };
