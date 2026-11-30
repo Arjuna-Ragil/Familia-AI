@@ -72,6 +72,20 @@ func cleanCatalogRelativePath(raw string) (string, error) {
 	return norm, nil
 }
 
+func (s *Service) listRunnableTools(sk SkillMeta) []string {
+	var tools []string
+	for _, f := range sk.Files {
+		ext := strings.ToLower(path.Ext(f))
+		stem := strings.TrimSuffix(path.Base(f), ".go")
+		if sk.Origin == "internal" && ext == ".go" && helpers.HasRegisteredTool(stem) && s.compiledToolOwner[stem] == sk.FolderName {
+			tools = append(tools, stem)
+		} else if sk.Origin == "external" && isExecutableScriptExt(ext) {
+			tools = append(tools, f)
+		}
+	}
+	return tools
+}
+
 func (s *Service) ListCatalog(rawPath string) string {
 	_ = s.Reload()
 	rel, err := cleanCatalogRelativePath(rawPath)
@@ -87,9 +101,14 @@ func (s *Service) ListCatalog(rawPath string) string {
 		var sb strings.Builder
 		sb.WriteString("Enabled skills:\n")
 		for _, sk := range enabled {
-			fmt.Fprintf(&sb, "- %s/ [%s] (%d files): %s\n", sk.FolderName, sk.Kind, len(sk.Files), sk.Description)
+			tools := s.listRunnableTools(sk)
+			if len(tools) > 0 && len(tools) <= 6 {
+				fmt.Fprintf(&sb, "- %s/ [%s] (tools: %s): %s\n", sk.FolderName, sk.Kind, strings.Join(tools, ", "), sk.Description)
+			} else {
+				fmt.Fprintf(&sb, "- %s/ [%s] (%d files): %s\n", sk.FolderName, sk.Kind, len(sk.Files), sk.Description)
+			}
 		}
-		sb.WriteString("\nCall list_catalog(\"<folder>\") to list files inside a skill, or read_catalog(\"<folder>\") for its SKILL.md.")
+		sb.WriteString("\nCall read_catalog(\"<folder>\") for parameters/SOP, or call_tool({\"name\": \"<tool_name>\", \"arguments\": {...}}) directly.")
 		return sb.String()
 	}
 
