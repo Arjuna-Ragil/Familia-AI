@@ -67,14 +67,12 @@ object WakeWordService {
             try {
                 _listeningState.value = VoiceListeningState.IDLE
 
-                // 1. Ensure Vosk Model is ready
                 val modelResult = VoskManager.initModel(context)
                 if (modelResult.isFailure) {
                     Log.e(TAG, "Cannot start WakeWordService: model failed to load")
                     return@launch
                 }
 
-                // 2. Prepare dynamic grammar recognizer
                 val grammarWords = listOf(effectiveWakeWord.lowercase().trim())
                 recognizer = VoskManager.createRecognizer(SAMPLE_RATE.toFloat(), grammarWords)
                 if (recognizer == null) {
@@ -82,7 +80,6 @@ object WakeWordService {
                     return@launch
                 }
 
-                // 3. Initialize AudioRecord
                 val minBufSize = AudioRecord.getMinBufferSize(
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
@@ -120,20 +117,17 @@ object WakeWordService {
                 val chunkDurationMs = (1024L * 1000L) / SAMPLE_RATE
 
                 // Dynamic silence threshold based on sensitivity
-                // Higher sensitivity means it triggers speech easier and allows quieter voice
                 val silenceRmsThreshold = (0.015f * (1.2f - (sensitivity * 0.4f))).coerceAtLeast(0.005f)
 
                 while (isActive) {
                     val readShorts = record.read(shortBuffer, 0, shortBuffer.size)
                     if (readShorts <= 0) continue
 
-                    // Convert short buffer to byte buffer (little endian)
                     ByteBuffer.wrap(byteBuffer).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(shortBuffer, 0, readShorts)
                     val readBytes = readShorts * 2
 
                     when (_listeningState.value) {
                         VoiceListeningState.LISTENING_WAKE_WORD -> {
-                            // If Clara is currently speaking out loud, ignore mic audio to prevent self-triggering
                             if (NativeAudioPlayer.isSpeaking.value) {
                                 recognizer?.reset()
                                 continue
@@ -190,7 +184,6 @@ object WakeWordService {
                                 recognizer?.reset()
 
                                 if (hasStartedSpeaking && recordedBytes.size > (SAMPLE_RATE * 0.5 * 2)) {
-                                    // Lock state into PROCESSING_STT so no wake words can be detected while processing
                                     _listeningState.value = VoiceListeningState.PROCESSING_STT
 
                                     val wavBytes = WavUtils.pcmToWav(recordedBytes, sampleRate = SAMPLE_RATE)
@@ -198,7 +191,6 @@ object WakeWordService {
                                         onSpeechRecognized(wavBytes)
                                     }
                                 } else {
-                                    // Idle timeout or short noise: reset and listen again
                                     _listeningState.value = VoiceListeningState.LISTENING_WAKE_WORD
                                 }
                             }

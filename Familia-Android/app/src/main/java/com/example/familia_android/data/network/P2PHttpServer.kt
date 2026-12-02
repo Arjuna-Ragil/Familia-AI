@@ -176,7 +176,7 @@ class P2PHttpServer(
             val sizeLine = readLineCrlf(input)?.substringBefore(';')?.trim() ?: break
             val chunkSize = sizeLine.toIntOrNull(16) ?: break
             if (chunkSize == 0) {
-                readLineCrlf(input) // Consume trailing CRLF
+                readLineCrlf(input)
                 break
             }
             if (out.size() + chunkSize > MAX_BODY_BYTES) return null
@@ -188,7 +188,7 @@ class P2PHttpServer(
                 offset += read
             }
             out.write(chunkBuf, 0, offset)
-            readLineCrlf(input) // Trailing CRLF after chunk
+            readLineCrlf(input)
         }
         return out.toString(Charsets.UTF_8.name())
     }

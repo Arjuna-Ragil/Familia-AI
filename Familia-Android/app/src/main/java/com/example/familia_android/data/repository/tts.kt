@@ -15,7 +15,7 @@ import java.io.FileOutputStream
 suspend fun fetchTts(
     text: String,
     audioDir: File,
-    baseServerUrl: String = "http://100.111.195.90:8089",
+    baseServerUrl: String = "http://localhost:8089",
     sid: Int = 0
 ): File? = withContext(Dispatchers.IO) {
     try {

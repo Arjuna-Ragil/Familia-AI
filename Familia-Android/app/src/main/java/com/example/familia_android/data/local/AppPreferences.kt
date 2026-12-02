@@ -201,10 +201,10 @@ class AppPreferences(context: Context) {
         private const val KEY_PERSONA_ROLE = "persona_role"
         private const val KEY_PERSONA_GUIDELINES = "persona_guidelines"
 
-        // Default Familia Server URL on Tailscale port 8089
-        const val DEFAULT_BASE_SERVER_URL = "http://100.111.195.90:8089"
-        const val DEFAULT_SEARCH_SERVER_URL = "http://100.111.195.90:8090"
-        const val DEFAULT_LLM_SERVER_URL = "http://100.111.195.90:8080/v1/chat/completions"
+        // Default Familia Server URL
+        const val DEFAULT_BASE_SERVER_URL = "http://localhost:8089"
+        const val DEFAULT_SEARCH_SERVER_URL = "http://localhost:8090"
+        const val DEFAULT_LLM_SERVER_URL = "http://localhost:8080/v1/chat/completions"
         const val DEFAULT_3D_MODEL = "asset:default.vrm"
         const val DEFAULT_2D_IMAGE = "asset:default.png"
         const val DEFAULT_PNG_IDLE_BRIGHTNESS = 0.45f

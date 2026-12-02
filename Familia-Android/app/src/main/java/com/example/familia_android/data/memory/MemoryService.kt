@@ -1,7 +1,7 @@
 package com.example.familia_android.data.memory
 
 import android.util.Log
-import com.example.familia_android.data.ai.LlamaEngine
+import com.example.familia_android.data.ai.LlmEngine
 import com.example.familia_android.data.local.AppPreferences
 import com.example.familia_android.data.model.CloudModelPreset
 import com.example.familia_android.data.model.LlmRunnerMode
@@ -17,36 +17,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-@Serializable
-data class PendingExchange(
-    val user: String,
-    val assistant: String,
-    val timestamp: Long
-)
-
-@Serializable
-data class PendingSession(
-    val sessionId: String,
-    val createdAt: Long,
-    val turns: List<PendingExchange> = emptyList()
-)
-
-data class DistillationOutput(
-    val dailyNote: String = "",
-    val topicUpdates: Map<String, String> = emptyMap(),
-    val profileContent: String = ""
-)
 
 object MemoryService {
 
@@ -55,8 +31,6 @@ object MemoryService {
     private const val LOCAL_MODEL_READY_DELAY_MS = 5_000L
     private const val IDLE_DISTILL_DELAY_MS = 20_000L
     private const val USER_CHAT_COOLDOWN_MS = 25_000L
-    private const val MIN_TURNS_FOR_DISTILL = 2
-    private const val MIN_USER_CHARS_FOR_DISTILL = 40
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -136,38 +110,29 @@ object MemoryService {
         if (activeDistillJob?.isActive == true) {
             Log.i(TAG, "Interrupting background distillation in favor of user chat")
             activeDistillJob?.cancel()
-            LlamaEngine.interruptBackgroundWork()
+            LlmEngine.interruptBackgroundWork()
         }
     }
 
     fun scheduleLaunchDistill() {
-        val appScope = scope ?: return
-        launchTriggerJob?.cancel()
-        launchTriggerJob = appScope.launch(Dispatchers.IO) {
-            delay(LAUNCH_DELAY_MS)
-            if (isActive && canAutoDistill()) {
-                runDistillation(includeActive = false, ignoreCooldown = false)
-            }
-        }
+        launchTriggerJob = scheduleAutoDistill(launchTriggerJob, LAUNCH_DELAY_MS)
     }
 
     fun notifyLocalModelReady() {
-        val appScope = scope ?: return
-        localReadyTriggerJob?.cancel()
-        localReadyTriggerJob = appScope.launch(Dispatchers.IO) {
-            delay(LOCAL_MODEL_READY_DELAY_MS)
-            if (isActive && canAutoDistill()) {
-                runDistillation(includeActive = false, ignoreCooldown = false)
-            }
-        }
+        localReadyTriggerJob = scheduleAutoDistill(localReadyTriggerJob, LOCAL_MODEL_READY_DELAY_MS)
     }
 
     fun scheduleIdleDistill() {
-        val appScope = scope ?: return
         idleTriggerJob?.cancel()
         if (!canAutoDistill()) return
-        idleTriggerJob = appScope.launch(Dispatchers.IO) {
-            delay(IDLE_DISTILL_DELAY_MS)
+        idleTriggerJob = scheduleAutoDistill(null, IDLE_DISTILL_DELAY_MS)
+    }
+
+    private fun scheduleAutoDistill(previousJob: Job?, delayMs: Long): Job? {
+        val appScope = scope ?: return null
+        previousJob?.cancel()
+        return appScope.launch(Dispatchers.IO) {
+            delay(delayMs)
             if (isActive && canAutoDistill()) {
                 runDistillation(includeActive = false, ignoreCooldown = false)
             }
@@ -178,11 +143,11 @@ object MemoryService {
         val appScope = scope ?: return
         val localPrefs = prefs ?: return
         if (!localPrefs.enableLocalMemory) {
-            onComplete("Enable Local Memory terlebih dahulu.")
+            onComplete("Please enable Local Memory first.")
             return
         }
         if (isBusyProvider()) {
-            onComplete("Tunggu AI selesai merespons atau suara selesai diproses.")
+            onComplete("Please wait until the AI finishes responding or voice processing completes.")
             return
         }
 
@@ -210,11 +175,11 @@ object MemoryService {
         if (!localPrefs.enableLocalMemory || !localPrefs.autoSummarizeBackground) return
         val repo = MemoryStore.repo() ?: return
 
-        val compactUser = sanitizeTurnText(
+        val compactUser = MemoryDistiller.sanitizeTurnText(
             raw = userPrompt,
             hasImageAttachment = hasImageAttachment
         )
-        val compactAssistant = sanitizeTurnText(assistantResponse, hasImageAttachment = false)
+        val compactAssistant = MemoryDistiller.sanitizeTurnText(assistantResponse, hasImageAttachment = false)
         if (compactUser.isBlank() && compactAssistant.isBlank()) return
 
         synchronized(sessionLock) {
@@ -241,57 +206,11 @@ object MemoryService {
         refreshSnapshot()
     }
 
-    fun sanitizeTurnText(raw: String, hasImageAttachment: Boolean): String {
-        val trimmed = raw.trim()
-            .replace(Regex("""\[Attached Document:[^\]]*\][\s\S]*?(?=\n\n|$)"""), "[Attached Document]")
-        val base = if (trimmed.length > 1500) {
-            trimmed.take(1500) + "... [truncated]"
-        } else {
-            trimmed
-        }
-        return if (hasImageAttachment && !base.contains("[Attached Image")) {
-            "[Attached Image] $base".trim()
-        } else {
-            base
-        }
-    }
+    fun shouldSkipShortSession(session: PendingSession): Boolean =
+        MemoryDistiller.shouldSkipShortSession(session)
 
-    fun shouldSkipShortSession(session: PendingSession): Boolean {
-        if (session.turns.size < MIN_TURNS_FOR_DISTILL) return true
-        val totalUserChars = session.turns.sumOf { it.user.trim().length }
-        return totalUserChars < MIN_USER_CHARS_FOR_DISTILL
-    }
-
-    fun parseDistillationOutput(raw: String): DistillationOutput? {
-        val cleaned = raw
-            .replace(Regex("(?is)<think>.*?</think>"), "")
-            .replace(Regex("(?is)<\\|thought\\|>.*?<\\|thought\\|>"), "")
-            .trim()
-
-        val startIdx = cleaned.indexOf('{')
-        val endIdx = cleaned.lastIndexOf('}')
-        if (startIdx < 0 || endIdx <= startIdx) return null
-        val jsonSlice = cleaned.substring(startIdx, endIdx + 1)
-
-        return runCatching {
-            val root = json.decodeFromString<JsonObject>(jsonSlice)
-            val dailyNote = root["daily_note"]?.jsonPrimitive?.content?.trim().orEmpty()
-            val profileContent = root["profile_content"]?.jsonPrimitive?.content?.trim().orEmpty()
-            val topicUpdates = mutableMapOf<String, String>()
-            val topicsObj = runCatching { root["topic_updates"]?.jsonObject }.getOrNull()
-            topicsObj?.forEach { (key, element) ->
-                val text = runCatching { element.jsonPrimitive.content.trim() }.getOrDefault("")
-                if (key.isNotBlank() && text.isNotBlank()) {
-                    topicUpdates[key] = text
-                }
-            }
-            DistillationOutput(
-                dailyNote = dailyNote,
-                topicUpdates = topicUpdates,
-                profileContent = profileContent
-            )
-        }.getOrNull()
-    }
+    fun parseDistillationOutput(raw: String): DistillationOutput? =
+        MemoryDistiller.parseDistillationOutput(raw)
 
     private fun canAutoDistill(): Boolean {
         val localPrefs = prefs ?: return false
@@ -310,9 +229,9 @@ object MemoryService {
         includeActive: Boolean,
         ignoreCooldown: Boolean
     ): String {
-        val repo = MemoryStore.repo() ?: return "Workspace belum diinisialisasi."
+        val repo = MemoryStore.repo() ?: return "Workspace is not initialized yet."
         if (isUserCurrentlyBusy(ignoreCooldown)) {
-            return "Ditunda karena pengguna sedang aktif."
+            return "Postponed while user is active."
         }
 
         return distillMutex.withLock {
@@ -322,7 +241,7 @@ object MemoryService {
             )
             if (pendingFiles.isEmpty()) {
                 refreshSnapshot()
-                return@withLock "Tidak ada sesi pending untuk dirangkum."
+                return@withLock "No pending sessions to summarize."
             }
 
             _isDistilling.value = true
@@ -333,22 +252,22 @@ object MemoryService {
             try {
                 for (file in pendingFiles) {
                     if (isUserCurrentlyBusy(ignoreCooldown)) {
-                        return@withLock "Distilasi dijeda karena aktivitas pengguna."
+                        return@withLock "Summarization paused due to user activity."
                     }
 
                     val session = runCatching {
                         json.decodeFromString<PendingSession>(file.readText(Charsets.UTF_8))
                     }.getOrNull()
 
-                    if (session == null || shouldSkipShortSession(session)) {
+                    if (session == null || MemoryDistiller.shouldSkipShortSession(session)) {
                         runCatching { file.delete() }
                         skippedCount++
                         continue
                     }
 
-                    val prompt = buildDistillationPrompt(session, repo)
-                    val systemPrompt = buildDistillationSystemPrompt()
-                    val llmResult = LlamaEngine.generateBackgroundSummary(
+                    val prompt = MemoryDistiller.buildDistillationPrompt(session, repo)
+                    val systemPrompt = MemoryDistiller.buildDistillationSystemPrompt()
+                    val llmResult = LlmEngine.generateBackgroundSummary(
                         prompt = prompt,
                         systemPrompt = systemPrompt,
                         runnerMode = runnerModeProvider(),
@@ -357,15 +276,15 @@ object MemoryService {
 
                     val rawResponse = llmResult.getOrElse { err ->
                         if (err is CancellationException) throw err
-                        val errMsg = err.message ?: "Gagal merangkum sesi"
+                        val errMsg = err.message ?: "Failed to summarize session"
                         _lastDistillError.value = errMsg
                         Log.w(TAG, "Distillation failed for ${file.name}: $errMsg")
-                        return@withLock "Gagal merangkum: $errMsg"
+                        return@withLock "Summarization failed: $errMsg"
                     }
 
-                    val parsed = parseDistillationOutput(rawResponse)
+                    val parsed = MemoryDistiller.parseDistillationOutput(rawResponse)
                     if (parsed == null) {
-                        val errMsg = "Output distilasi bukan JSON valid"
+                        val errMsg = "Distillation output is not valid JSON"
                         _lastDistillError.value = errMsg
                         Log.w(TAG, "$errMsg: ${rawResponse.take(200)}")
                         return@withLock errMsg
@@ -385,9 +304,9 @@ object MemoryService {
                 _lastDistillError.value = null
                 refreshSnapshot()
                 when {
-                    distilledCount > 0 -> "Berhasil merangkum $distilledCount sesi ke memori."
-                    skippedCount > 0 -> "$skippedCount sesi singkat dilewati (0 token)."
-                    else -> "Selesai."
+                    distilledCount > 0 -> "Summarized $distilledCount session(s) into memory."
+                    skippedCount > 0 -> "Skipped $skippedCount short session(s) (0 tokens)."
+                    else -> "Done."
                 }
             } catch (e: CancellationException) {
                 Log.i(TAG, "Background distillation cancelled; pending files preserved.")
@@ -405,48 +324,5 @@ object MemoryService {
         random.nextBytes(bytes)
         val hex = bytes.joinToString("") { "%02x".format(it) }
         return "session_${stamp}_$hex.json"
-    }
-
-    private fun buildDistillationSystemPrompt(): String {
-        return """
-You are a background memory distiller. Extract ONLY meaningful long-term facts, ongoing project context, daily notes, or communication style preferences from the conversation transcript.
-Respond ONLY with a single valid JSON object matching this schema:
-{
-  "daily_note": "string (optional brief summary for today's log, or empty string)",
-  "topic_updates": {
-    "topic-slug": "string (concise markdown facts for that topic)"
-  },
-  "profile_content": "string (optional updated communication style profile, max 1500 chars, or empty string)"
-}
-
-STRICT RULES:
-1. For "profile_content": ONLY record how the user communicates and prefers responses (e.g., mixed Indonesian-English, prefers short direct answers, coding habits). NEVER copy persona/bio from Settings and NEVER invent psychological traits. Leave empty "" if nothing new about communication style was observed.
-2. For "topic_updates": put project facts, decisions, preferences, and domain info here. Reuse existing topic slugs whenever relevant to avoid duplicate files.
-3. If the chat is purely casual small talk or greetings with nothing important to remember, return empty values: {"daily_note": "", "topic_updates": {}, "profile_content": ""}.
-        """.trimIndent()
-    }
-
-    private fun buildDistillationPrompt(session: PendingSession, repo: LocalMemoryRepository): String {
-        val existingTopics = repo.listTopicSlugs()
-        val existingProfile = if (repo.profileFile.exists()) {
-            repo.profileFile.readText(Charsets.UTF_8).trim().take(LocalMemoryRepository.MAX_PROFILE_CHARS)
-        } else {
-            ""
-        }
-        return buildString {
-            if (existingTopics.isNotEmpty()) {
-                appendLine("Existing topic slugs (reuse when relevant): ${existingTopics.joinToString(", ")}")
-            }
-            if (existingProfile.isNotBlank()) {
-                appendLine("Current profile.md:")
-                appendLine(existingProfile)
-            }
-            appendLine("--- TRANSCRIPT ---")
-            session.turns.forEachIndexed { idx, turn ->
-                appendLine("[Turn ${idx + 1}]")
-                appendLine("User: ${turn.user}")
-                appendLine("Assistant: ${turn.assistant}")
-            }
-        }.trim()
     }
 }

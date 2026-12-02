@@ -108,7 +108,7 @@ fun CameraCaptureOverlay(
                     imageCapture = capture
                 } catch (e: Exception) {
                     Log.e("CameraCaptureOverlay", "Camera bind failed: ${e.message}", e)
-                    onError("Gagal membuka kamera: ${e.message}")
+                    onError("Failed to open camera: ${e.message}")
                 }
             }, ContextCompat.getMainExecutor(context))
         }
@@ -140,14 +140,14 @@ fun CameraCaptureOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Izin kamera belum aktif",
+                    text = "Camera permission is not granted",
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Izinkan akses kamera untuk memotret langsung, atau pilih foto dari Galeri.",
+                    text = "Allow camera access to take photos directly, or select photos from the Gallery.",
                     color = Color(0xFFCBD5E1),
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center
@@ -159,13 +159,13 @@ fun CameraCaptureOverlay(
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Izinkan Kamera", color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold)
+                        Text("Allow Camera", color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
                         onClick = onGalleryClick,
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Buka Galeri", color = Color.White)
+                        Text("Open Gallery", color = Color.White)
                     }
                 }
             }
@@ -190,7 +190,7 @@ fun CameraCaptureOverlay(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Tutup kamera",
+                    contentDescription = "Close camera",
                     tint = Color.White
                 )
             }
@@ -203,7 +203,7 @@ fun CameraCaptureOverlay(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = if (useFrontCamera) "Kamera Depan" else "Kamera Belakang",
+                        text = if (useFrontCamera) "Front Camera" else "Back Camera",
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -233,7 +233,7 @@ fun CameraCaptureOverlay(
             ) {
                 Icon(
                     imageVector = Icons.Filled.PhotoLibrary,
-                    contentDescription = "Buka Galeri",
+                    contentDescription = "Open Gallery",
                     tint = Color.White,
                     modifier = Modifier.size(24.dp)
                 )
@@ -265,7 +265,7 @@ fun CameraCaptureOverlay(
                                 override fun onError(exception: ImageCaptureException) {
                                     isCapturing = false
                                     runCatching { outputFile.delete() }
-                                    onError("Gagal mengambil foto: ${exception.message}")
+                                    onError("Failed to capture photo: ${exception.message}")
                                 }
                             }
                         )
@@ -293,7 +293,7 @@ fun CameraCaptureOverlay(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Cameraswitch,
-                    contentDescription = "Ganti Kamera",
+                    contentDescription = "Switch Camera",
                     tint = if (hasCameraPermission) Color.White else Color.White.copy(alpha = 0.4f),
                     modifier = Modifier.size(24.dp)
                 )

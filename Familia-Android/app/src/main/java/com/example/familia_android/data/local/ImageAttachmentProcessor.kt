@@ -83,10 +83,10 @@ object ImageAttachmentProcessor {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: throw IllegalStateException("Tidak dapat membuka gambar dari galeri")
+            } ?: throw IllegalStateException("Can't open image in gallery")
 
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw IllegalArgumentException("File gambar tidak valid")
+                throw IllegalArgumentException("Picture format is not valid")
             }
 
             val decodeOpts = BitmapFactory.Options().apply {
@@ -94,7 +94,7 @@ object ImageAttachmentProcessor {
             }
             val sampled = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: throw IllegalStateException("Gagal membaca bitmap gambar")
+            } ?: throw IllegalStateException("Failed to read image bitmap")
 
             finalizeBitmap(context, sampled, orientation, maxEdgePx, jpegQuality)
         }
@@ -110,7 +110,7 @@ object ImageAttachmentProcessor {
         try {
             runCatching {
                 if (!file.exists()) {
-                    throw IllegalStateException("File kamera tidak ditemukan")
+                    throw IllegalStateException("Camera file isn't found")
                 }
                 val orientation = ExifInterface(file.absolutePath).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
@@ -119,14 +119,14 @@ object ImageAttachmentProcessor {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.absolutePath, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                    throw IllegalArgumentException("Foto hasil kamera tidak valid")
+                    throw IllegalArgumentException("Camera photo format is not valid")
                 }
 
                 val decodeOpts = BitmapFactory.Options().apply {
                     inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxEdgePx)
                 }
                 val sampled = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
-                    ?: throw IllegalStateException("Gagal memproses foto kamera")
+                    ?: throw IllegalStateException("Can't process camera photo")
 
                 finalizeBitmap(context, sampled, orientation, maxEdgePx, jpegQuality)
             }

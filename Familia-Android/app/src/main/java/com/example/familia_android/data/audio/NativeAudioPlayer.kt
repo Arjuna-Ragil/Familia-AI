@@ -124,10 +124,7 @@ object NativeAudioPlayer {
         mediaPlayer = null
     }
 
-    /**
-     * Parses 16-bit PCM WAV data and computes a normalized [0.0..1.0] RMS amplitude envelope
-     * at [windowMs] intervals for crash-free, hardware-independent 3D mouth lip-sync.
-     */
+    // Parses 16-bit PCM WAV data and computes a normalized [0.0..1.0] RMS amplitude envelope
     private fun extractWavAmplitudeEnvelope(wavFile: File, windowMs: Int = 33): FloatArray {
         return try {
             val bytes = wavFile.readBytes()
@@ -139,11 +136,9 @@ object NativeAudioPlayer {
             val bitsPerSample = headerBuf.getShort(34).toInt()
 
             if (bitsPerSample != 16) {
-                // Fallback synthetic oscillation if non-16-bit WAV
                 return FloatArray(120) { i -> if (i % 4 < 2) 0.55f else 0.15f }
             }
 
-            // Find "data" chunk offset
             var dataOffset = 44
             for (i in 12..(bytes.size - 8).coerceAtMost(256)) {
                 if (bytes[i] == 'd'.code.toByte() &&
@@ -177,7 +172,6 @@ object NativeAudioPlayer {
                     pos += 2
                 }
                 val rms = if (count > 0) sqrt(sumSquares / count).toFloat() else 0f
-                // Scale RMS sensitivity for anime mouth open morph target ('aa')
                 envelope[w] = (rms * 4.2f).coerceIn(0f, 1f)
             }
             envelope

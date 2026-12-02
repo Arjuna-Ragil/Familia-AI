@@ -12,82 +12,50 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-data class Model3dItem(
-    val id: String,          // e.g. "asset:default.vrm" or "file:/path/to/model.vrm"
-    val displayName: String, // e.g. "default.vrm"
-    val isBuiltIn: Boolean
-)
-
-data class Image2dItem(
-    val id: String,          // e.g. "asset:default.png" or "file:/path/to/png-tuber.png"
-    val displayName: String, // e.g. "default" or "png-tuber"
-    val isBuiltIn: Boolean
-)
-
-data class GgufModelInfo(
-    val filePath: String,
-    val fileName: String,
-    val sizeMb: Long,
-    val isValidGguf: Boolean,
-    val version: Int = 0,
-    val tensorCount: Long = 0,
-    val architecture: String = "llama",
-    val modelName: String = ""
-)
-
 object ModelFileManager {
 
-    val defaultFallbackModel = "default.vrm"
+    const val defaultFallbackModel = "default.vrm"
     const val defaultFallback2dImage = "default.png"
+
+    private const val DIR_3D_MODELS = "models/3d"
+    private const val DIR_2D_IMAGES = "models/images"
+    private const val DIR_LLM_MODELS = "models/llm"
+    private const val GLTF_MAGIC = 0x46546C67 // "glTF"
+    private const val MIN_LLM_SIZE_BYTES = 1024L * 1024L
+
     private val supported2dExtensions = listOf(".png", ".jpg", ".jpeg", ".webp")
+    private val supported3dExtensions = listOf(".vrm", ".glb")
+    private val supportedLlmExtensions = listOf(".litertlm", ".task")
 
     fun isSupported2dImageFile(fileName: String): Boolean {
         return supported2dExtensions.any { fileName.endsWith(it, ignoreCase = true) }
     }
 
+    fun isSupported3dModelFile(fileName: String): Boolean {
+        return supported3dExtensions.any { fileName.endsWith(it, ignoreCase = true) }
+    }
+
+    fun isSupportedLlmFile(fileName: String): Boolean {
+        if (fileName.contains("_cache", ignoreCase = true)) return false
+        return supportedLlmExtensions.any { fileName.endsWith(it, ignoreCase = true) }
+    }
+
     fun clean2dDisplayName(fileName: String): String {
-        return fileName
-            .replace(Regex("\\.(png|jpe?g|webp)$", RegexOption.IGNORE_CASE), "")
-            .replace("_", " ")
-            .trim()
-            .ifBlank { fileName }
+        return cleanDisplayName(fileName, Regex("\\.(png|jpe?g|webp)$", RegexOption.IGNORE_CASE))
     }
 
     fun cleanModelDisplayName(fileName: String): String {
-        return fileName
+        val cleaned = fileName
             .replace(Regex("\\.(vrm|glb|wrl|zip)+$", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("\\.(vrm|glb)+$", RegexOption.IGNORE_CASE), "")
-            .replace("_", " ")
-            .trim()
-            .ifBlank { fileName }
+        return cleanDisplayName(cleaned, Regex("\\.(vrm|glb)+$", RegexOption.IGNORE_CASE))
     }
 
-    fun get3dModelsDir(context: Context): File {
-        val dir = File(context.filesDir, "models/3d")
-        if (!dir.exists()) dir.mkdirs()
-        // Also ensure external app-specific folder exists for USB / File Manager copy-paste
-        context.getExternalFilesDir("models/3d")?.mkdirs()
-        return dir
-    }
-
-    fun getLlmModelsDir(context: Context): File {
-        val dir = File(context.filesDir, "models/llm")
-        if (!dir.exists()) dir.mkdirs()
-        context.getExternalFilesDir("models/llm")?.mkdirs()
-        return dir
-    }
-
-    fun get2dImagesDir(context: Context): File {
-        val dir = File(context.filesDir, "models/images")
-        if (!dir.exists()) dir.mkdirs()
-        context.getExternalFilesDir("models/images")?.mkdirs()
-        return dir
-    }
+    fun get3dModelsDir(context: Context): File = ensureSubDir(context, DIR_3D_MODELS)
+    fun get2dImagesDir(context: Context): File = ensureSubDir(context, DIR_2D_IMAGES)
+    fun getLlmModelsDir(context: Context): File = ensureSubDir(context, DIR_LLM_MODELS)
 
     fun resolve2dImageList(importedItems: List<Image2dItem>): List<Image2dItem> {
-        if (importedItems.isNotEmpty()) {
-            return importedItems
-        }
+        if (importedItems.isNotEmpty()) return importedItems
         return listOf(
             Image2dItem(
                 id = "asset:$defaultFallback2dImage",
@@ -98,110 +66,27 @@ object ModelFileManager {
     }
 
     fun listAvailable2dImages(context: Context): List<Image2dItem> {
-        val importedItems = mutableListOf<Image2dItem>()
-        val seenPaths = mutableSetOf<String>()
-
-        val dirs = listOfNotNull(
-            get2dImagesDir(context),
-            context.getExternalFilesDir("models/images")
-        )
-
-        for (dir in dirs) {
-            dir.listFiles()
-                ?.filter { it.isFile && isSupported2dImageFile(it.name) }
-                ?.sortedBy { it.name.lowercase() }
-                ?.forEach { file ->
-                    if (seenPaths.add(file.absolutePath)) {
-                        importedItems.add(
-                            Image2dItem(
-                                id = "file:${file.absolutePath}",
-                                displayName = clean2dDisplayName(file.name),
-                                isBuiltIn = false
-                            )
-                        )
-                    }
-                }
-        }
-
-        return resolve2dImageList(importedItems)
-    }
-
-    fun delete2dImage(item: Image2dItem): Boolean {
-        if (item.isBuiltIn) return false
-        val path = item.id.removePrefix("file:")
-        val file = File(path)
-        return try {
-            if (file.exists()) file.delete() else false
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    suspend fun import2dImageFromUri(context: Context, uri: Uri): Result<Image2dItem> =
-        withContext(Dispatchers.IO) {
-            try {
-                val rawName = queryDisplayName(context, uri) ?: "avatar_${System.currentTimeMillis()}.png"
-                val safeName = sanitizeFileName(rawName).let {
-                    if (!isSupported2dImageFile(it)) "$it.png" else it
-                }
-
-                val targetFile = File(get2dImagesDir(context), safeName)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(targetFile).use { output ->
-                        input.copyTo(output)
-                    }
-                } ?: return@withContext Result.failure(IllegalStateException("Tidak dapat membuka gambar dari penyimpanan HP"))
-
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(targetFile.absolutePath, bounds)
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                    targetFile.delete()
-                    return@withContext Result.failure(
-                        IllegalArgumentException("File '$safeName' bukan gambar 2D (.png / .jpg / .webp) yang valid.")
-                    )
-                }
-
-                Result.success(
-                    Image2dItem(
-                        id = "file:${targetFile.absolutePath}",
-                        displayName = clean2dDisplayName(targetFile.name),
-                        isBuiltIn = false
-                    )
+        val imported = scanUniqueFiles(context, DIR_2D_IMAGES) { isSupported2dImageFile(it.name) }
+            .map { file ->
+                Image2dItem(
+                    id = "file:${file.absolutePath}",
+                    displayName = clean2dDisplayName(file.name),
+                    isBuiltIn = false
                 )
-            } catch (e: Exception) {
-                Result.failure(e)
             }
-        }
+        return resolve2dImageList(imported)
+    }
 
     fun listAvailable3dModels(context: Context): List<Model3dItem> {
-        val importedItems = mutableListOf<Model3dItem>()
-        val seenPaths = mutableSetOf<String>()
-
-        val dirs = listOfNotNull(
-            get3dModelsDir(context),
-            context.getExternalFilesDir("models/3d")
-        )
-
-        for (dir in dirs) {
-            dir.listFiles()
-                ?.filter { it.isFile && (it.name.endsWith(".vrm", true) || it.name.endsWith(".glb", true)) }
-                ?.sortedBy { it.name.lowercase() }
-                ?.forEach { file ->
-                    if (seenPaths.add(file.absolutePath)) {
-                        importedItems.add(
-                            Model3dItem(
-                                id = "file:${file.absolutePath}",
-                                displayName = cleanModelDisplayName(file.name),
-                                isBuiltIn = false
-                            )
-                        )
-                    }
-                }
-        }
-
-        if (importedItems.isNotEmpty()) {
-            return importedItems
-        }
+        val imported = scanUniqueFiles(context, DIR_3D_MODELS) { isSupported3dModelFile(it.name) }
+            .map { file ->
+                Model3dItem(
+                    id = "file:${file.absolutePath}",
+                    displayName = cleanModelDisplayName(file.name),
+                    isBuiltIn = false
+                )
+            }
+        if (imported.isNotEmpty()) return imported
 
         return listOf(
             Model3dItem(
@@ -212,23 +97,13 @@ object ModelFileManager {
         )
     }
 
-    fun delete3dModel(item: Model3dItem): Boolean {
-        if (item.isBuiltIn) return false
-        val path = item.id.removePrefix("file:")
-        val file = File(path)
-        return try {
-            if (file.exists()) file.delete() else false
-        } catch (_: Exception) {
-            false
-        }
+    fun listAvailableGgufModels(context: Context): List<GgufModelInfo> {
+        return scanUniqueFiles(context, DIR_LLM_MODELS) { isSupportedLlmFile(it.name) }
+            .map(::inspectGgufFile)
     }
 
-    private val supportedLlmExtensions = listOf(".litertlm", ".task")
-
-    fun isSupportedLlmFile(fileName: String): Boolean {
-        if (fileName.contains("_cache", ignoreCase = true)) return false
-        return supportedLlmExtensions.any { fileName.endsWith(it, ignoreCase = true) }
-    }
+    fun delete2dImage(item: Image2dItem): Boolean = deleteManagedFile(item.isBuiltIn, item.id)
+    fun delete3dModel(item: Model3dItem): Boolean = deleteManagedFile(item.isBuiltIn, item.id)
 
     fun deleteLlmModel(filePath: String): Boolean {
         val file = File(filePath)
@@ -239,7 +114,7 @@ object ModelFileManager {
         } catch (_: Exception) {
             false
         }
-        // Also clean up any LiteRT-LM generated cache files associated with this model
+        // Clean up any LiteRT-LM generated cache files associated with this model
         if (deleted && parent != null && parent.exists()) {
             parent.listFiles()?.forEach { candidate ->
                 if (candidate.isFile && candidate.name.startsWith("${baseName}_") && candidate.name.endsWith(".bin", ignoreCase = true)) {
@@ -250,110 +125,79 @@ object ModelFileManager {
         return deleted
     }
 
-    fun listAvailableGgufModels(context: Context): List<GgufModelInfo> {
-        val models = mutableListOf<GgufModelInfo>()
-        val seenPaths = mutableSetOf<String>()
-
-        val dirs = listOfNotNull(
-            getLlmModelsDir(context),
-            context.getExternalFilesDir("models/llm")
+    suspend fun import2dImageFromUri(context: Context, uri: Uri): Result<Image2dItem> =
+        importUriToSubDir(
+            context = context,
+            uri = uri,
+            subDir = DIR_2D_IMAGES,
+            fallbackName = "avatar_${System.currentTimeMillis()}.png",
+            normalizeExtension = { name -> if (!isSupported2dImageFile(name)) "$name.png" else name },
+            bufferSize = 8 * 1024,
+            validateAndBuild = { targetFile ->
+                if (!isValidImageFile(targetFile)) {
+                    Result.failure(
+                        IllegalArgumentException("File '${targetFile.name}' is not a valid 2D image (.png / .jpg / .webp).")
+                    )
+                } else {
+                    Result.success(
+                        Image2dItem(
+                            id = "file:${targetFile.absolutePath}",
+                            displayName = clean2dDisplayName(targetFile.name),
+                            isBuiltIn = false
+                        )
+                    )
+                }
+            }
         )
 
-        for (dir in dirs) {
-            dir.listFiles()
-                ?.filter { it.isFile && isSupportedLlmFile(it.name) }
-                ?.sortedBy { it.name.lowercase() }
-                ?.forEach { file ->
-                    if (seenPaths.add(file.absolutePath)) {
-                        models.add(inspectGgufFile(file))
-                    }
-                }
-        }
-        return models
-    }
-
     suspend fun import3dModelFromUri(context: Context, uri: Uri): Result<Model3dItem> =
-        withContext(Dispatchers.IO) {
-            try {
-                val rawName = queryDisplayName(context, uri) ?: "custom_model_${System.currentTimeMillis()}.vrm"
-                val safeName = sanitizeFileName(rawName).let {
-                    if (!it.endsWith(".vrm", true) && !it.endsWith(".glb", true)) "$it.vrm" else it
-                }
-
-                val targetFile = File(get3dModelsDir(context), safeName)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(targetFile).use { output ->
-                        input.copyTo(output)
-                    }
-                } ?: return@withContext Result.failure(IllegalStateException("Tidak dapat membuka file dari penyimpanan HP"))
-
-                // Validate GLB/VRM header ("glTF" = 0x46546C67)
+        importUriToSubDir(
+            context = context,
+            uri = uri,
+            subDir = DIR_3D_MODELS,
+            fallbackName = "custom_model_${System.currentTimeMillis()}.vrm",
+            normalizeExtension = { name -> if (!isSupported3dModelFile(name)) "$name.vrm" else name },
+            bufferSize = 8 * 1024,
+            validateAndBuild = { targetFile ->
                 if (!isValidGlbOrVrm(targetFile)) {
-                    targetFile.delete()
-                    return@withContext Result.failure(
-                        IllegalArgumentException("File '$safeName' bukan format 3D .vrm atau .glb yang valid.")
+                    Result.failure(
+                        IllegalArgumentException("File '${targetFile.name}' is not a valid 3D model (.vrm / .glb).")
+                    )
+                } else {
+                    Result.success(
+                        Model3dItem(
+                            id = "file:${targetFile.absolutePath}",
+                            displayName = cleanModelDisplayName(targetFile.name),
+                            isBuiltIn = false
+                        )
                     )
                 }
-
-                Result.success(
-                    Model3dItem(
-                        id = "file:${targetFile.absolutePath}",
-                        displayName = cleanModelDisplayName(targetFile.name),
-                        isBuiltIn = false
-                    )
-                )
-            } catch (e: Exception) {
-                Result.failure(e)
             }
-        }
+        )
 
     suspend fun importGgufModelFromUri(context: Context, uri: Uri): Result<GgufModelInfo> =
-        withContext(Dispatchers.IO) {
-            try {
-                val rawName = queryDisplayName(context, uri) ?: "model_${System.currentTimeMillis()}.litertlm"
-                val safeName = sanitizeFileName(rawName).let {
-                    if (!isSupportedLlmFile(it)) "$it.litertlm" else it
-                }
-
-                val targetFile = File(getLlmModelsDir(context), safeName)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(targetFile).use { output ->
-                        input.copyTo(output, bufferSize = 64 * 1024)
-                    }
-                } ?: return@withContext Result.failure(IllegalStateException("Tidak dapat membuka file model LiteRT-LM dari penyimpanan HP"))
-
+        importUriToSubDir(
+            context = context,
+            uri = uri,
+            subDir = DIR_LLM_MODELS,
+            fallbackName = "model_${System.currentTimeMillis()}.litertlm",
+            normalizeExtension = { name -> if (!isSupportedLlmFile(name)) "$name.litertlm" else name },
+            bufferSize = 64 * 1024,
+            validateAndBuild = { targetFile ->
                 val info = inspectGgufFile(targetFile)
                 if (!info.isValidGguf) {
-                    targetFile.delete()
-                    return@withContext Result.failure(
-                        IllegalArgumentException("File '$safeName' bukan file model LiteRT-LM (.litertlm / .task / .bin) yang valid.")
+                    Result.failure(
+                        IllegalArgumentException("File '${targetFile.name}' is not a valid LiteRT-LM model (.litertlm / .task).")
                     )
+                } else {
+                    Result.success(info)
                 }
-
-                Result.success(info)
-            } catch (e: Exception) {
-                Result.failure(e)
             }
-        }
-
-    private fun isValidGlbOrVrm(file: File): Boolean {
-        if (!file.exists() || file.length() < 20) return false
-        return try {
-            FileInputStream(file).use { fis ->
-                val header = ByteArray(4)
-                if (fis.read(header) != 4) return false
-                val magic = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).int
-                magic == 0x46546C67 // "glTF"
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
+        )
 
     fun inspectGgufFile(file: File): GgufModelInfo {
         val sizeMb = file.length() / (1024 * 1024)
-        // Ensure file exists, is at least 1 MB, and has a valid LiteRT-LM extension
-        if (!file.exists() || file.length() < 1024 * 1024 || !isSupportedLlmFile(file.name)) {
+        if (!file.exists() || file.length() < MIN_LLM_SIZE_BYTES || !isSupportedLlmFile(file.name)) {
             return GgufModelInfo(
                 filePath = file.absolutePath,
                 fileName = file.name,
@@ -378,6 +222,97 @@ object ModelFileManager {
         )
     }
 
+    private fun ensureSubDir(context: Context, subDir: String): File {
+        val internalDir = File(context.filesDir, subDir)
+        if (!internalDir.exists()) internalDir.mkdirs()
+        // Keep external app-specific folder created so users can copy files via USB/File Manager
+        context.getExternalFilesDir(subDir)?.mkdirs()
+        return internalDir
+    }
+
+    private fun scanUniqueFiles(context: Context, subDir: String, predicate: (File) -> Boolean): List<File> {
+        val results = mutableListOf<File>()
+        val seenPaths = mutableSetOf<String>()
+        val dirs = listOfNotNull(
+            ensureSubDir(context, subDir),
+            context.getExternalFilesDir(subDir)
+        )
+
+        for (dir in dirs) {
+            dir.listFiles()
+                ?.filter { it.isFile && predicate(it) }
+                ?.sortedBy { it.name.lowercase() }
+                ?.forEach { file ->
+                    if (seenPaths.add(file.absolutePath)) {
+                        results.add(file)
+                    }
+                }
+        }
+        return results
+    }
+
+    private fun deleteManagedFile(isBuiltIn: Boolean, itemId: String): Boolean {
+        if (isBuiltIn) return false
+        val file = File(itemId.removePrefix("file:"))
+        return try {
+            if (file.exists()) file.delete() else false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun <T> importUriToSubDir(
+        context: Context,
+        uri: Uri,
+        subDir: String,
+        fallbackName: String,
+        normalizeExtension: (String) -> String,
+        bufferSize: Int,
+        validateAndBuild: (File) -> Result<T>
+    ): Result<T> = withContext(Dispatchers.IO) {
+        try {
+            val rawName = queryDisplayName(context, uri) ?: fallbackName
+            val safeName = normalizeExtension(sanitizeFileName(rawName))
+            val targetFile = File(ensureSubDir(context, subDir), safeName)
+
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    input.copyTo(output, bufferSize = bufferSize)
+                }
+            } ?: return@withContext Result.failure(
+                IllegalStateException("Unable to open file from device storage.")
+            )
+
+            val validation = validateAndBuild(targetFile)
+            if (validation.isFailure) {
+                runCatching { targetFile.delete() }
+            }
+            validation
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun isValidImageFile(file: File): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        return bounds.outWidth > 0 && bounds.outHeight > 0
+    }
+
+    private fun isValidGlbOrVrm(file: File): Boolean {
+        if (!file.exists() || file.length() < 20) return false
+        return try {
+            FileInputStream(file).use { fis ->
+                val header = ByteArray(4)
+                if (fis.read(header) != 4) return false
+                val magic = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).int
+                magic == GLTF_MAGIC
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun inferArchitectureFromName(name: String): String {
         val lower = name.lowercase()
         return when {
@@ -388,6 +323,14 @@ object ModelFileManager {
             "phi" in lower -> "phi-litertlm"
             else -> "litert-lm"
         }
+    }
+
+    private fun cleanDisplayName(fileName: String, extensionRegex: Regex): String {
+        return fileName
+            .replace(extensionRegex, "")
+            .replace("_", " ")
+            .trim()
+            .ifBlank { fileName }
     }
 
     private fun queryDisplayName(context: Context, uri: Uri): String? {
@@ -408,4 +351,3 @@ object ModelFileManager {
         return name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
     }
 }
-

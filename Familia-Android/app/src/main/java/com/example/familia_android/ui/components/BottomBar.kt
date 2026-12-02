@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun BottomBar(
     modifier: Modifier = Modifier,
-    characterName: String = "Clara",
+    characterName: String = "Familia",
     enabled: Boolean = true,
     pendingImagePath: String? = null,
     isProcessingImage: Boolean = false,
@@ -91,7 +91,7 @@ fun BottomBar(
                     Box(modifier = Modifier.size(64.dp)) {
                         Image(
                             bitmap = previewBitmap,
-                            contentDescription = "Lampiran gambar",
+                            contentDescription = "Add image",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .matchParentSize()
@@ -110,7 +110,7 @@ fun BottomBar(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Hapus gambar",
+                                contentDescription = "Remove Image",
                                 tint = Color.White,
                                 modifier = Modifier.size(12.dp)
                             )
@@ -137,7 +137,7 @@ fun BottomBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.PhotoCamera,
-                    contentDescription = "Tambah gambar dari kamera atau galeri",
+                    contentDescription = "Add image from camera or gallery",
                     tint = Color(0xFF0F172A),
                     modifier = Modifier.size(19.dp)
                 )

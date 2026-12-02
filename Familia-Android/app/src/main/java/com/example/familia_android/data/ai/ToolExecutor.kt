@@ -32,9 +32,6 @@ object ToolExecutor {
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    /**
-     * Initializes tools from the standard assets/tools.json file once at startup.
-     */
     fun initialize(context: Context) {
         if (cachedToolsJson != null) return
         try {

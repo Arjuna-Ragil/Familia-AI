@@ -28,7 +28,7 @@ suspend fun fetchLLM(chatHistory: List<com.example.familia_android.data.model.Me
         val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
 
         val request = Request.Builder()
-            .url("http://[IP_Address]/v1/chat/completions") //Dont forget to change ip, DONT EXPOSE
+            .url("http://[IP_Address]/v1/chat/completions")
             .post(body)
             .build()
 

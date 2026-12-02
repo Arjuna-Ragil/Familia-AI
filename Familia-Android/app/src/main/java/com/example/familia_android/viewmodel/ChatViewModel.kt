@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.familia_android.data.ai.LlamaEngine
+import com.example.familia_android.data.ai.LlmEngine
 import com.example.familia_android.data.ai.ToolExecutor
 import com.example.familia_android.data.audio.NativeAudioPlayer
 import com.example.familia_android.data.audio.VoiceListeningState
@@ -228,7 +228,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _availableGgufModels = MutableStateFlow<List<GgufModelInfo>>(emptyList())
     val availableGgufModels: StateFlow<List<GgufModelInfo>> = _availableGgufModels.asStateFlow()
 
-    val loadedGgufModel: StateFlow<GgufModelInfo?> = LlamaEngine.loadedGgufModel
+    val loadedGgufModel: StateFlow<GgufModelInfo?> = LlmEngine.loadedGgufModel
 
     // Network & Audio StateFlows
     val networkStatus: StateFlow<NetworkConnectionStatus> = FamiliaNetworkService.connectionStatus
@@ -289,13 +289,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (_llmRunnerMode.value == LlmRunnerMode.LOCAL) {
             val savedGguf = prefs.selectedGgufPath
             if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
-                if (LlamaEngine.loadGgufModelFromPath(savedGguf).isSuccess) {
+                if (LlmEngine.loadGgufModelFromPath(savedGguf).isSuccess) {
                     MemoryService.notifyLocalModelReady()
                 }
             } else {
                 val firstGguf = _availableGgufModels.value.firstOrNull { it.isValidGguf }
                 if (firstGguf != null) {
-                    if (LlamaEngine.loadGgufModelFromPath(firstGguf.filePath).isSuccess) {
+                    if (LlmEngine.loadGgufModelFromPath(firstGguf.filePath).isSuccess) {
                         prefs.selectedGgufPath = firstGguf.filePath
                         MemoryService.notifyLocalModelReady()
                     }
@@ -500,7 +500,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectGgufModel(filePath: String) {
-        LlamaEngine.loadGgufModelFromPath(filePath).onSuccess { info ->
+        LlmEngine.loadGgufModelFromPath(filePath).onSuccess { info ->
             prefs.selectedGgufPath = info.filePath
             MemoryService.notifyLocalModelReady()
             showBanner("Active AI Model: ${info.fileName}")
@@ -516,7 +516,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         if (mode == LlmRunnerMode.CLOUD) {
             // Unload LiteRT-LM native engine immediately to free up RAM
-            LlamaEngine.releaseLocalEngine()
+            LlmEngine.releaseLocalEngine()
             showBanner("Mode Cloud API aktif (RAM lokal dibebaskan)")
         } else {
             val savedGguf = prefs.selectedGgufPath
@@ -534,10 +534,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteLocalLlmModel(info: GgufModelInfo) {
-        val wasActive = LlamaEngine.loadedGgufModel.value?.filePath == info.filePath
+        val wasActive = LlmEngine.loadedGgufModel.value?.filePath == info.filePath
         if (ModelFileManager.deleteLlmModel(info.filePath)) {
             if (wasActive) {
-                LlamaEngine.releaseLocalEngine()
+                LlmEngine.releaseLocalEngine()
                 prefs.selectedGgufPath = ""
             }
             refreshModelLists()
@@ -770,7 +770,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         try {
             val activePreset = _cloudPresets.value.find { it.id == _activeCloudPresetId.value }
-            val result = LlamaEngine.generateResponse(
+            val result = LlmEngine.generateResponse(
                 userPrompt = prompt,
                 chatHistory = historySnapshot,
                 baseServerUrl = prefs.baseServerUrl,

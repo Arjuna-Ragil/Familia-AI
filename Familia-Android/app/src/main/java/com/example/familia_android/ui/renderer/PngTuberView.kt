@@ -134,14 +134,14 @@ fun PngTuberSceneView(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Mode 2D PNGTuber Aktif",
+                    text = "2D PNGTuber Mode Active",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFF0F172A)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Tambahkan default.png di assets/ atau import gambar di Settings → Character Appearance.",
+                    text = "Add default.png to assets/ or import an image in Settings → Character Appearance.",
                     fontSize = 13.sp,
                     color = Color(0xFF64748B),
                     textAlign = TextAlign.Center

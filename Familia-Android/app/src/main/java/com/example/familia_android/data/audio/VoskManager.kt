@@ -31,7 +31,6 @@ object VoskManager {
 
         isInitializing = true
         try {
-            // First check if already unpacked in internal filesDir
             val fallbackDir = File(context.filesDir, "vosk-model")
             if (File(fallbackDir, "am").exists() && File(fallbackDir, "conf/model.conf").exists()) {
                 Log.i(TAG, "Loading existing Vosk model from disk: ${fallbackDir.absolutePath}")
@@ -39,8 +38,6 @@ object VoskManager {
                 voskModel = model
                 return@withContext Result.success(model)
             }
-
-            // Try Vosk StorageService.unpack
             val model = try {
                 suspendCancellableCoroutine<Model> { cont ->
                     StorageService.unpack(
@@ -59,7 +56,6 @@ object VoskManager {
                     )
                 }
             } catch (e: Exception) {
-                // Fallback: Copy assets manually to fallbackDir
                 Log.i(TAG, "Extracting Vosk model manually to ${fallbackDir.absolutePath}...")
                 copyAssetFolderRecursively(context, ASSET_MODEL_NAME, fallbackDir)
                 val manualModel = Model(fallbackDir.absolutePath)
