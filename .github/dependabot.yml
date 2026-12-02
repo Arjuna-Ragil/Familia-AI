@@ -1,0 +1,71 @@
+# To get started with Dependabot version updates, you'll need to specify which
+# package ecosystems to update and where the package manifests are located.
+# Please see the documentation for all configuration options:
+# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "gomod"
+    directory: "/Familia-PC"
+    schedule:
+      interval: "weekly"
+    groups:
+      pc-go-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "npm"
+    directory: "/Familia-PC/frontend"
+    schedule:
+      interval: "weekly"
+    groups:
+      pc-frontend-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "gradle"
+    directory: "/Familia-Android"
+    schedule:
+      interval: "weekly"
+    groups:
+      android-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "gomod"
+    directory: "/server/main"
+    schedule:
+      interval: "weekly"
+    groups:
+      server-main-go:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "gomod"
+    directory: "/server/audio"
+    schedule:
+      interval: "weekly"
+    groups:
+      server-audio-go:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
