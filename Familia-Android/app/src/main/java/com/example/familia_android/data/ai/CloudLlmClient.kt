@@ -4,15 +4,23 @@ import android.util.Log
 import com.example.familia_android.data.model.CloudModelPreset
 import com.example.familia_android.data.model.LlmProviders
 import com.example.familia_android.data.model.Message
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 object CloudLlmClient {
     private const val TAG = "CloudLlmClient"
@@ -28,7 +36,8 @@ object CloudLlmClient {
         systemPrompt: String,
         chatHistory: List<Message>,
         userPrompt: String,
-        imageBase64: String? = null
+        imageBase64: String? = null,
+        temperature: Double = 0.7
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val endpoint = preset.endpointUrl
@@ -67,7 +76,7 @@ object CloudLlmClient {
             val bodyJson = JSONObject().apply {
                 put("model", preset.modelName)
                 put("messages", messagesArray)
-                put("temperature", 0.7)
+                put("temperature", temperature)
             }
 
             val requestBody = bodyJson.toString()
@@ -87,7 +96,7 @@ object CloudLlmClient {
             }
 
             val startTime = System.currentTimeMillis()
-            httpClient.newCall(reqBuilder.build()).execute().use { response ->
+            executeCancellableCall(reqBuilder.build()).use { response ->
                 val respStr = response.body.string()
                 if (!response.isSuccessful) {
                     val errorMsg = try {
@@ -115,11 +124,32 @@ object CloudLlmClient {
                 Log.i(TAG, "Cloud API (${preset.provider} / ${preset.modelName}) completed in ${elapsed}ms")
                 Result.success(content)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "CloudLlmClient failure: ${e.message}", e)
             Result.failure(e)
         }
     }
+
+    private suspend fun executeCancellableCall(request: Request): Response =
+        suspendCancellableCoroutine { cont ->
+            val call = httpClient.newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    if (cont.isActive) {
+                        cont.resume(response)
+                    } else {
+                        response.close()
+                    }
+                }
+            })
+        }
 
     internal fun buildMultimodalContent(userPrompt: String, imageBase64DataUrl: String): JSONArray {
         return JSONArray().apply {

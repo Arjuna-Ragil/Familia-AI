@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -84,14 +85,7 @@ fun PngTuberSceneView(
     )
 
     val speechLevel = mouthOpenWeight.coerceIn(0f, 1f)
-    val targetBouncePx = if (activeSpeaking) -(14f * speechLevel + 6f) else 0f
-    val animatedBouncePx by animateFloatAsState(
-        targetValue = targetBouncePx,
-        animationSpec = tween(durationMillis = 90),
-        label = "pngBounce"
-    )
-
-    val targetScale = if (activeSpeaking) 1f + (0.025f * speechLevel + 0.01f) else 1f
+    val targetScale = if (activeSpeaking) 1f + (0.03f * speechLevel + 0.01f) else 1f
     val animatedScale by animateFloatAsState(
         targetValue = targetScale,
         animationSpec = tween(durationMillis = 90),
@@ -106,20 +100,20 @@ fun PngTuberSceneView(
         modifier = modifier
             .fillMaxSize()
             .background(Color.White),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.BottomCenter
     ) {
         val bitmap = loadedBitmap
         if (bitmap != null) {
             Image(
                 bitmap = bitmap,
                 contentDescription = "2D Character Avatar",
+                alignment = Alignment.BottomCenter,
                 contentScale = ContentScale.Fit,
                 colorFilter = brightnessFilter,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 64.dp, bottom = 84.dp, start = 16.dp, end = 16.dp)
                     .graphicsLayer {
-                        translationY = animatedBouncePx
+                        transformOrigin = TransformOrigin(0.5f, 1f)
                         scaleX = animatedScale
                         scaleY = animatedScale
                     }
@@ -128,7 +122,9 @@ fun PngTuberSceneView(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 32.dp)
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Image,

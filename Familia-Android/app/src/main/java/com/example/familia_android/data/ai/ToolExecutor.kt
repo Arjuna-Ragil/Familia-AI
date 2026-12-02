@@ -2,6 +2,7 @@ package com.example.familia_android.data.ai
 
 import android.content.Context
 import android.util.Log
+import com.example.familia_android.data.memory.MemoryStore
 import com.example.familia_android.data.model.SearxngResponse
 import com.example.familia_android.data.model.Tool
 import com.example.familia_android.data.model.ToolCall
@@ -11,18 +12,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 object ToolExecutor {
 
     private const val TAG = "ToolExecutor"
+    private val MEMORY_TOOL_NAMES = setOf("save_memory", "read_memory", "update_memory", "remove_memory")
     private val json = Json { ignoreUnknownKeys = true }
     private var cachedToolsJson: String? = null
+    private var cachedNonMemoryToolsJson: String? = null
     private var cachedToolsList: List<Tool> = emptyList()
 
     private val httpClient = OkHttpClient.Builder()
@@ -42,19 +43,23 @@ object ToolExecutor {
             cachedToolsList = runCatching {
                 json.decodeFromString<List<Tool>>(cachedToolsJson!!)
             }.getOrDefault(emptyList())
+            val nonMemoryTools = cachedToolsList.filterNot { it.function.name in MEMORY_TOOL_NAMES }
+            cachedNonMemoryToolsJson = json.encodeToString(nonMemoryTools)
             Log.i(TAG, "Loaded ${cachedToolsList.size} tools from assets/tools.json")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load assets/tools.json: ${e.message}", e)
         }
     }
 
-    fun getToolsJson(context: Context? = null): String {
-        cachedToolsJson?.let { return it }
-        if (context != null) {
+    fun getToolsJson(context: Context? = null, includeMemoryTools: Boolean = true): String {
+        if (cachedToolsJson == null && context != null) {
             initialize(context)
-            cachedToolsJson?.let { return it }
         }
-        return "[]"
+        return if (includeMemoryTools) {
+            cachedToolsJson ?: "[]"
+        } else {
+            cachedNonMemoryToolsJson ?: "[]"
+        }
     }
 
     fun getClaraTools(): List<Tool> = cachedToolsList
@@ -62,7 +67,8 @@ object ToolExecutor {
     suspend fun executeTool(
         toolCall: ToolCall,
         baseServerUrl: String,
-        searchServerUrl: String
+        searchServerUrl: String,
+        localMemoryEnabled: Boolean = true
     ): String = withContext(Dispatchers.IO) {
         val argsObj = runCatching {
             json.decodeFromString<JsonObject>(toolCall.function.arguments)
@@ -102,10 +108,29 @@ object ToolExecutor {
                 }
             }
 
-            "save_memory" -> postJsonToServer("$baseServerUrl/api/memory/save", toolCall.function.arguments, "Memory saved successfully: ")
-            "read_memory" -> postJsonToServer("$baseServerUrl/api/memory/read", toolCall.function.arguments, "")
-            "update_memory" -> postJsonToServer("$baseServerUrl/api/memory/update", toolCall.function.arguments, "Memory updated successfully: ")
-            "remove_memory" -> postJsonToServer("$baseServerUrl/api/memory/delete", toolCall.function.arguments, "Memory removed successfully: ")
+            "save_memory", "read_memory", "update_memory", "remove_memory" -> {
+                if (!localMemoryEnabled) {
+                    "Local memory is disabled in Settings."
+                } else {
+                    when (toolCall.function.name) {
+                        "save_memory" -> MemoryStore.saveMemory(
+                            title = argsObj["title"]?.jsonPrimitive?.content.orEmpty(),
+                            content = argsObj["content"]?.jsonPrimitive?.content.orEmpty()
+                        )
+                        "read_memory" -> MemoryStore.readMemory(
+                            query = argsObj["query"]?.jsonPrimitive?.content.orEmpty()
+                        )
+                        "update_memory" -> MemoryStore.updateMemory(
+                            title = argsObj["title"]?.jsonPrimitive?.content.orEmpty(),
+                            content = argsObj["content"]?.jsonPrimitive?.content.orEmpty()
+                        )
+                        "remove_memory" -> MemoryStore.removeMemory(
+                            title = argsObj["title"]?.jsonPrimitive?.content.orEmpty()
+                        )
+                        else -> "Unknown memory tool"
+                    }
+                }
+            }
 
             "web_search" -> {
                 val query = argsObj["query"]?.jsonPrimitive?.content.orEmpty()
@@ -114,25 +139,6 @@ object ToolExecutor {
             }
 
             else -> "Unknown tool called: ${toolCall.function.name}"
-        }
-    }
-
-    private fun postJsonToServer(url: String, rawJson: String, prefix: String): String {
-        return try {
-            val req = Request.Builder()
-                .url(url)
-                .post(rawJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-            httpClient.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    "Server error (${resp.code}): $body"
-                } else {
-                    "$prefix$body"
-                }
-            }
-        } catch (e: Exception) {
-            "Error connecting to Familia server: ${e.message}"
         }
     }
 

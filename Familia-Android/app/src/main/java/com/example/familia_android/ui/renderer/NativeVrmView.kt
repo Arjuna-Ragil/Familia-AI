@@ -348,11 +348,11 @@ class VrmGlRenderer : GLSurfaceView.Renderer {
         val fovY = if (aspect < 1.0f) (28.0f / aspect).coerceAtMost(52.0f) else 28.0f
         Matrix.perspectiveM(projMatrix, 0, fovY, aspect, 0.1f, 20.0f)
 
-        // Camera positioned directly in front of character bust/upper-body (matching index.html)
+        // Camera positioned in front of character upper-body with clear headroom below the TopBar
         Matrix.setLookAtM(
             viewMatrix, 0,
-            0f, 1.30f, -1.25f, // Eye position
-            0f, 1.12f, 0f,     // Look-at target
+            0f, 1.39f, -1.34f, // Eye position
+            0f, 1.22f, 0f,     // Look-at target
             0f, 1f, 0f         // Up vector
         )
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
@@ -622,13 +622,13 @@ class VrmGlRenderer : GLSurfaceView.Renderer {
             }
         }
 
-        // Arms resting naturally down from T-pose (A-pose natural standing posture)
+        // Relaxed standing arms: elbows angled slightly backward, forearms softly bent forward
         model.humanoidBones["leftUpperArm"]?.let { idx ->
             model.nodes.getOrNull(idx)?.let { node ->
                 GlbVrmParser.eulerToQuaternion(
-                    0.12f * sign,
-                    -0.08f * sign,
-                    (1.18f + sin(time * 1.5f) * 0.015f) * sign,
+                    0.02f * sign,
+                    -0.38f * sign,
+                    (1.24f + sin(time * 1.5f) * 0.015f) * sign,
                     node.animRotation
                 )
             }
@@ -637,9 +637,9 @@ class VrmGlRenderer : GLSurfaceView.Renderer {
         model.humanoidBones["rightUpperArm"]?.let { idx ->
             model.nodes.getOrNull(idx)?.let { node ->
                 GlbVrmParser.eulerToQuaternion(
-                    0.12f * sign,
-                    0.08f * sign,
-                    (-1.18f - sin(time * 1.5f) * 0.015f) * sign,
+                    0.02f * sign,
+                    0.38f * sign,
+                    (-1.24f - sin(time * 1.5f) * 0.015f) * sign,
                     node.animRotation
                 )
             }
@@ -648,9 +648,9 @@ class VrmGlRenderer : GLSurfaceView.Renderer {
         model.humanoidBones["leftLowerArm"]?.let { idx ->
             model.nodes.getOrNull(idx)?.let { node ->
                 GlbVrmParser.eulerToQuaternion(
-                    -0.15f * sign,
-                    -0.10f * sign,
-                    0.28f * sign,
+                    0f,
+                    0.48f * sign,
+                    0.14f * sign,
                     node.animRotation
                 )
             }
@@ -659,9 +659,9 @@ class VrmGlRenderer : GLSurfaceView.Renderer {
         model.humanoidBones["rightLowerArm"]?.let { idx ->
             model.nodes.getOrNull(idx)?.let { node ->
                 GlbVrmParser.eulerToQuaternion(
-                    -0.15f * sign,
-                    0.10f * sign,
-                    -0.28f * sign,
+                    0f,
+                    -0.48f * sign,
+                    -0.14f * sign,
                     node.animRotation
                 )
             }
@@ -669,15 +669,17 @@ class VrmGlRenderer : GLSurfaceView.Renderer {
 
         model.humanoidBones["leftHand"]?.let { idx ->
             model.nodes.getOrNull(idx)?.let { node ->
-                GlbVrmParser.eulerToQuaternion(-0.05f, 0f, 0.08f * sign, node.animRotation)
+                GlbVrmParser.eulerToQuaternion(-0.08f * sign, 0.06f * sign, 0.08f * sign, node.animRotation)
             }
         }
 
         model.humanoidBones["rightHand"]?.let { idx ->
             model.nodes.getOrNull(idx)?.let { node ->
-                GlbVrmParser.eulerToQuaternion(-0.05f, 0f, -0.08f * sign, node.animRotation)
+                GlbVrmParser.eulerToQuaternion(-0.08f * sign, -0.06f * sign, -0.08f * sign, node.animRotation)
             }
         }
+
+        applyRelaxedFingerPose(model, sign)
 
         // Compute Local & World Matrices down the Scene Graph
         Matrix.setIdentityM(rootRotationMatrix, 0)
@@ -687,6 +689,45 @@ class VrmGlRenderer : GLSurfaceView.Renderer {
 
         for (rootIdx in model.rootNodes) {
             updateNodeHierarchy(model, rootIdx, rootRotationMatrix)
+        }
+    }
+
+    private fun applyRelaxedFingerPose(model: ParsedVrmModel, sign: Float) {
+        val fingerCurls = listOf(
+            "Index" to floatArrayOf(0.18f, 0.28f, 0.20f),
+            "Middle" to floatArrayOf(0.22f, 0.34f, 0.24f),
+            "Ring" to floatArrayOf(0.26f, 0.40f, 0.28f),
+            "Little" to floatArrayOf(0.30f, 0.44f, 0.30f)
+        )
+        val segments = listOf("Proximal", "Intermediate", "Distal")
+        val sides = listOf("left" to 1f, "right" to -1f)
+
+        for ((sidePrefix, sideSign) in sides) {
+            val s = sideSign * sign
+            for ((finger, angles) in fingerCurls) {
+                segments.forEachIndexed { idx, segment ->
+                    val boneKey = "$sidePrefix$finger$segment"
+                    model.humanoidBones[boneKey]?.let { boneIdx ->
+                        model.nodes.getOrNull(boneIdx)?.let { node ->
+                            GlbVrmParser.eulerToQuaternion(0f, 0f, angles[idx] * s, node.animRotation)
+                        }
+                    }
+                }
+            }
+
+            // Gentle inward thumb relaxation
+            val thumbSpecs = listOf(
+                "ThumbMetacarpal" to (0.12f to 0.08f),
+                "ThumbProximal" to (0.20f to 0.16f),
+                "ThumbDistal" to (0.22f to 0.10f)
+            )
+            for ((boneSuffix, ryRz) in thumbSpecs) {
+                model.humanoidBones["$sidePrefix$boneSuffix"]?.let { boneIdx ->
+                    model.nodes.getOrNull(boneIdx)?.let { node ->
+                        GlbVrmParser.eulerToQuaternion(0f, ryRz.first * s, ryRz.second * s, node.animRotation)
+                    }
+                }
+            }
         }
     }
 

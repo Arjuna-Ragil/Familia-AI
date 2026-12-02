@@ -3,6 +3,7 @@ package com.example.familia_android.data.ai
 import android.util.Log
 import com.example.familia_android.data.local.GgufModelInfo
 import com.example.familia_android.data.local.ModelFileManager
+import com.example.familia_android.data.memory.MemoryStore
 import com.example.familia_android.data.model.CharacterPersona
 import com.example.familia_android.data.model.CloudModelPreset
 import com.example.familia_android.data.model.LlmRunnerMode
@@ -12,15 +13,19 @@ import com.example.familia_android.data.model.ToolCallFunction
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ModelInfo
 import com.google.ai.edge.litertlm.SamplerConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -34,8 +39,17 @@ object LiteRtNativeRunner {
     private val _supportsVision = MutableStateFlow(false)
     val supportsVision: StateFlow<Boolean> = _supportsVision.asStateFlow()
 
+    private val inferenceMutex = Mutex()
+
+    @Volatile
+    private var activeBackgroundConversation: Conversation? = null
+
     var lastError: String? = null
         private set
+
+    fun cancelBackgroundInference() {
+        runCatching { activeBackgroundConversation?.cancelProcess() }
+    }
 
     suspend fun loadModel(filePath: String): Boolean = withContext(Dispatchers.Default) {
         if (filePath == currentLoadedPath && activeEngine != null) {
@@ -132,18 +146,87 @@ object LiteRtNativeRunner {
             return@withContext null
         }
 
-        try {
-            val startTime = System.currentTimeMillis()
-            val conversationConfig = ConversationConfig(
-                systemInstruction = Contents.of(systemPrompt),
-                samplerConfig = SamplerConfig(
-                    topK = 40,
-                    topP = 0.9,
-                    temperature = 0.7
+        inferenceMutex.withLock {
+            try {
+                val text = runConversation(
+                    engine = engine,
+                    prompt = prompt,
+                    systemPrompt = systemPrompt,
+                    imageBytes = imageBytes,
+                    temperature = 0.7,
+                    isBackground = false
                 )
-            )
+                if (text.isBlank()) {
+                    lastError = "Model returned empty response"
+                    return@withLock null
+                }
+                lastError = null
+                text
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val rootCause = generateCauseChain(e)
+                lastError = rootCause
+                Log.e(TAG, "complete failed: $lastError", e)
+                null
+            }
+        }
+    }
 
-            val text = engine.createConversation(conversationConfig).use { conversation ->
+    suspend fun completeBackground(
+        prompt: String,
+        systemPrompt: String
+    ): Result<String> = withContext(Dispatchers.Default) {
+        val engine = activeEngine
+            ?: return@withContext Result.failure(IllegalStateException("Local LiteRT-LM model is not loaded in memory"))
+
+        inferenceMutex.withLock {
+            try {
+                val text = runConversation(
+                    engine = engine,
+                    prompt = prompt,
+                    systemPrompt = systemPrompt,
+                    imageBytes = null,
+                    temperature = 0.2,
+                    isBackground = true
+                )
+                if (text.isBlank()) {
+                    Result.failure(IllegalStateException("Local model returned empty summary"))
+                } else {
+                    Result.success(text)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val rootCause = generateCauseChain(e)
+                Result.failure(IllegalStateException(rootCause, e))
+            }
+        }
+    }
+
+    private suspend fun runConversation(
+        engine: Engine,
+        prompt: String,
+        systemPrompt: String,
+        imageBytes: ByteArray?,
+        temperature: Double,
+        isBackground: Boolean
+    ): String {
+        val startTime = System.currentTimeMillis()
+        val conversationConfig = ConversationConfig(
+            systemInstruction = Contents.of(systemPrompt),
+            samplerConfig = SamplerConfig(
+                topK = 40,
+                topP = 0.9,
+                temperature = temperature
+            )
+        )
+
+        return engine.createConversation(conversationConfig).use { conversation ->
+            if (isBackground) {
+                activeBackgroundConversation = conversation
+            }
+            try {
                 val sb = StringBuilder()
                 if (imageBytes != null) {
                     val contents = Contents.of(
@@ -158,23 +241,14 @@ object LiteRtNativeRunner {
                         sb.append(chunk.toString())
                     }
                 }
+                val elapsedMs = System.currentTimeMillis() - startTime
+                Log.i(TAG, "LiteRT-LM ($activeBackendName, bg=$isBackground) completed in ${elapsedMs}ms")
                 sb.toString().trim()
+            } finally {
+                if (isBackground && activeBackgroundConversation === conversation) {
+                    activeBackgroundConversation = null
+                }
             }
-
-            if (text.isBlank()) {
-                lastError = "Model returned empty response"
-                return@withContext null
-            }
-
-            lastError = null
-            val elapsedMs = System.currentTimeMillis() - startTime
-            Log.i(TAG, "LiteRT-LM ($activeBackendName) inference completed in ${elapsedMs}ms")
-            text
-        } catch (e: Throwable) {
-            val rootCause = generateCauseChain(e)
-            lastError = rootCause
-            Log.e(TAG, "complete failed: $lastError", e)
-            null
         }
     }
 
@@ -236,12 +310,18 @@ ${persona.additionalGuidelines}
         """.trimIndent()
     }
 
-    fun buildFullSystemPrompt(persona: CharacterPersona): String {
-        return """
-${buildPersonaPrompt(persona)}
-
-$ENGINE_OPERATING_RULES
-        """.trimIndent()
+    fun buildFullSystemPrompt(persona: CharacterPersona, includeLocalMemory: Boolean = true): String {
+        val memoryIndex = if (includeLocalMemory) MemoryStore.buildPromptContext() else ""
+        return buildString {
+            appendLine(buildPersonaPrompt(persona))
+            appendLine()
+            append(ENGINE_OPERATING_RULES)
+            if (memoryIndex.isNotBlank()) {
+                appendLine()
+                appendLine()
+                append(memoryIndex)
+            }
+        }.trim()
     }
 
     private val _loadedGgufModel = MutableStateFlow<GgufModelInfo?>(null)
@@ -275,10 +355,10 @@ $ENGINE_OPERATING_RULES
         Log.i(TAG, "LiteRT-LM native engine released from memory")
     }
 
-    fun getSystemPromptWithTools(persona: CharacterPersona): String {
-        val toolsJson = ToolExecutor.getToolsJson()
+    fun getSystemPromptWithTools(persona: CharacterPersona, includeLocalMemory: Boolean = true): String {
+        val toolsJson = ToolExecutor.getToolsJson(includeMemoryTools = includeLocalMemory)
         return """
-${buildFullSystemPrompt(persona)}
+${buildFullSystemPrompt(persona, includeLocalMemory = includeLocalMemory)}
 
 Tools available:
 $toolsJson
@@ -287,6 +367,39 @@ To call a tool, respond with a JSON object:
 {"tool": "<tool_name>", "arguments": {<parameters>}}
 If no tool is needed, respond normally in plain text.
         """.trimIndent()
+    }
+
+    fun interruptBackgroundWork() {
+        LiteRtNativeRunner.cancelBackgroundInference()
+    }
+
+    suspend fun generateBackgroundSummary(
+        prompt: String,
+        systemPrompt: String,
+        runnerMode: LlmRunnerMode,
+        cloudPreset: CloudModelPreset?
+    ): Result<String> {
+        return when (runnerMode) {
+            LlmRunnerMode.CLOUD -> {
+                if (cloudPreset == null || cloudPreset.modelName.isBlank()) {
+                    Result.failure(IllegalStateException("No Cloud API model configured"))
+                } else {
+                    CloudLlmClient.complete(
+                        preset = cloudPreset,
+                        systemPrompt = systemPrompt,
+                        chatHistory = emptyList(),
+                        userPrompt = prompt,
+                        temperature = 0.2
+                    )
+                }
+            }
+            LlmRunnerMode.LOCAL -> {
+                LiteRtNativeRunner.completeBackground(
+                    prompt = prompt,
+                    systemPrompt = systemPrompt
+                )
+            }
+        }
     }
 
     fun extractToolCall(raw: String): ToolCall? {
@@ -334,9 +447,10 @@ If no tool is needed, respond normally in plain text.
         runnerMode: LlmRunnerMode = LlmRunnerMode.LOCAL,
         cloudPreset: CloudModelPreset? = null,
         imageBytes: ByteArray? = null,
-        imageBase64: String? = null
+        imageBase64: String? = null,
+        includeLocalMemory: Boolean = true
     ): String = withContext(Dispatchers.IO) {
-        val systemPrompt = getSystemPromptWithTools(persona)
+        val systemPrompt = getSystemPromptWithTools(persona, includeLocalMemory = includeLocalMemory)
 
         val initialResult: Result<String> = when (runnerMode) {
             LlmRunnerMode.CLOUD -> {
@@ -387,7 +501,12 @@ If no tool is needed, respond normally in plain text.
         val toolCall = extractToolCall(initialResponse)
         val finalResponse = if (toolCall != null) {
             Log.i(TAG, "Clara called tool: ${toolCall.function.name} with args ${toolCall.function.arguments}")
-            val toolResult = ToolExecutor.executeTool(toolCall, baseServerUrl, searchServerUrl)
+            val toolResult = ToolExecutor.executeTool(
+                toolCall = toolCall,
+                baseServerUrl = baseServerUrl,
+                searchServerUrl = searchServerUrl,
+                localMemoryEnabled = includeLocalMemory
+            )
             Log.i(TAG, "Tool result: $toolResult")
 
             val followUpPrompt = """
@@ -401,7 +520,7 @@ Respond to ${persona.userName} naturally based on this tool result in your perso
                 LlmRunnerMode.CLOUD -> {
                     CloudLlmClient.complete(
                         preset = cloudPreset!!,
-                        systemPrompt = buildFullSystemPrompt(persona),
+                        systemPrompt = buildFullSystemPrompt(persona, includeLocalMemory = includeLocalMemory),
                         chatHistory = emptyList(),
                         userPrompt = followUpPrompt
                     ).getOrNull()
@@ -409,7 +528,7 @@ Respond to ${persona.userName} naturally based on this tool result in your perso
                 LlmRunnerMode.LOCAL -> {
                     LiteRtNativeRunner.complete(
                         prompt = followUpPrompt,
-                        systemPrompt = buildFullSystemPrompt(persona)
+                        systemPrompt = buildFullSystemPrompt(persona, includeLocalMemory = includeLocalMemory)
                     )
                 }
             }

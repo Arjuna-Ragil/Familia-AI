@@ -48,6 +48,7 @@ fun BottomBar(
     isProcessingImage: Boolean = false,
     onCameraClick: () -> Unit = {},
     onClearImage: () -> Unit = {},
+    onTypingChanged: (Boolean) -> Unit = {},
     onSendClick: (String) -> Unit
 ) {
     var textInput by remember { mutableStateOf("") }
@@ -144,7 +145,10 @@ fun BottomBar(
 
             OutlinedTextField(
                 value = textInput,
-                onValueChange = { textInput = it },
+                onValueChange = {
+                    textInput = it
+                    onTypingChanged(it.isNotBlank())
+                },
                 enabled = enabled,
                 placeholder = {
                     Text(
@@ -172,6 +176,7 @@ fun BottomBar(
                             .clickable(enabled = canSend) {
                                 onSendClick(textInput)
                                 textInput = ""
+                                onTypingChanged(false)
                             },
                         contentAlignment = Alignment.Center
                     ) {

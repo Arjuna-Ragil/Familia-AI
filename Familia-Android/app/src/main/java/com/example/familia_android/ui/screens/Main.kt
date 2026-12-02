@@ -21,11 +21,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,14 +51,19 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -117,6 +125,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun MainScreen(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     chatViewModel: ChatViewModel = viewModel()
 ) {
     val chatResponse by chatViewModel.response.collectAsState()
@@ -137,6 +146,11 @@ fun MainScreen(
     val isThinking by chatViewModel.isThinking.collectAsState()
     val pendingImage by chatViewModel.pendingImage.collectAsState()
     val isProcessingImage by chatViewModel.isProcessingImage.collectAsState()
+    val enableLocalMemory by chatViewModel.enableLocalMemory.collectAsState()
+    val autoSummarizeBackground by chatViewModel.autoSummarizeBackground.collectAsState()
+    val memorySnapshot by chatViewModel.memorySnapshot.collectAsState()
+    val isDistilling by chatViewModel.isDistilling.collectAsState()
+    val lastDistillError by chatViewModel.lastDistillError.collectAsState()
     val personaState by chatViewModel.characterPersona.collectAsState()
     val voiceListeningState by chatViewModel.voiceListeningState.collectAsState()
     val llmRunnerMode by chatViewModel.llmRunnerMode.collectAsState()
@@ -232,6 +246,7 @@ fun MainScreen(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
+                .padding(contentPadding)
                 .padding(4.dp)
                 .fillMaxSize()
                 .imePadding()
@@ -329,6 +344,7 @@ fun MainScreen(
                     }
                 },
                 onClearImage = { chatViewModel.clearPendingImage() },
+                onTypingChanged = { chatViewModel.onUserTypingChanged(it) },
                 onSendClick = { prompt ->
                     chatViewModel.sendMessage(prompt)
                 }
@@ -340,6 +356,7 @@ fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(contentPadding)
                     .padding(16.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFFF8FAFC))
@@ -444,7 +461,7 @@ fun MainScreen(
             var serverUrlInput by remember { mutableStateOf(chatViewModel.prefs.baseServerUrl) }
             var llmUrlInput by remember { mutableStateOf(chatViewModel.prefs.llmServerUrl) }
             var searchUrlInput by remember { mutableStateOf(chatViewModel.prefs.searchServerUrl) }
-            var ttsSidInput by remember(chatViewModel.currentModelId) {
+            var ttsSidInput by remember(chatViewModel.currentModelId, chatViewModel.current2dImageId, avatarRenderMode) {
                 mutableStateOf(chatViewModel.currentTtsSid.toString())
             }
             var customWakeWordInput by remember(chatViewModel.customWakeWord) {
@@ -459,6 +476,7 @@ fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(contentPadding)
                     .padding(14.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFFF8FAFC))
@@ -490,7 +508,231 @@ fun MainScreen(
                     HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
 
                     // ==========================================
-                    // CARD 1: CHARACTER & PERSONA (FIRST POSITION)
+                    // CARD 0: GENERAL (MEMORY GUARDRAILS)
+                    // ==========================================
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "General",
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A),
+                                fontSize = 16.sp
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Enable Local Memory toggle
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { chatViewModel.setEnableLocalMemory(!enableLocalMemory) },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Psychology,
+                                            contentDescription = null,
+                                            tint = Color(0xFF0F172A),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "Enable Local Memory",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Allow AI to read and save notes locally in workspace/memory (zero background cost)",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B),
+                                        lineHeight = 16.sp
+                                    )
+                                }
+                                Checkbox(
+                                    checked = enableLocalMemory,
+                                    onCheckedChange = { chatViewModel.setEnableLocalMemory(it) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = Color(0xFF18181B),
+                                        uncheckedColor = Color(0xFF94A3B8),
+                                        checkmarkColor = Color.White
+                                    )
+                                )
+                            }
+
+                            AnimatedVisibility(visible = enableLocalMemory) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp, start = 4.dp)
+                                        .height(IntrinsicSize.Min)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(2.dp)
+                                            .fillMaxHeight()
+                                            .background(Color(0xFFE2E8F0))
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    chatViewModel.setAutoSummarizeBackground(!autoSummarizeBackground)
+                                                },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                Text(
+                                                    text = "Auto-Summarize Chats in Background",
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 13.sp,
+                                                    color = Color(0xFF0F172A)
+                                                )
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = "Automatically record and summarize past chats when idle or when the AI starts (pauses if you chat)",
+                                                    fontSize = 11.5.sp,
+                                                    color = Color(0xFF64748B),
+                                                    lineHeight = 15.sp
+                                                )
+                                            }
+                                            Checkbox(
+                                                checked = autoSummarizeBackground,
+                                                onCheckedChange = { chatViewModel.setAutoSummarizeBackground(it) },
+                                                colors = CheckboxDefaults.colors(
+                                                    checkedColor = Color(0xFF18181B),
+                                                    uncheckedColor = Color(0xFF94A3B8),
+                                                    checkmarkColor = Color.White
+                                                )
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(10.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val pendingLabel = if (memorySnapshot.pendingCount == 1) {
+                                                "1 pending session"
+                                            } else {
+                                                "${memorySnapshot.pendingCount} pending sessions"
+                                            }
+                                            Text(
+                                                text = pendingLabel,
+                                                fontSize = 12.sp,
+                                                color = Color(0xFF475569),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = 8.dp)
+                                            )
+                                            Button(
+                                                onClick = { chatViewModel.summarizePendingMemoryNow() },
+                                                enabled = !isDistilling && !isThinking,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                modifier = Modifier.heightIn(min = 34.dp)
+                                            ) {
+                                                if (isDistilling) {
+                                                    CircularProgressIndicator(
+                                                        color = Color.White,
+                                                        strokeWidth = 2.dp,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = "Summarizing...",
+                                                        fontSize = 12.sp,
+                                                        color = Color.White,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.PlayArrow,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "Summarize",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color.White,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        if (!lastDistillError.isNullOrBlank()) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(
+                                                text = lastDistillError.orEmpty(),
+                                                fontSize = 11.5.sp,
+                                                color = Color(0xFFB45309),
+                                                lineHeight = 15.sp
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(10.dp))
+
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFFFFFBEB))
+                                                .border(1.dp, Color(0xFFFDE68A), RoundedCornerShape(10.dp))
+                                                .padding(10.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.Top,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.WarningAmber,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFD97706),
+                                                    modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                                                )
+                                                Text(
+                                                    text = "Background auto-summary uses 1 LLM request per meaningful session (very short chats are skipped at 0 tokens). Turn off if using strict paid Cloud APIs.",
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF92400E),
+                                                    lineHeight = 15.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // ==========================================
+                    // CARD 1: CHARACTER & PERSONA
                     // ==========================================
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -738,45 +980,21 @@ fun MainScreen(
                                     text = "Character Appearance",
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F172A),
-                                    fontSize = 16.sp
+                                    fontSize = 16.sp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                IconButton(
+                                    onClick = { chatViewModel.refreshModelLists() },
+                                    modifier = Modifier.size(36.dp)
                                 ) {
-                                    IconButton(
-                                        onClick = { chatViewModel.refreshModelLists() },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Refresh,
-                                            contentDescription = "Refresh",
-                                            tint = Color(0xFF64748B),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Button(
-                                        onClick = {
-                                            if (is2dMode) {
-                                                pick2dAvatarLauncher.launch(
-                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                )
-                                            } else {
-                                                pick3dModelLauncher.launch(arrayOf("*/*"))
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(20.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                        modifier = Modifier.height(36.dp)
-                                    ) {
-                                        Text(
-                                            text = if (is2dMode) "+ Import Image" else "+ Import VRM",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
+                                    Icon(
+                                        Icons.Filled.Refresh,
+                                        contentDescription = "Refresh",
+                                        tint = Color(0xFF64748B),
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
 
@@ -818,7 +1036,9 @@ fun MainScreen(
                                             text = label,
                                             fontSize = 13.sp,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (selected) Color(0xFF0F172A) else Color(0xFF64748B)
+                                            color = if (selected) Color(0xFF0F172A) else Color(0xFF64748B),
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                         if (selected) {
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -835,15 +1055,49 @@ fun MainScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            Text(
-                                text = if (is2dMode) {
-                                    "2D avatars are loaded from the local models/images/ directory"
-                                } else {
-                                    "Models are loaded from the models/3d/ directory"
-                                },
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (is2dMode) {
+                                        "2D avatars are loaded from local models/images/"
+                                    } else {
+                                        "Models are loaded from local models/3d/"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF64748B),
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp)
+                                )
+                                Button(
+                                    onClick = {
+                                        if (is2dMode) {
+                                            pick2dAvatarLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        } else {
+                                            pick3dModelLauncher.launch(arrayOf("*/*"))
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF18181B)),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.heightIn(min = 36.dp)
+                                ) {
+                                    Text(
+                                        text = if (is2dMode) "+ Import Image" else "+ Import VRM",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
 
                             if (is2dMode) {
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -867,13 +1121,18 @@ fun MainScreen(
                                                 text = "Idle Brightness (Dimmed when silent)",
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
-                                                color = Color(0xFF0F172A)
+                                                color = Color(0xFF0F172A),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = 8.dp)
                                             )
                                             Text(
                                                 text = "${(chatViewModel.pngIdleBrightness * 100).toInt()}%",
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFF475569)
+                                                color = Color(0xFF475569),
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                         Slider(

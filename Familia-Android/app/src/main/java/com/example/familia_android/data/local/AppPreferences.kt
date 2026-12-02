@@ -113,6 +113,14 @@ class AppPreferences(context: Context) {
         get() = prefs.getFloat(KEY_WAKE_WORD_SENSITIVITY, 0.85f)
         set(value) = prefs.edit().putFloat(KEY_WAKE_WORD_SENSITIVITY, value).apply()
 
+    var enableLocalMemory: Boolean
+        get() = prefs.getBoolean(KEY_ENABLE_LOCAL_MEMORY, true)
+        set(value) = prefs.edit().putBoolean(KEY_ENABLE_LOCAL_MEMORY, value).apply()
+
+    var autoSummarizeBackground: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SUMMARIZE_BACKGROUND, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SUMMARIZE_BACKGROUND, value).apply()
+
     fun getEffectiveWakeWord(characterName: String): String {
         val custom = customWakeWord.trim().lowercase()
         return if (custom.isNotBlank()) custom else characterName.trim().lowercase()
@@ -183,6 +191,8 @@ class AppPreferences(context: Context) {
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
         private const val KEY_CUSTOM_WAKE_WORD = "custom_wake_word"
         private const val KEY_WAKE_WORD_SENSITIVITY = "wake_word_sensitivity"
+        private const val KEY_ENABLE_LOCAL_MEMORY = "enable_local_memory"
+        private const val KEY_AUTO_SUMMARIZE_BACKGROUND = "auto_summarize_background"
 
         private const val KEY_PERSONA_CHAR_NAME = "persona_char_name"
         private const val KEY_PERSONA_USER_NAME = "persona_user_name"

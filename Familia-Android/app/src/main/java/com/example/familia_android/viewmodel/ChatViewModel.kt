@@ -21,6 +21,9 @@ import com.example.familia_android.data.local.Model3dItem
 import com.example.familia_android.data.local.ModelFileManager
 import com.example.familia_android.data.local.PeerStore
 import com.example.familia_android.data.local.PreparedImage
+import com.example.familia_android.data.memory.MemoryService
+import com.example.familia_android.data.memory.MemorySnapshot
+import com.example.familia_android.data.memory.MemoryStore
 import com.example.familia_android.data.model.CharacterPersona
 import com.example.familia_android.data.model.CloudModelPreset
 import com.example.familia_android.data.model.IncomingPeerMessage
@@ -47,7 +50,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     val prefs = AppPreferences(application)
 
-    private val _response = MutableStateFlow("Hey Juna, Clara is here and chilling.")
+    private val _response = MutableStateFlow("")
     val response: StateFlow<String> = _response.asStateFlow()
 
     private val _chatHistory = MutableStateFlow<List<Message>>(emptyList())
@@ -183,6 +186,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 showBanner("Menerjemahkan suara...")
                 val transcript = SttClient.transcribeAudio(prefs.baseServerUrl, wavBytes)
                 if (!transcript.isNullOrBlank()) {
+                    MemoryService.interruptBackgroundWork()
                     showBanner("Transkrip: \"$transcript\"")
                     val userMessage = Message(role = "user", content = transcript)
                     _chatHistory.value = _chatHistory.value + userMessage
@@ -247,6 +251,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    // Local Memory & Guardrail State
+    private val _enableLocalMemory = MutableStateFlow(prefs.enableLocalMemory)
+    val enableLocalMemory: StateFlow<Boolean> = _enableLocalMemory.asStateFlow()
+
+    private val _autoSummarizeBackground = MutableStateFlow(prefs.autoSummarizeBackground)
+    val autoSummarizeBackground: StateFlow<Boolean> = _autoSummarizeBackground.asStateFlow()
+
+    val memorySnapshot: StateFlow<MemorySnapshot> = MemoryService.snapshot
+    val isDistilling: StateFlow<Boolean> = MemoryService.isDistilling
+    val lastDistillError: StateFlow<String?> = MemoryService.lastDistillError
+
     // FIFO Queue for incoming real-time P2P messages (serializes LLM/TTS turns)
     private val networkFifoQueue = ConcurrentLinkedQueue<IncomingPeerMessage>()
     private val _pendingQueueCount = MutableStateFlow(0)
@@ -255,21 +270,41 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     init {
         ToolExecutor.initialize(application)
         PeerStore.initialize(application)
+        MemoryStore.initialize(application)
+        MemoryService.initialize(
+            scope = viewModelScope,
+            prefs = prefs,
+            isBusyProvider = {
+                _isThinking.value ||
+                    isSpeaking.value ||
+                    voiceListeningState.value == VoiceListeningState.RECORDING_SPEECH ||
+                    voiceListeningState.value == VoiceListeningState.PROCESSING_STT
+            },
+            runnerModeProvider = { _llmRunnerMode.value },
+            cloudPresetProvider = { _cloudPresets.value.find { it.id == _activeCloudPresetId.value } }
+        )
         refreshModelLists()
 
         // Only load local LiteRT-LM model if runner mode is LOCAL
         if (_llmRunnerMode.value == LlmRunnerMode.LOCAL) {
             val savedGguf = prefs.selectedGgufPath
             if (savedGguf.isNotBlank() && File(savedGguf).exists()) {
-                LlamaEngine.loadGgufModelFromPath(savedGguf)
+                if (LlamaEngine.loadGgufModelFromPath(savedGguf).isSuccess) {
+                    MemoryService.notifyLocalModelReady()
+                }
             } else {
                 val firstGguf = _availableGgufModels.value.firstOrNull { it.isValidGguf }
                 if (firstGguf != null) {
-                    LlamaEngine.loadGgufModelFromPath(firstGguf.filePath)
-                    prefs.selectedGgufPath = firstGguf.filePath
+                    if (LlamaEngine.loadGgufModelFromPath(firstGguf.filePath).isSuccess) {
+                        prefs.selectedGgufPath = firstGguf.filePath
+                        MemoryService.notifyLocalModelReady()
+                    }
                 }
             }
         }
+
+        // 8s post-launch trigger (no-op unless both Enable Local Memory & Auto-Summarize are ON)
+        MemoryService.scheduleLaunchDistill()
 
         // Start Decentralized P2P Node over Tailscale
         FamiliaNetworkService.startLifecycle(
@@ -467,6 +502,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun selectGgufModel(filePath: String) {
         LlamaEngine.loadGgufModelFromPath(filePath).onSuccess { info ->
             prefs.selectedGgufPath = info.filePath
+            MemoryService.notifyLocalModelReady()
             showBanner("Active AI Model: ${info.fileName}")
         }.onFailure { err ->
             showBanner("Model Load Error: ${err.message}")
@@ -637,9 +673,41 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setEnableLocalMemory(enabled: Boolean) {
+        _enableLocalMemory.value = enabled
+        prefs.enableLocalMemory = enabled
+        if (!enabled) {
+            MemoryService.interruptBackgroundWork()
+        }
+        MemoryService.refreshSnapshot()
+    }
+
+    fun setAutoSummarizeBackground(enabled: Boolean) {
+        _autoSummarizeBackground.value = enabled
+        prefs.autoSummarizeBackground = enabled
+        if (!enabled) {
+            MemoryService.interruptBackgroundWork()
+        } else {
+            MemoryService.scheduleIdleDistill()
+        }
+    }
+
+    fun onUserTypingChanged(isTyping: Boolean) {
+        MemoryService.setUserTyping(isTyping)
+    }
+
+    fun summarizePendingMemoryNow() {
+        MemoryService.distillPendingNow { feedback ->
+            showBanner(feedback)
+        }
+    }
+
     fun sendMessage(prompt: String) {
         val attached = _pendingImage.value
         if ((prompt.isBlank() && attached == null) || _isThinking.value) return
+
+        MemoryService.setUserTyping(false)
+        MemoryService.interruptBackgroundWork()
 
         _pendingImage.value = null
         val trimmedPrompt = prompt.trim()
@@ -662,6 +730,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun processIncomingPeerMessage(msg: IncomingPeerMessage) {
+        MemoryService.interruptBackgroundWork()
         val networkMessageEntry = Message(
             role = "user",
             content = msg.displayLabel
@@ -710,12 +779,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 runnerMode = _llmRunnerMode.value,
                 cloudPreset = activePreset,
                 imageBytes = imageBytes,
-                imageBase64 = imageBase64
+                imageBase64 = imageBase64,
+                includeLocalMemory = _enableLocalMemory.value
             )
 
             val assistantMessage = Message(role = "assistant", content = result)
             _chatHistory.value = _chatHistory.value + assistantMessage
             _response.value = result
+
+            MemoryService.notifyUserActivity()
+            MemoryService.recordTurn(
+                userPrompt = prompt,
+                assistantResponse = result,
+                hasImageAttachment = imageBytes != null || !imageBase64.isNullOrBlank()
+            )
+            MemoryService.refreshSnapshot()
+            MemoryService.scheduleIdleDistill()
 
             if (ttsEnabled && result.isNotBlank()) {
                 val audioDir = File(getApplication<Application>().filesDir, "tts_audio")
