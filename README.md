@@ -47,39 +47,6 @@ https://github.com/user-attachments/assets/3e32f5ac-aa00-4f87-bb53-9eb1900d53a4
 
 ---
 
-## Platform Breakdown
-
-| Capability | `Familia-PC` (Desktop) | `Familia-Android` (Mobile) |
-| :--- | :--- | :--- |
-| **Framework & UI** | Go + Wails v2, React 19, Vite, Tailwind CSS v4 | Kotlin, Jetpack Compose, Material 3 |
-| **Avatar Rendering** | 3D VRM (`three-vrm`) & 2D PNGTuber | 3D VRM (WebView) & 2D PNGTuber |
-| **LLM Inference** | Built-in `llama-server` (`llama.cpp` + `model.ini`) or Cloud API | On-device `LiteRT-LM` (`.litertlm`/`.task`) or Cloud API (auto-frees RAM on switch) |
-| **Wake Word & STT** | `vosk-browser` + built-in `whisper-server` (`whisper.cpp`, download/delete models) or Cloud STT | Offline `vosk-android` + VAD -> remote `server/` (`/api/stt`) |
-| **TTS Engine** | Built-in `piper` CLI (`piper1-gpl`, UK/US Male/Female/VCTK/LibriTTS-R, download/delete, pitch/SID) or Cloud TTS | Remote `server/` (`/api/tts` with `sid`) + native playback & lip-sync |
-| **Long-Term Memory** | `Documents/Familia/memory/` + auto-distill + `memory-management` skill | Local workspace `memory/` + auto-distill + memory tools |
-| **Vision & Attachments** | Image & document attachments (`.docx`, `.pdf`, `.pptx`, `.xlsx`, text/code), `take_screenshot`, `capture_webcam` | Gallery image attachment + direct CameraX photo capture |
-| **Tools & Extensibility** | Progressive Skill Catalog (`list_catalog` / `read_catalog` / `call_tool`), `.docx` & `.xlsx` generator, Workspace + **Focus Folder**, built-in `web_fetch` + SearXNG `web_search`, custom `ext_skills/`, **MCP Servers**, App Launcher | Built-in tools (`read_memory`, `save_memory`, `update_memory`, `remove_memory`, SearXNG `web_search`, `send_message_to_agent`, `check_agent_status`) |
-| **Networking** | Tailscale P2P node | Tailscale P2P node |
-
----
-
-## Architecture & Repository Structure
-
-* **`Familia-PC/`** — Standalone Wails v2 desktop application. Handles UI, avatar rendering, local runner lifecycle management (**Quick Start All / Stop All**), chat & tool loop, progressive skill catalog, MCP clients, Windows proactive context tracking, local Markdown memory, and P2P networking—all configurable from **Settings** without external backend containers.
-* **`Familia-Android/`** — Native Android client built with Kotlin and Jetpack Compose. Runs on-device LLMs via Google AI Edge **LiteRT-LM** (or Cloud API), offline **Vosk** wake word, CameraX vision, local Markdown memory, and P2P Tailscale sync, while connecting to `server/` for remote STT/TTS audio endpoints.
-* **`server/`** — Self-hosted Docker Compose services (`main` & `audio`) currently used by **`Familia-Android`** for remote `/api/stt` and `/api/tts` processing.
-
----
-
-## Technology Stack
-
-* **Desktop (`Familia-PC`):** Go (pure Go runtime for desktop build—no `sqlite-vec`/ONNX CGO setup required), Wails v2, React 19, Vite, Tailwind CSS v4, Three.js (`@pixiv/three-vrm`), `vosk-browser`, `lucide-react`, `excelize/v2`, `ledongthuc/pdf`, `kbinani/screenshot`, `golang.design/x/hotkey`
-* **Mobile (`Familia-Android`):** Kotlin, Jetpack Compose, Material 3, Google AI Edge `litertlm-android`, `vosk-android`, AndroidX CameraX & WebKit, OkHttp, `kotlinx.serialization`
-* **Local AI & Audio Runners:** `llama.cpp` (`llama-server`), `whisper.cpp` (`whisper-server`), Piper (`OHF-Voice/piper1-gpl`), SearXNG (optional local web search)
-* **Networking:** Tailscale HTTP P2P
-
----
-
 ## Installation
 
 ### Desktop (`Familia-PC`) — Quick Setup for Users
@@ -91,6 +58,9 @@ https://github.com/user-attachments/assets/3e32f5ac-aa00-4f87-bb53-9eb1900d53a4
    * **Linux:** `Familia-PC-Linux-amd64.tar.gz`
 
 2. **Download Local AI Engines *(Optional if using Cloud APIs)*:**
+
+   > For piper, you can download it in this repo release page, since the original repo doesn't have a compiled C++ release
+   
    Extract the engines you want to run locally into any folder on your PC:
    * **LLM (`llama.cpp`):** Download the release for your OS/GPU (includes `llama-server`) from [ggml-org/llama.cpp Releases](https://github.com/ggml-org/llama.cpp/releases)
    * **Speech-to-Text (`whisper.cpp`):** Download the release (includes `whisper-server`) from [ggml-org/whisper.cpp Releases](https://github.com/ggml-org/whisper.cpp/releases)
@@ -129,6 +99,39 @@ https://github.com/user-attachments/assets/3e32f5ac-aa00-4f87-bb53-9eb1900d53a4
    docker compose up --build -d
    ```
 2. **Android Client:** Open `Familia-Android/` in **Android Studio**, sync Gradle (`arm64-v8a`), and run/build on Android (`minSdk 24`).
+
+---
+
+## Platform Breakdown
+
+| Capability | `Familia-PC` (Desktop) | `Familia-Android` (Mobile) |
+| :--- | :--- | :--- |
+| **Framework & UI** | Go + Wails v2, React 19, Vite, Tailwind CSS v4 | Kotlin, Jetpack Compose, Material 3 |
+| **Avatar Rendering** | 3D VRM (`three-vrm`) & 2D PNGTuber | 3D VRM (WebView) & 2D PNGTuber |
+| **LLM Inference** | Built-in `llama-server` (`llama.cpp` + `model.ini`) or Cloud API | On-device `LiteRT-LM` (`.litertlm`/`.task`) or Cloud API (auto-frees RAM on switch) |
+| **Wake Word & STT** | `vosk-browser` + built-in `whisper-server` (`whisper.cpp`, download/delete models) or Cloud STT | Offline `vosk-android` + VAD -> remote `server/` (`/api/stt`) |
+| **TTS Engine** | Built-in `piper` CLI (`piper1-gpl`, UK/US Male/Female/VCTK/LibriTTS-R, download/delete, pitch/SID) or Cloud TTS | Remote `server/` (`/api/tts` with `sid`) + native playback & lip-sync |
+| **Long-Term Memory** | `Documents/Familia/memory/` + auto-distill + `memory-management` skill | Local workspace `memory/` + auto-distill + memory tools |
+| **Vision & Attachments** | Image & document attachments (`.docx`, `.pdf`, `.pptx`, `.xlsx`, text/code), `take_screenshot`, `capture_webcam` | Gallery image attachment + direct CameraX photo capture |
+| **Tools & Extensibility** | Progressive Skill Catalog (`list_catalog` / `read_catalog` / `call_tool`), `.docx` & `.xlsx` generator, Workspace + **Focus Folder**, built-in `web_fetch` + SearXNG `web_search`, custom `ext_skills/`, **MCP Servers**, App Launcher | Built-in tools (`read_memory`, `save_memory`, `update_memory`, `remove_memory`, SearXNG `web_search`, `send_message_to_agent`, `check_agent_status`) |
+| **Networking** | Tailscale P2P node | Tailscale P2P node |
+
+---
+
+## Architecture & Repository Structure
+
+* **`Familia-PC/`** — Standalone Wails v2 desktop application. Handles UI, avatar rendering, local runner lifecycle management (**Quick Start All / Stop All**), chat & tool loop, progressive skill catalog, MCP clients, Windows proactive context tracking, local Markdown memory, and P2P networking—all configurable from **Settings** without external backend containers.
+* **`Familia-Android/`** — Native Android client built with Kotlin and Jetpack Compose. Runs on-device LLMs via Google AI Edge **LiteRT-LM** (or Cloud API), offline **Vosk** wake word, CameraX vision, local Markdown memory, and P2P Tailscale sync, while connecting to `server/` for remote STT/TTS audio endpoints.
+* **`server/`** — Self-hosted Docker Compose services (`main` & `audio`) currently used by **`Familia-Android`** for remote `/api/stt` and `/api/tts` processing.
+
+---
+
+## Technology Stack
+
+* **Desktop (`Familia-PC`):** Go (pure Go runtime for desktop build—no `sqlite-vec`/ONNX CGO setup required), Wails v2, React 19, Vite, Tailwind CSS v4, Three.js (`@pixiv/three-vrm`), `vosk-browser`, `lucide-react`, `excelize/v2`, `ledongthuc/pdf`, `kbinani/screenshot`, `golang.design/x/hotkey`
+* **Mobile (`Familia-Android`):** Kotlin, Jetpack Compose, Material 3, Google AI Edge `litertlm-android`, `vosk-android`, AndroidX CameraX & WebKit, OkHttp, `kotlinx.serialization`
+* **Local AI & Audio Runners:** `llama.cpp` (`llama-server`), `whisper.cpp` (`whisper-server`), Piper (`OHF-Voice/piper1-gpl`), SearXNG (optional local web search)
+* **Networking:** Tailscale HTTP P2P
 
 ---
 
