@@ -1,0 +1,94 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "send_message_to_agent",
+      "description": "Send a real-time P2P message or task directly to another paired agent over Tailscale (fail-fast: fails immediately if the peer device is offline).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "receiver": {
+            "type": "string",
+            "description": "The paired peer agent's name in lowercase"
+          },
+          "content": {
+            "type": "string",
+            "description": "The message text or task instruction to deliver"
+          }
+        },
+        "required": ["receiver", "content"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "check_agent_status",
+      "description": "Checks the live online/offline status and Tailscale latency of paired peer agents before sending a message.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "agent_name": {
+            "type": "string",
+            "description": "Optional specific peer agent name to check. Leave empty to check all paired peers."
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "save_memory",
+      "description": "Saves an important note, fact, or memory to shared Familia long-term storage.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Short title or topic summarizing the memory"
+          },
+          "content": {
+            "type": "string",
+            "description": "The detailed content or fact to be remembered"
+          }
+        },
+        "required": ["title", "content"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "read_memory",
+      "description": "Searches and reads shared memory files from Familia storage by keyword.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search keyword to match memory titles or topics"
+          }
+        },
+        "required": ["query"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "web_search",
+      "description": "Performs a live web search for real-time information and facts via SearXNG.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The search query string"
+          }
+        },
+        "required": ["query"]
+      }
+    }
+  }
+]
