@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/3e32f5ac-aa00-4f87-bb53-9eb1900d53a4
   </div>
 
 * **2D PNGTuber Mode (Battery-Saver):** Designed for lower CPU/GPU usage and longer battery life on laptops and phones. Idle images smoothly dim to a configurable brightness (`idleBrightness`) and light up with voice-reactive bounce while speaking, with full custom image import/delete support (`default.png` fallback).
-* **Desktop Companion UX (`Familia-PC`):** Frameless, transparent, always-on-top overlay with **Ghost / Click-Through Mode (`Ctrl+Shift+G`)**, a **Stop button** that cleanly aborts active LLM requests, tool loops, and TTS synthesis while keeping your prompt, and a **Proactive Companion** watcher on Windows for ambient check-ins.
+* **Desktop Companion UX (`Familia-PC`):** Frameless, transparent, always-on-top overlay with **Ghost / Click-Through Mode (`Win+Alt+H` on Windows / `Cmd+Option+H` on macOS)**, a **Stop button** that cleanly aborts active LLM requests, tool loops, and TTS synthesis while keeping your prompt, and a **Proactive Companion** watcher on Windows for ambient check-ins.
 
   <div align="center">
     <br>
