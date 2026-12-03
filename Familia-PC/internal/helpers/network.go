@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"Familia/internal"
 	"Familia/internal/dto"
 	"bytes"
 	"crypto/rand"
@@ -184,7 +185,7 @@ func normalizePeerID(agentName, tailscaleIP string, port int) string {
 
 func resolvedPeersPath(path string) string {
 	if strings.TrimSpace(path) == "" {
-		return PeersFileName
+		return internal.ResolveAppDataFile(PeersFileName)
 	}
 	return path
 }
@@ -505,7 +506,7 @@ func SendP2PMessageFromFile(peersPath string, client *http.Client, selfAgent, re
 }
 
 func SendP2PMessage(selfAgent, receiver, content string) (string, error) {
-	return SendP2PMessageFromFile(PeersFileName, nil, selfAgent, receiver, content)
+	return SendP2PMessageFromFile("", nil, selfAgent, receiver, content)
 }
 
 func FormatIncomingPeerPrompt(senderAgent, content, timestamp, optionalUserName string) (string, string) {

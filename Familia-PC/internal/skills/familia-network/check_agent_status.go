@@ -1,6 +1,7 @@
 package familianetwork
 
 import (
+	"Familia/internal"
 	"Familia/internal/dto"
 	"Familia/internal/helpers"
 	"encoding/json"
@@ -17,7 +18,7 @@ func init() {
 }
 
 func runCheckAgentStatus(argumentsJSON string) string {
-	return checkAgentStatusWithFile(helpers.PeersFileName, argumentsJSON)
+	return checkAgentStatusWithFile(internal.ResolveAppDataFile(helpers.PeersFileName), argumentsJSON)
 }
 
 func checkAgentStatusWithFile(peersFile, argumentsJSON string) string {

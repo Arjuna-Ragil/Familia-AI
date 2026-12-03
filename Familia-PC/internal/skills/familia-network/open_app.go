@@ -21,10 +21,11 @@ func runOpenApp(argumentsJSON string) string {
 		return "Error parsing app name"
 	}
 
-	fileBytes, err := os.ReadFile("apps.json")
+	appsPath := helpers.AppsFilePath()
+	fileBytes, err := os.ReadFile(appsPath)
 	if err != nil {
 		helpers.EnsureToolsDirectory()
-		fileBytes, err = os.ReadFile("apps.json")
+		fileBytes, err = os.ReadFile(appsPath)
 		if err != nil {
 			fileBytes = helpers.GetDefaultAppsBytes()
 		}

@@ -26,11 +26,7 @@ const (
 // default folder will be created if it didnt exists yet
 
 func GetHomeDir() (string, error) {
-	homeDir, err := os.UserHomeDir()
-	if err != nil || strings.TrimSpace(homeDir) == "" {
-		homeDir = "."
-	}
-	return filepath.Clean(filepath.Join(homeDir, "Documents", "Familia")), nil
+	return internal.GetFamiliaHomeDir()
 }
 
 func EnsureHomeDir() (string, error) {

@@ -60,14 +60,12 @@ func NewNetworkService(cfg *internal.Config) *NetworkService {
 		return &NetworkService{
 			cfg:             internal.GetConfig(),
 			followGlobalCfg: true,
-			peersFile:       helpers.PeersFileName,
 			pendingPayloads: make([]map[string]any, 0),
 		}
 	}
 	return &NetworkService{
 		cfg:             cfg,
 		followGlobalCfg: cfg == internal.AppConfig,
-		peersFile:       helpers.PeersFileName,
 		pendingPayloads: make([]map[string]any, 0),
 	}
 }
@@ -86,7 +84,7 @@ func (s *NetworkService) getConfig() *internal.Config {
 
 func (s *NetworkService) getPeersFile() string {
 	if strings.TrimSpace(s.peersFile) == "" {
-		return helpers.PeersFileName
+		return internal.ResolveAppDataFile(helpers.PeersFileName)
 	}
 	return s.peersFile
 }

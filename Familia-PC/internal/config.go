@@ -212,8 +212,16 @@ const (
 	CloudModelsFileName = "cloud_models.json"
 )
 
+func ConfigFilePath() string {
+	return ResolveAppDataFile(ConfigFileName)
+}
+
+func CloudModelsFilePath() string {
+	return ResolveAppDataFile(CloudModelsFileName)
+}
+
 func LoadCloudModels() []CloudModelConfig {
-	if data, err := os.ReadFile(CloudModelsFileName); err == nil {
+	if data, err := os.ReadFile(CloudModelsFilePath()); err == nil {
 		var models []CloudModelConfig
 		if err := json.Unmarshal(data, &models); err == nil && models != nil {
 			return models
@@ -230,7 +238,7 @@ func SaveCloudModels(models []CloudModelConfig) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(CloudModelsFileName, data, 0644)
+	return os.WriteFile(CloudModelsFilePath(), data, 0644)
 }
 
 func SetAppContext(ctx context.Context) {
@@ -290,13 +298,14 @@ func LoadConfig() (*Config, error) {
 		AutoDistillMemory:        false,
 	}
 
-	if data, err := os.ReadFile(ConfigFileName); err == nil {
+	cfgPath := ConfigFilePath()
+	if data, err := os.ReadFile(cfgPath); err == nil {
 		if err := json.Unmarshal(data, cfg); err != nil {
-			log.Printf("[Config] Warning: failed to parse %s: %v, using default configuration.", ConfigFileName, err)
+			log.Printf("[Config] Warning: failed to parse %s: %v, using default configuration.", cfgPath, err)
 		}
 	} else {
 		if savedData, err := json.MarshalIndent(cfg, "", "  "); err == nil {
-			_ = os.WriteFile(ConfigFileName, savedData, 0644)
+			_ = os.WriteFile(cfgPath, savedData, 0644)
 		}
 	}
 
@@ -357,8 +366,9 @@ func saveConfigLocked(newCfg *Config) error {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
-	if err := os.WriteFile(ConfigFileName, data, 0644); err != nil {
-		return fmt.Errorf("failed to save config to %s: %w", ConfigFileName, err)
+	cfgPath := ConfigFilePath()
+	if err := os.WriteFile(cfgPath, data, 0644); err != nil {
+		return fmt.Errorf("failed to save config to %s: %w", cfgPath, err)
 	}
 
 	if newCfg.CloudModels != nil {
@@ -366,7 +376,7 @@ func saveConfigLocked(newCfg *Config) error {
 	}
 
 	AppConfig = newCfg
-	log.Printf("[Config] Config saved to %s", ConfigFileName)
+	log.Printf("[Config] Config saved to %s", cfgPath)
 	return nil
 }
 
