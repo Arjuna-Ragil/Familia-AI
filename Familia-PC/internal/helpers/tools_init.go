@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"Familia/internal"
 	"log"
 	"os"
 )
@@ -172,8 +173,12 @@ func GetDefaultAppsBytes() []byte {
 	return []byte(defaultAppsRawJSON)
 }
 
+func AppsFilePath() string {
+	return internal.ResolveAppDataFile("apps.json")
+}
+
 func EnsureToolsDirectory() {
-	appsPath := "apps.json"
+	appsPath := AppsFilePath()
 	if info, err := os.Stat(appsPath); os.IsNotExist(err) || (err == nil && info.Size() == 0) {
 		if err := os.WriteFile(appsPath, GetDefaultAppsBytes(), 0644); err != nil {
 			log.Printf("[Tools] Failed to write default apps.json: %v", err)

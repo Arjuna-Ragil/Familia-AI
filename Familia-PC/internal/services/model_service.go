@@ -1,6 +1,7 @@
 package services
 
 import (
+	"Familia/internal"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -59,26 +60,7 @@ var (
 )
 
 func resolveModelsDir() string {
-	if info, err := os.Stat("models"); err == nil && info.IsDir() {
-		abs, _ := filepath.Abs("models")
-		return abs
-	}
-
-	if exePath, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exePath)
-		candidate := filepath.Join(exeDir, "models")
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			return candidate
-		}
-		parentCandidate := filepath.Join(exeDir, "..", "..", "models")
-		if info, err := os.Stat(parentCandidate); err == nil && info.IsDir() {
-			abs, _ := filepath.Abs(parentCandidate)
-			return abs
-		}
-	}
-	_ = os.MkdirAll("models", 0755)
-	abs, _ := filepath.Abs("models")
-	return abs
+	return internal.ResolveAppSubdir("models")
 }
 
 func NewModelService() *ModelService {

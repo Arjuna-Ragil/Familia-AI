@@ -45,25 +45,7 @@ var (
 )
 
 func resolveSkillsDir() string {
-	if info, err := os.Stat("ext_skills"); err == nil && info.IsDir() {
-		abs, _ := filepath.Abs("ext_skills")
-		return abs
-	}
-	if exePath, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exePath)
-		for _, candidate := range []string{
-			filepath.Join(exeDir, "ext_skills"),
-			filepath.Join(exeDir, "..", "..", "ext_skills"),
-		} {
-			if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-				abs, _ := filepath.Abs(candidate)
-				return abs
-			}
-		}
-	}
-	_ = os.MkdirAll("ext_skills", 0755)
-	abs, _ := filepath.Abs("ext_skills")
-	return abs
+	return internal.ResolveAppSubdir("ext_skills")
 }
 
 func GetService() *Service {
