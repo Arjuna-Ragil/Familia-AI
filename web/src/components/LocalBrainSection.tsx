@@ -138,14 +138,18 @@ export default function LocalBrainSection() {
                 {DISTILL_STAGES.map((stage, idx) => (
                   <div
                     key={stage.step}
-                    className="relative rounded-xl border border-gray-200/90 bg-white p-3"
+                    className={`relative rounded-xl border p-3 ${
+                      idx === DISTILL_STAGES.length - 1
+                        ? 'border-pink-200 bg-pink-50/50'
+                        : 'border-gray-200/90 bg-white'
+                    }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-mono text-violet-600 font-semibold">
+                      <span className="text-[10px] font-mono text-pink-600 font-semibold">
                         {stage.step}
                       </span>
                       {idx < DISTILL_STAGES.length - 1 && (
-                        <span className="hidden sm:inline text-xs text-gray-300 font-mono">
+                        <span className="hidden sm:inline text-xs text-pink-300 font-mono">
                           →
                         </span>
                       )}
@@ -182,7 +186,7 @@ export default function LocalBrainSection() {
                       );
                     })}
                   </div>
-                  <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-full px-2.5 py-0.5">
+                  <span className="text-[10px] font-mono text-pink-700 bg-pink-50 border border-pink-200/80 rounded-full px-2.5 py-0.5">
                     {activeDoc.badge}
                   </span>
                 </div>
@@ -201,7 +205,7 @@ export default function LocalBrainSection() {
                         <span
                           className={
                             line.startsWith('#')
-                              ? 'font-semibold text-gray-950'
+                              ? 'font-semibold text-pink-600'
                               : line.startsWith('-')
                                 ? 'text-gray-700'
                                 : 'text-gray-400'
@@ -229,19 +233,19 @@ export default function LocalBrainSection() {
             </p>
             <ul className="space-y-3 text-sm text-gray-600">
               <li className="flex gap-3">
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-violet-500" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-pink-400" />
                 <span>
                   <strong className="text-gray-900">Index-First Retrieval:</strong> Every turn injects only <code className="font-mono text-xs bg-gray-100 px-1 py-0.5 rounded">profile.md</code> and a lightweight index of topic slugs &amp; dates; full notes load on demand via <code className="font-mono text-xs bg-gray-100 px-1 py-0.5 rounded">read_memory</code>.
                 </span>
               </li>
               <li className="flex gap-3">
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-pink-400" />
                 <span>
                   <strong className="text-gray-900">Zero-Token Small-Talk Filter:</strong> Trivial greetings are skipped automatically—never wasting distillation tokens.
                 </span>
               </li>
               <li className="flex gap-3">
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-gray-900" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-pink-400" />
                 <span>
                   <strong className="text-gray-900">Instant Yield on Chat:</strong> Background distillation runs when idle and cancels immediately the moment you send a message.
                 </span>
@@ -263,8 +267,8 @@ export default function LocalBrainSection() {
               Want full offline privacy on your GPU or phone? Run <code className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">llama.cpp</code>, <code className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">whisper.cpp</code>, <code className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">Piper</code>, and <code className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">LiteRT-LM</code>. Need heavy cloud reasoning? Switch any modality right from{' '}
               <span className="font-medium text-gray-900">Settings → System</span>.
             </p>
-            <div className="rounded-2xl border border-gray-200/90 bg-gray-50/80 p-4 text-xs text-gray-600 leading-relaxed">
-              <span className="font-mono font-semibold text-gray-900 block mb-1">
+            <div className="rounded-2xl border border-pink-200/80 bg-pink-50/40 p-4 text-xs text-gray-600 leading-relaxed">
+              <span className="font-mono font-semibold text-pink-700 block mb-1">
                 No Config Files Required
               </span>
               Select runner folders, download Whisper &amp; Piper voice models inside the UI, or paste an OpenAI-compatible, Gemini, or ElevenLabs endpoint—then click <strong className="text-gray-900">Start All</strong>.
@@ -314,7 +318,7 @@ export default function LocalBrainSection() {
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-gray-200/90 bg-white px-4 py-3.5 transition-all"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[11px] font-mono text-gray-600">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-pink-200/80 bg-pink-50 text-[11px] font-mono font-semibold text-pink-600">
                         0{index + 1}
                       </span>
                       <div>
@@ -335,7 +339,7 @@ export default function LocalBrainSection() {
 
               <div className="mt-4 flex items-center justify-between text-[11px] font-mono text-gray-500 px-1">
                 <span>Settings → System → Quick Start All</span>
-                <span className="text-emerald-700 font-semibold">
+                <span className="text-pink-600 font-semibold">
                   {activeStack.privacyTag}
                 </span>
               </div>

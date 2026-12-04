@@ -178,9 +178,6 @@ export default function PlatformsAndFooter() {
               <Link href="/docs" className="hover:text-gray-950 transition-colors">
                 Docs
               </Link>
-              <Link href="/charlotte" className="hover:text-gray-950 transition-colors">
-                3D Sandbox
-              </Link>
               <a
                 href={GITHUB_URL}
                 target="_blank"

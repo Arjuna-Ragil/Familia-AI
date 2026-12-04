@@ -107,19 +107,19 @@ function SlideVisual({
           <div>
             <div className="flex justify-between text-xs font-mono mb-1">
               <span className="text-gray-500">Traditional Agent (All tools + MCP schemas)</span>
-              <span className="text-rose-600 font-semibold">~100% Bloat</span>
+              <span className="text-gray-500">~100% Bloat</span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-gray-100 overflow-hidden">
-              <div className="h-full w-[92%] rounded-full bg-rose-400/80" />
+              <div className="h-full w-[92%] rounded-full bg-gray-200" />
             </div>
           </div>
           <div>
             <div className="flex justify-between text-xs font-mono mb-1">
               <span className="text-gray-900 font-semibold">Familia Index Tree (3 Meta-Tools)</span>
-              <span className="text-emerald-600 font-semibold">Minimal Context</span>
+              <span className="text-pink-600 font-semibold">Minimal Context</span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-gray-100 overflow-hidden">
-              <div className="h-full w-[16%] rounded-full bg-emerald-500" />
+              <div className="h-full w-[16%] rounded-full bg-pink-400" />
             </div>
           </div>
         </div>
@@ -128,10 +128,10 @@ function SlideVisual({
         <div className="rounded-2xl border border-gray-200 bg-white p-4 font-mono text-xs space-y-2.5">
           <div className="flex items-center justify-between text-[11px] text-gray-400 border-b border-gray-100 pb-2">
             <span>Progressive Catalog &amp; MCP Flow</span>
-            <span className="text-violet-600">On-Demand Only</span>
+            <span className="text-pink-600">On-Demand Only</span>
           </div>
           <div className="rounded-xl bg-gray-50 border border-gray-200/80 p-3">
-            <span className="text-violet-600 font-semibold">1. list_catalog(&quot;&quot;)</span>
+            <span className="text-gray-900 font-semibold">1. list_catalog(&quot;&quot;)</span>
             <div className="text-gray-600 mt-1 pl-3 border-l-2 border-gray-200 space-y-0.5 text-[11px]">
               <div>├─ workspace-management/ [7 go-tools]</div>
               <div>├─ document-creation/ [.docx, .xlsx]</div>
@@ -146,9 +146,9 @@ function SlideVisual({
                 Loads SOP &amp; exact args only when needed
               </div>
             </div>
-            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-2.5">
-              <div className="text-emerald-800 font-semibold">3. @mention → MCP</div>
-              <div className="text-[11px] text-emerald-700 mt-0.5">
+            <div className="rounded-xl bg-pink-50/70 border border-pink-200/80 p-2.5">
+              <div className="text-pink-900 font-semibold">3. @mention → MCP</div>
+              <div className="text-[11px] text-pink-700 mt-0.5">
                 DynamicToolService (max 5 tools/turn)
               </div>
             </div>
@@ -185,10 +185,10 @@ function SlideVisual({
             </div>
           </div>
 
-          <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3">
-            <div className="text-[10px] font-mono text-violet-600 mb-1">03 · EVALUATE</div>
+          <div className="rounded-xl border border-pink-200 bg-pink-50/60 p-3">
+            <div className="text-[10px] font-mono text-pink-600 mb-1">03 · EVALUATE</div>
             <div className="font-bold text-gray-950">Optional Peek</div>
-            <div className="text-[11px] text-violet-800 mt-1 font-mono">
+            <div className="text-[11px] text-pink-900 mt-1 font-mono">
               take_screenshot / capture_webcam
             </div>
           </div>
@@ -202,18 +202,18 @@ function SlideVisual({
               </span>
               <span className="text-[10px] font-mono text-gray-400">Default</span>
             </div>
-            <p className="text-[11px] text-gray-400 leading-relaxed">
+            <p className="text-[11px] leading-relaxed">
               User is deeply focused or recently greeted → LLM replies exact token <code className="text-white">SILENT</code> and stays unobtrusive.
             </p>
           </div>
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+          <div className="rounded-xl border border-pink-200 bg-pink-50/70 p-3.5">
             <div className="flex items-center justify-between mb-1">
-              <span className="font-mono text-xs font-bold text-emerald-900">
+              <span className="font-mono text-xs font-bold text-pink-950">
                 Branch B · Speak
               </span>
-              <span className="text-[10px] font-mono text-emerald-700">&lt; 200 chars</span>
+              <span className="text-[10px] font-mono text-pink-600">&lt; 200 chars</span>
             </div>
-            <p className="text-[11px] text-emerald-800 leading-relaxed">
+            <p className="text-[11px] text-pink-900/80 leading-relaxed">
               Natural context-aware remark delivered smoothly without breaking workflow.
             </p>
           </div>
@@ -227,7 +227,7 @@ function SlideVisual({
       <div className="space-y-3.5">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div className="rounded-2xl border border-gray-200 bg-white p-4">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-violet-600 mb-1">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-pink-600 mb-1">
               Desktop Display
             </div>
             <div className="text-sm font-bold text-gray-950 font-mono">
@@ -238,7 +238,7 @@ function SlideVisual({
             </p>
           </div>
           <div className="rounded-2xl border border-gray-200 bg-white p-4">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 mb-1">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-gray-500 mb-1">
               Camera Input
             </div>
             <div className="text-sm font-bold text-gray-950 font-mono">
@@ -249,7 +249,7 @@ function SlideVisual({
             </p>
           </div>
           <div className="rounded-2xl border border-gray-200 bg-white p-4">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-sky-600 mb-1">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-gray-500 mb-1">
               Office &amp; Code
             </div>
             <div className="text-sm font-bold text-gray-950 font-mono">
@@ -262,9 +262,9 @@ function SlideVisual({
         </div>
 
         <div className="rounded-2xl border border-gray-200 bg-gray-950 text-gray-100 p-4 font-mono text-xs">
-          <div className="flex items-center justify-between text-[11px] text-gray-400 mb-2">
+          <div className="flex items-center justify-between text-[11px] mb-2">
             <span>Context Window Hygiene (chat.go)</span>
-            <span className="text-emerald-300">Auto-Managed</span>
+            <span className="text-pink-300">Auto-Managed</span>
           </div>
           <div className="space-y-1 text-[11px] text-gray-300">
             <div>Turn N-2: data:image/jpeg;base64,[PREVIOUS_IMAGE_REMOVED]</div>
@@ -307,7 +307,7 @@ function SlideVisual({
               Focus Folder
             </button>
           </div>
-          <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5">
+          <span className="text-[11px] font-mono text-pink-700 bg-pink-50 border border-pink-200 rounded-full px-2.5 py-0.5">
             Sandboxed Boundary
           </span>
         </div>
@@ -362,7 +362,7 @@ function SlideVisual({
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
-        <div className="text-[11px] font-mono uppercase tracking-wider text-sky-600">
+        <div className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
           Private Web Research
         </div>
         <div className="rounded-xl bg-gray-50 border border-gray-200/80 p-3 font-mono text-xs">
@@ -380,14 +380,14 @@ function SlideVisual({
       </div>
 
       <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
-        <div className="text-[11px] font-mono uppercase tracking-wider text-violet-600">
+        <div className="text-[11px] font-mono uppercase tracking-wider text-pink-600">
           Drop-In ext_skills/
         </div>
         <div className="rounded-xl bg-gray-950 text-gray-100 p-3 font-mono text-[11px] space-y-1">
-          <div className="text-gray-400">ext_skills/my-automation/</div>
-          <div>├─ SKILL.md <span className="text-emerald-300">[SOP]</span></div>
-          <div>├─ run.py <span className="text-violet-300">[script]</span></div>
-          <div>└─ helper.ps1 <span className="text-violet-300">[script]</span></div>
+          <div>ext_skills/my-automation/</div>
+          <div>├─ SKILL.md <span className="text-pink-300">[SOP]</span></div>
+          <div>├─ run.py <span className="text-gray-300">[script]</span></div>
+          <div>└─ helper.ps1 <span className="text-gray-300">[script]</span></div>
         </div>
         <p className="text-xs text-gray-600 leading-relaxed">
           Supports <code className="font-mono text-[11px]">.py .ps1 .js .ts .sh .exe</code>. Auto-discovered via <code className="font-mono text-[11px]">list_catalog</code> without recompiling.
@@ -470,7 +470,9 @@ export default function CapabilitiesCarousel() {
                     : 'bg-white text-gray-600 border border-gray-200/90 hover:border-gray-300 hover:text-gray-950'
                 }`}
               >
-                <span className="opacity-60 mr-1.5">{slide.step}</span>
+                <span className={isActive ? 'text-pink-300 mr-1.5' : 'opacity-60 mr-1.5'}>
+                  {slide.step}
+                </span>
                 {slide.tabLabel}
               </button>
             );
@@ -483,7 +485,7 @@ export default function CapabilitiesCarousel() {
             {/* Left Copy */}
             <div className="lg:col-span-5 space-y-5">
               <div>
-                <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-violet-600 mb-2">
+                <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-pink-600 mb-2">
                   {activeSlide.eyebrow}
                 </div>
                 <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-950 leading-snug">

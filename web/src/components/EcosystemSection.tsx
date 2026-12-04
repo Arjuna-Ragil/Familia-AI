@@ -10,9 +10,8 @@ interface MeshNode {
   title: string;
   device: string;
   badge: string;
-  accent: 'violet' | 'emerald' | 'sky' | 'amber' | 'zinc';
   specs: string[];
-  // Percentage coordinates inside the 1000x460 desktop SVG stage
+  // Percentage coordinates inside the 1000x520 desktop stage
   x: number;
   y: number;
 }
@@ -21,6 +20,11 @@ interface MeshEdge {
   id: string;
   from: NodeId;
   to: NodeId;
+  kind: 'quadratic' | 'cubic';
+  p0: [number, number];
+  c1: [number, number];
+  c2?: [number, number];
+  p1: [number, number];
   d: string;
 }
 
@@ -31,9 +35,10 @@ interface Scenario {
   title: string;
   command: string;
   summary: string;
-  activeNodes: NodeId[];
+  sourceNodes: NodeId[];
+  destinationNodes: NodeId[];
   activeEdges: string[];
-  packetPaths: { edgeId: string; reverse?: boolean }[];
+  packets: { edgeId: string; reverse?: boolean }[];
 }
 
 const NODES: MeshNode[] = [
@@ -43,10 +48,9 @@ const NODES: MeshNode[] = [
     title: 'Workstation',
     device: 'Familia-PC · Windows',
     badge: 'llama-server',
-    accent: 'violet',
     specs: ['Documents/Familia/memory/', 'Focus Folder · Ghost Mode'],
-    x: 18,
-    y: 26,
+    x: 17,
+    y: 22,
   },
   {
     id: 'mac-laptop',
@@ -54,10 +58,9 @@ const NODES: MeshNode[] = [
     title: 'Studio Laptop',
     device: 'Familia-PC · macOS / Linux',
     badge: 'Wails + 2D PNGTuber',
-    accent: 'sky',
     specs: ['Skill Catalog · MCP Servers', 'Whisper + Piper Local'],
-    x: 18,
-    y: 74,
+    x: 17,
+    y: 66,
   },
   {
     id: 'android-pocket',
@@ -65,10 +68,9 @@ const NODES: MeshNode[] = [
     title: 'Pocket Node',
     device: 'Familia-Android · Mobile',
     badge: 'LiteRT-LM',
-    accent: 'emerald',
     specs: ['vosk-android Wake Word', 'CameraX · Local Memory'],
-    x: 82,
-    y: 24,
+    x: 83,
+    y: 22,
   },
   {
     id: 'android-tablet',
@@ -76,10 +78,9 @@ const NODES: MeshNode[] = [
     title: 'Companion Tab',
     device: 'Familia-Android · Peer',
     badge: 'On-Device / Cloud',
-    accent: 'amber',
     specs: ['workspace memory/', 'Auto-Distill Idle Sync'],
-    x: 82,
-    y: 74,
+    x: 83,
+    y: 66,
   },
   {
     id: 'audio-server',
@@ -87,23 +88,97 @@ const NODES: MeshNode[] = [
     title: 'Self-Hosted Audio',
     device: 'server/ · Docker Compose',
     badge: 'sherpa-onnx',
-    accent: 'zinc',
     specs: ['/api/stt & /api/tts (sid)', 'Optional SearXNG Search'],
     x: 50,
-    y: 84,
+    y: 81,
   },
 ];
 
-// Coordinates in 1000x460 SVG space matching the node percentages above
+// Coordinates in 1000x520 SVG space matching exact node percentages (x*10, y*5.2)
 const EDGES: MeshEdge[] = [
-  { id: 'win-mac', from: 'win-pc', to: 'mac-laptop', d: 'M 180 120 Q 145 230 180 340' },
-  { id: 'win-pocket', from: 'win-pc', to: 'android-pocket', d: 'M 180 120 Q 500 55 820 110' },
-  { id: 'win-tablet', from: 'win-pc', to: 'android-tablet', d: 'M 180 120 C 420 190 580 260 820 340' },
-  { id: 'mac-pocket', from: 'mac-laptop', to: 'android-pocket', d: 'M 180 340 C 410 275 590 195 820 110' },
-  { id: 'mac-tablet', from: 'mac-laptop', to: 'android-tablet', d: 'M 180 340 Q 500 325 820 340' },
-  { id: 'pocket-tablet', from: 'android-pocket', to: 'android-tablet', d: 'M 820 110 Q 855 225 820 340' },
-  { id: 'pocket-server', from: 'android-pocket', to: 'audio-server', d: 'M 820 110 Q 680 295 500 386' },
-  { id: 'tablet-server', from: 'android-tablet', to: 'audio-server', d: 'M 820 340 Q 660 390 500 386' },
+  {
+    id: 'win-mac',
+    from: 'win-pc',
+    to: 'mac-laptop',
+    kind: 'quadratic',
+    p0: [170, 114.4],
+    c1: [120, 228.8],
+    p1: [170, 343.2],
+    d: 'M 170 114.4 Q 120 228.8 170 343.2',
+  },
+  {
+    id: 'win-pocket',
+    from: 'win-pc',
+    to: 'android-pocket',
+    kind: 'quadratic',
+    p0: [170, 114.4],
+    c1: [500, 62],
+    p1: [830, 114.4],
+    d: 'M 170 114.4 Q 500 62 830 114.4',
+  },
+  {
+    id: 'win-tablet',
+    from: 'win-pc',
+    to: 'android-tablet',
+    kind: 'cubic',
+    p0: [170, 114.4],
+    c1: [400, 185],
+    c2: [600, 270],
+    p1: [830, 343.2],
+    d: 'M 170 114.4 C 400 185 600 270 830 343.2',
+  },
+  {
+    id: 'mac-pocket',
+    from: 'mac-laptop',
+    to: 'android-pocket',
+    kind: 'cubic',
+    p0: [170, 343.2],
+    c1: [400, 270],
+    c2: [600, 185],
+    p1: [830, 114.4],
+    d: 'M 170 343.2 C 400 270 600 185 830 114.4',
+  },
+  {
+    id: 'mac-tablet',
+    from: 'mac-laptop',
+    to: 'android-tablet',
+    kind: 'quadratic',
+    // Arches cleanly in the corridor between Tailscale Mesh hub (y=208) and Gateway (y=421)
+    p0: [170, 343.2],
+    c1: [500, 282],
+    p1: [830, 343.2],
+    d: 'M 170 343.2 Q 500 282 830 343.2',
+  },
+  {
+    id: 'pocket-tablet',
+    from: 'android-pocket',
+    to: 'android-tablet',
+    kind: 'quadratic',
+    p0: [830, 114.4],
+    c1: [880, 228.8],
+    p1: [830, 343.2],
+    d: 'M 830 114.4 Q 880 228.8 830 343.2',
+  },
+  {
+    id: 'pocket-server',
+    from: 'android-pocket',
+    to: 'audio-server',
+    kind: 'quadratic',
+    p0: [830, 114.4],
+    c1: [695, 310],
+    p1: [500, 421.2],
+    d: 'M 830 114.4 Q 695 310 500 421.2',
+  },
+  {
+    id: 'tablet-server',
+    from: 'android-tablet',
+    to: 'audio-server',
+    kind: 'quadratic',
+    p0: [830, 343.2],
+    c1: [680, 412],
+    p1: [500, 421.2],
+    d: 'M 830 343.2 Q 680 412 500 421.2',
+  },
 ];
 
 const SCENARIOS: Scenario[] = [
@@ -114,28 +189,24 @@ const SCENARIOS: Scenario[] = [
     title: 'Direct Tailscale Trust',
     command: 'pair_node --invite FAM-8492 --mesh tailscale-p2p',
     summary:
-      'Pair desktop and mobile nodes with short-lived invite codes. Encrypted peer links form directly—no central bot server in the middle.',
-    activeNodes: ['win-pc', 'mac-laptop', 'android-pocket'],
-    activeEdges: ['win-pocket', 'win-mac', 'mac-pocket'],
-    packetPaths: [
-      { edgeId: 'win-pocket' },
-      { edgeId: 'mac-pocket' },
-    ],
+      'Workstation sends a short-lived invite code directly to Studio Laptop and Pocket Node—forming encrypted peer links with no central bot server.',
+    sourceNodes: ['win-pc'],
+    destinationNodes: ['mac-laptop', 'android-pocket'],
+    activeEdges: ['win-mac', 'win-pocket'],
+    packets: [{ edgeId: 'win-mac' }, { edgeId: 'win-pocket' }],
   },
   {
     id: 'status',
     step: '02',
     label: 'Status Mesh',
     title: 'Live Multi-Node Presence',
-    command: 'check_agent_status(peers=["workstation", "pocket", "tablet"])',
+    command: 'check_agent_status(peers=["pocket-android", "companion-tab"])',
     summary:
-      'Every node broadcasts its active runtime, local LLM availability, and battery-aware avatar state across your private Familia mesh.',
-    activeNodes: ['win-pc', 'mac-laptop', 'android-pocket', 'android-tablet'],
-    activeEdges: ['win-pocket', 'win-tablet', 'mac-tablet', 'pocket-tablet'],
-    packetPaths: [
-      { edgeId: 'win-tablet' },
-      { edgeId: 'pocket-tablet', reverse: true },
-    ],
+      'Studio Laptop polls active mobile peers across the mesh, checking local model readiness and battery-aware avatar state.',
+    sourceNodes: ['mac-laptop'],
+    destinationNodes: ['android-pocket', 'android-tablet'],
+    activeEdges: ['mac-pocket', 'mac-tablet'],
+    packets: [{ edgeId: 'mac-pocket' }, { edgeId: 'mac-tablet' }],
   },
   {
     id: 'delegate',
@@ -144,10 +215,11 @@ const SCENARIOS: Scenario[] = [
     title: 'Cross-Device Agent Delegation',
     command: 'send_message_to_agent(to="pocket-android", task="Capture whiteboard & save summary")',
     summary:
-      'Your PC companion hands tasks straight to your phone—leveraging CameraX, mobile context, and each device’s own Markdown memory.',
-    activeNodes: ['win-pc', 'android-pocket'],
+      'Your PC companion hands a task straight to Pocket Node—tapping CameraX and your phone’s own Markdown memory.',
+    sourceNodes: ['win-pc'],
+    destinationNodes: ['android-pocket'],
     activeEdges: ['win-pocket'],
-    packetPaths: [{ edgeId: 'win-pocket' }],
+    packets: [{ edgeId: 'win-pocket' }],
   },
   {
     id: 'audio',
@@ -156,51 +228,13 @@ const SCENARIOS: Scenario[] = [
     title: 'Self-Hosted STT / TTS Boost',
     command: 'POST https://homelab/api/tts -> { sid: 12, lipSync: true }',
     summary:
-      'Mobile nodes keep LiteRT-LM & memory local, optionally tapping your self-hosted Docker server/ for Kokoro/Whisper voice synthesis.',
-    activeNodes: ['android-pocket', 'android-tablet', 'audio-server'],
+      'Mobile nodes keep LiteRT-LM & memory local, sending audio clips to self-hosted server/ for Kokoro/Whisper synthesis.',
+    sourceNodes: ['android-pocket', 'android-tablet'],
+    destinationNodes: ['audio-server'],
     activeEdges: ['pocket-server', 'tablet-server'],
-    packetPaths: [
-      { edgeId: 'pocket-server' },
-      { edgeId: 'tablet-server', reverse: true },
-    ],
+    packets: [{ edgeId: 'pocket-server' }, { edgeId: 'tablet-server' }],
   },
 ];
-
-const ACCENT_STYLES: Record<
-  MeshNode['accent'],
-  { dot: string; ring: string; badge: string; borderActive: string }
-> = {
-  violet: {
-    dot: 'bg-violet-500',
-    ring: 'bg-violet-400/30',
-    badge: 'bg-violet-50 text-violet-700 border-violet-200/80',
-    borderActive: 'border-violet-300 shadow-violet-500/10',
-  },
-  sky: {
-    dot: 'bg-sky-500',
-    ring: 'bg-sky-400/30',
-    badge: 'bg-sky-50 text-sky-700 border-sky-200/80',
-    borderActive: 'border-sky-300 shadow-sky-500/10',
-  },
-  emerald: {
-    dot: 'bg-emerald-500',
-    ring: 'bg-emerald-400/30',
-    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
-    borderActive: 'border-emerald-300 shadow-emerald-500/10',
-  },
-  amber: {
-    dot: 'bg-amber-500',
-    ring: 'bg-amber-400/30',
-    badge: 'bg-amber-50 text-amber-700 border-amber-200/80',
-    borderActive: 'border-amber-300 shadow-amber-500/10',
-  },
-  zinc: {
-    dot: 'bg-gray-700',
-    ring: 'bg-gray-400/30',
-    badge: 'bg-gray-100 text-gray-700 border-gray-200',
-    borderActive: 'border-gray-400 shadow-gray-500/10',
-  },
-};
 
 const PILLARS = [
   {
@@ -220,19 +254,87 @@ const PILLARS = [
   },
 ];
 
+function easeInOutCubic(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+
+function evalEdgePoint(edge: MeshEdge, rawT: number, reverse?: boolean): [number, number] {
+  const t = reverse ? 1 - rawT : rawT;
+  const u = 1 - t;
+
+  if (edge.kind === 'quadratic') {
+    const x = u * u * edge.p0[0] + 2 * u * t * edge.c1[0] + t * t * edge.p1[0];
+    const y = u * u * edge.p0[1] + 2 * u * t * edge.c1[1] + t * t * edge.p1[1];
+    return [x, y];
+  }
+
+  const c2 = edge.c2 ?? edge.c1;
+  const x =
+    u * u * u * edge.p0[0] +
+    3 * u * u * t * edge.c1[0] +
+    3 * u * t * t * c2[0] +
+    t * t * t * edge.p1[0];
+  const y =
+    u * u * u * edge.p0[1] +
+    3 * u * u * t * edge.c1[1] +
+    3 * u * t * t * c2[1] +
+    t * t * t * edge.p1[1];
+  return [x, y];
+}
+
+// Scenario timeline inside a 4.2s cycle:
+// 0.00 -> 0.55s: Source node lights up pink before dispatching
+// 0.55 -> 2.35s: Pink ball(s) travel smoothly from source -> destination
+// 2.35 -> 4.20s: Ball arrived -> destination node(s) light up pink
+const CYCLE_DURATION = 4.2;
+const SEND_START = 0.55;
+const ARRIVE_AT = 2.35;
+
 export default function EcosystemSection() {
   const [scenarioIndex, setScenarioIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [replayCount, setReplayCount] = useState(0);
+  const [elapsedInCycle, setElapsedInCycle] = useState(0);
 
   useEffect(() => {
-    if (!isPlaying) return;
-    const timer = setInterval(() => {
-      setScenarioIndex((prev) => (prev + 1) % SCENARIOS.length);
-    }, 4200);
-    return () => clearInterval(timer);
-  }, [isPlaying]);
+    let rafId = 0;
+    let lastTime = performance.now();
+    let localElapsed = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      localElapsed += dt;
+
+      if (localElapsed >= CYCLE_DURATION) {
+        localElapsed = 0;
+        setScenarioIndex((prev) => (prev + 1) % SCENARIOS.length);
+      }
+      setElapsedInCycle(localElapsed);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [scenarioIndex, replayCount]);
 
   const activeScenario = SCENARIOS[scenarioIndex];
+  const isTravelPhase = elapsedInCycle >= SEND_START && elapsedInCycle < ARRIVE_AT;
+  const hasArrived = elapsedInCycle >= ARRIVE_AT;
+  const ballProgress = isTravelPhase
+    ? easeInOutCubic((elapsedInCycle - SEND_START) / (ARRIVE_AT - SEND_START))
+    : hasArrived
+      ? 1
+      : 0;
+
+  const isNodeLit = (nodeId: NodeId): boolean => {
+    const isSource = activeScenario.sourceNodes.includes(nodeId);
+    const isDest = activeScenario.destinationNodes.includes(nodeId);
+    if (!hasArrived) {
+      return isSource;
+    }
+    return isDest;
+  };
 
   return (
     <section
@@ -256,26 +358,11 @@ export default function EcosystemSection() {
 
         {/* MIDDLE: Wide Multi-Node Motion-Graphic Stage */}
         <div className="rounded-3xl border border-gray-200/90 bg-white shadow-[0_24px_80px_-28px_rgba(15,23,42,0.1)] overflow-hidden mb-12 md:mb-14">
-          {/* Stage Top Control Bar */}
+          {/* Stage Top Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/70 px-5 py-3.5">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setIsPlaying((prev) => !prev)}
-                className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-[11px] font-mono text-gray-700 hover:border-gray-300 transition-colors cursor-pointer"
-                title={isPlaying ? 'Pause simulation' : 'Resume simulation'}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    isPlaying ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'
-                  }`}
-                />
-                <span>{isPlaying ? 'MESH LIVE' : 'PAUSED'}</span>
-              </button>
-              <span className="text-xs font-mono text-gray-500 hidden sm:inline">
-                Tailscale P2P Topology · 5 Active Ecosystem Nodes
-              </span>
-            </div>
+            <span className="text-xs font-mono text-gray-500">
+              Tailscale P2P Topology · 5 Ecosystem Nodes
+            </span>
 
             {/* Scenario Switcher Pills */}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -287,7 +374,8 @@ export default function EcosystemSection() {
                     type="button"
                     onClick={() => {
                       setScenarioIndex(idx);
-                      setIsPlaying(false);
+                      setElapsedInCycle(0);
+                      setReplayCount((c) => c + 1);
                     }}
                     className={`rounded-full px-3 py-1 text-xs font-mono transition-all cursor-pointer ${
                       selected
@@ -295,7 +383,9 @@ export default function EcosystemSection() {
                         : 'bg-white text-gray-600 border border-gray-200/80 hover:border-gray-300 hover:text-gray-950'
                     }`}
                   >
-                    <span className="opacity-60 mr-1">{sc.step}</span>
+                    <span className={selected ? 'text-pink-300 mr-1' : 'opacity-60 mr-1'}>
+                      {sc.step}
+                    </span>
                     {sc.label}
                   </button>
                 );
@@ -305,87 +395,62 @@ export default function EcosystemSection() {
 
           {/* Desktop Interactive SVG + Multi-Node Topology Canvas */}
           <div
-            className="relative hidden md:block h-117.5 lg:h-125 w-full overflow-hidden"
+            className="relative hidden md:block h-[500px] lg:h-[530px] w-full overflow-hidden"
             style={{
               backgroundImage:
                 'radial-gradient(rgba(148, 163, 184, 0.35) 1px, transparent 1px)',
               backgroundSize: '22px 22px',
             }}
           >
-            {/* Soft Studio Center Radial Glow */}
+            {/* Soft Light-Pink Studio Aura */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-72 w-72 rounded-full bg-violet-100/50 blur-3xl"
+              className="pointer-events-none absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 h-72 w-72 rounded-full bg-pink-100/45 blur-3xl"
             />
 
-            {/* SVG Mesh Edges & Animated Packets */}
+            {/* SVG Mesh Edges & Ball-Driven Pink Packets */}
             <svg
-              viewBox="0 0 1000 460"
+              viewBox="0 0 1000 520"
               preserveAspectRatio="none"
               className="absolute inset-0 h-full w-full pointer-events-none"
               aria-hidden="true"
             >
-              <defs>
-                <linearGradient id="meshGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#7c3aed" />
-                  <stop offset="50%" stopColor="#10b981" />
-                  <stop offset="100%" stopColor="#0ea5e9" />
-                </linearGradient>
-              </defs>
-
               {EDGES.map((edge) => {
                 const isActive = activeScenario.activeEdges.includes(edge.id);
                 return (
-                  <g key={edge.id}>
-                    {/* Base subtle architectural wire */}
-                    <path
-                      d={edge.d}
-                      fill="none"
-                      stroke={isActive ? 'url(#meshGlow)' : '#e2e8f0'}
-                      strokeWidth={isActive ? 2.5 : 1.35}
-                      strokeDasharray={isActive ? '6 6' : '4 5'}
-                      strokeOpacity={isActive ? 0.9 : 0.85}
-                      className="transition-all duration-500"
-                    />
-                  </g>
+                  <path
+                    key={edge.id}
+                    d={edge.d}
+                    fill="none"
+                    stroke={isActive ? '#f472b6' : '#e2e8f0'}
+                    strokeWidth={isActive ? 2.25 : 1.25}
+                    strokeDasharray={isActive ? '6 6' : '4 5'}
+                    strokeOpacity={isActive ? 0.9 : 0.85}
+                    className="transition-colors duration-300"
+                  />
                 );
               })}
 
-              {/* Animated Traveling Data Packets on Active Paths */}
-              {activeScenario.packetPaths.map((pkt) => {
-                const edge = EDGES.find((e) => e.id === pkt.edgeId);
-                if (!edge) return null;
-                return (
-                  <g key={`${activeScenario.id}-${pkt.edgeId}`}>
-                    <circle r="7" fill="#7c3aed" fillOpacity="0.22">
-                      <animateMotion
-                        dur="2.1s"
-                        repeatCount="indefinite"
-                        path={edge.d}
-                        keyPoints={pkt.reverse ? '1;0' : '0;1'}
-                        keyTimes="0;1"
-                      />
-                    </circle>
-                    <circle r="3.6" fill="#111827">
-                      <animateMotion
-                        dur="2.1s"
-                        repeatCount="indefinite"
-                        path={edge.d}
-                        keyPoints={pkt.reverse ? '1;0' : '0;1'}
-                        keyTimes="0;1"
-                      />
-                    </circle>
-                  </g>
-                );
-              })}
+              {/* Traveling Pink Balls */}
+              {isTravelPhase &&
+                activeScenario.packets.map((pkt) => {
+                  const edge = EDGES.find((e) => e.id === pkt.edgeId);
+                  if (!edge) return null;
+                  const [cx, cy] = evalEdgePoint(edge, ballProgress, pkt.reverse);
+                  return (
+                    <g key={`${activeScenario.id}-${pkt.edgeId}`}>
+                      <circle cx={cx} cy={cy} r="9" fill="#fbcfe8" fillOpacity="0.7" />
+                      <circle cx={cx} cy={cy} r="4.5" fill="#ec4899" />
+                    </g>
+                  );
+                })}
             </svg>
 
-            {/* Central Mesh Identity Hub (Explicitly Decentralized P2P) */}
-            <div className="pointer-events-none absolute left-1/2 top-[43%] -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
-              <div className="rounded-2xl border border-gray-200/90 bg-white/90 px-4 py-2.5 text-center backdrop-blur-md shadow-sm">
-                <div className="flex items-center justify-center gap-2 text-[11px] font-mono uppercase tracking-widest text-gray-500">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  <span>Tailscale P2P Mesh</span>
+            {/* Central Mesh Identity Hub */}
+            <div className="pointer-events-none absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
+              <div className="rounded-2xl border border-gray-200/90 bg-white/95 px-4 py-2.5 text-center backdrop-blur-md shadow-xs">
+                <div className="text-[10px] font-mono uppercase tracking-widest text-gray-400">
+                  Tailscale P2P Mesh
                 </div>
                 <div className="text-xs font-semibold text-gray-900 mt-0.5">
                   {activeScenario.title}
@@ -395,8 +460,7 @@ export default function EcosystemSection() {
 
             {/* 5 Ecosystem Node Cards */}
             {NODES.map((node) => {
-              const isActive = activeScenario.activeNodes.includes(node.id);
-              const style = ACCENT_STYLES[node.accent];
+              const lit = isNodeLit(node.id);
               return (
                 <div
                   key={node.id}
@@ -404,28 +468,26 @@ export default function EcosystemSection() {
                     left: `${node.x}%`,
                     top: `${node.y}%`,
                   }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 w-57 lg:w-62 rounded-2xl border bg-white/95 p-3.5 backdrop-blur-md transition-all duration-500 ${
-                    isActive
-                      ? `${style.borderActive} shadow-lg scale-[1.03] opacity-100`
-                      : 'border-gray-200/80 shadow-xs opacity-75'
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 w-[224px] lg:w-[244px] rounded-2xl border bg-white/95 p-3.5 backdrop-blur-md transition-all duration-300 ${
+                    lit
+                      ? 'border-pink-400 shadow-[0_14px_38px_-12px_rgba(244,114,182,0.4)] scale-[1.03] opacity-100'
+                      : 'border-gray-200/85 shadow-xs opacity-75'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="relative flex h-2 w-2">
-                        {isActive && (
-                          <span
-                            className={`absolute inline-flex h-full w-full rounded-full ${style.ring} animate-ping`}
-                          />
-                        )}
-                        <span className={`relative inline-flex h-2 w-2 rounded-full ${style.dot}`} />
-                      </span>
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                        {node.code}
-                      </span>
-                    </div>
                     <span
-                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-mono ${style.badge}`}
+                      className={`text-[10px] font-mono uppercase tracking-wider ${
+                        lit ? 'text-pink-600 font-semibold' : 'text-gray-400'
+                      }`}
+                    >
+                      {node.code}
+                    </span>
+                    <span
+                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-mono transition-colors ${
+                        lit
+                          ? 'bg-pink-50 text-pink-700 border-pink-200'
+                          : 'bg-gray-100 text-gray-600 border-gray-200'
+                      }`}
                     >
                       {node.badge}
                     </span>
@@ -462,8 +524,8 @@ export default function EcosystemSection() {
               backgroundSize: '18px 18px',
             }}
           >
-            <div className="rounded-xl border border-gray-200 bg-white/90 px-3.5 py-2.5 flex items-center justify-between">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
+            <div className="rounded-xl border border-gray-200 bg-white/95 px-3.5 py-2.5 flex items-center justify-between">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                 Tailscale P2P Mesh
               </span>
               <span className="text-xs font-semibold text-gray-900">
@@ -473,24 +535,30 @@ export default function EcosystemSection() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {NODES.map((node) => {
-                const isActive = activeScenario.activeNodes.includes(node.id);
-                const style = ACCENT_STYLES[node.accent];
+                const lit = isNodeLit(node.id);
                 return (
                   <div
                     key={node.id}
                     className={`rounded-xl border bg-white p-3 transition-all ${
-                      isActive
-                        ? `${style.borderActive} shadow-sm`
+                      lit
+                        ? 'border-pink-400 shadow-sm opacity-100'
                         : 'border-gray-200/80 opacity-75'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-gray-500">
-                        <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
+                      <span
+                        className={`text-[10px] font-mono ${
+                          lit ? 'text-pink-600 font-semibold' : 'text-gray-400'
+                        }`}
+                      >
                         {node.code}
                       </span>
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-mono ${style.badge}`}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-mono ${
+                          lit
+                            ? 'bg-pink-50 text-pink-700 border-pink-200'
+                            : 'bg-gray-100 text-gray-600 border-gray-200'
+                        }`}
                       >
                         {node.badge}
                       </span>
@@ -511,7 +579,7 @@ export default function EcosystemSection() {
           {/* Live Scenario Telemetry Footer Bar */}
           <div className="border-t border-gray-100 bg-gray-950 text-gray-100 px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="shrink-0 rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-emerald-300">
+              <span className="shrink-0 rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-pink-300">
                 Step {activeScenario.step}
               </span>
               <code className="font-mono text-xs text-gray-200 truncate">
@@ -545,7 +613,7 @@ export default function EcosystemSection() {
               key={pillar.index}
               className="rounded-2xl border border-gray-200/90 bg-white p-6 shadow-2xs transition-colors hover:border-gray-300"
             >
-              <div className="text-xs font-mono text-gray-400 mb-3">
+              <div className="text-xs font-mono text-pink-600 mb-3">
                 {pillar.index}
               </div>
               <h3 className="text-lg font-bold text-gray-950 mb-2">
