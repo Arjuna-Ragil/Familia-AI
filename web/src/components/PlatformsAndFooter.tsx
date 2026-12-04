@@ -67,7 +67,10 @@ export default function PlatformsAndFooter() {
         className="relative w-full bg-gray-50 border-t border-gray-200/80 px-6 md:px-14 py-20 md:py-24"
       >
         <div className="max-w-6xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+          <div
+            data-anim="plat-header"
+            className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10"
+          >
             <div>
               <p className="text-xs font-mono uppercase tracking-[0.22em] text-gray-500 mb-3">
                 Monorepo Architecture
@@ -83,7 +86,10 @@ export default function PlatformsAndFooter() {
             </p>
           </div>
 
-          <div className="rounded-3xl border border-gray-200/90 bg-white overflow-hidden shadow-xs">
+          <div
+            data-anim="plat-table"
+            className="rounded-3xl border border-gray-200/90 bg-white overflow-hidden shadow-xs"
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-170">
                 <thead>
@@ -113,7 +119,10 @@ export default function PlatformsAndFooter() {
           </div>
 
           {/* Final CTA Banner */}
-          <div className="mt-14 rounded-3xl bg-gray-950 text-white p-8 sm:p-10 md:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8 shadow-xl shadow-black/10">
+          <div
+            data-anim="plat-cta"
+            className="mt-14 rounded-3xl bg-gray-950 text-white p-8 sm:p-10 md:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8 shadow-xl shadow-black/10"
+          >
             <div className="max-w-xl">
               <p className="text-xs font-mono uppercase tracking-[0.22em] text-gray-400 mb-2.5">
                 Start Your Ecosystem
@@ -154,6 +163,7 @@ export default function PlatformsAndFooter() {
               {CREDITS.map((credit) => (
                 <a
                   key={credit.name}
+                  data-anim="credit-pill"
                   href={credit.url}
                   target="_blank"
                   rel="noopener noreferrer"

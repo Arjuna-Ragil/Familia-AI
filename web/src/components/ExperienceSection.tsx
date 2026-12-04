@@ -291,7 +291,7 @@ export default function ExperienceSection() {
     >
       <div className="max-w-6xl mx-auto">
         {/* Section Header */}
-        <div className="max-w-3xl mb-10 md:mb-12">
+        <div data-anim="exp-header" className="max-w-3xl mb-10 md:mb-12">
           <p className="text-xs font-mono uppercase tracking-[0.22em] text-gray-500 mb-3">
             The Companion Experience
           </p>
@@ -304,7 +304,10 @@ export default function ExperienceSection() {
         </div>
 
         {/* Wide Interactive Simulated Desktop Frame */}
-        <div className="rounded-3xl border border-gray-200/90 bg-white shadow-[0_24px_80px_-28px_rgba(15,23,42,0.12)] overflow-hidden mb-8">
+        <div
+          data-anim="exp-desktop"
+          className="rounded-3xl border border-gray-200/90 bg-white shadow-[0_24px_80px_-28px_rgba(15,23,42,0.12)] overflow-hidden mb-8"
+        >
           {/* Simulated OS Top Panel */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200/80 bg-gray-50/90 px-4 sm:px-5 py-3">
             <div className="flex items-center gap-3">
@@ -348,7 +351,7 @@ export default function ExperienceSection() {
           {/* Simulated Desktop Canvas */}
           <div
             ref={desktopRef}
-            className="relative h-[520px] sm:h-[550px] w-full overflow-hidden select-none bg-gradient-to-b from-slate-50 via-gray-50 to-pink-50/35"
+            className="relative h-130 sm:h-137.5 w-full overflow-hidden select-none bg-linear-to-b from-slate-50 via-gray-50 to-pink-50/35"
           >
             {/* Subtle Architectural Desktop Wallpaper Grid */}
             <div
@@ -461,7 +464,7 @@ export default function ExperienceSection() {
               )}
 
               {/* Frameless Transparent Avatar Area (2D PNGTuber OR Live 3D VRM) */}
-              <div className="relative h-[280px] w-full flex items-end justify-center">
+              <div className="relative h-70 w-full flex items-end justify-center">
                 {avatarMode === '2d' ? (
                   <div
                     ref={pngBounceRef}
@@ -555,7 +558,10 @@ export default function ExperienceSection() {
 
         {/* 3 Compact Feature Takeaways Below Desktop Simulator */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-gray-200/90 bg-gray-50/70 p-5">
+          <div
+            data-anim="exp-card"
+            className="rounded-2xl border border-gray-200/90 bg-gray-50/70 p-5"
+          >
             <div className="text-[11px] font-mono text-pink-600 mb-1.5">
               2D PNGTuber &amp; 3D VRM
             </div>
@@ -566,7 +572,10 @@ export default function ExperienceSection() {
               Run full Three.js VRM lip-sync &amp; eye tracking on desktop power, or switch in Settings to low-footprint 2D PNGTuber with <code className="font-mono bg-white px-1 rounded">idleBrightness</code> dimming.
             </p>
           </div>
-          <div className="rounded-2xl border border-gray-200/90 bg-gray-50/70 p-5">
+          <div
+            data-anim="exp-card"
+            className="rounded-2xl border border-gray-200/90 bg-gray-50/70 p-5"
+          >
             <div className="text-[11px] font-mono text-pink-600 mb-1.5">
               Ghost Click-Through (Win+Alt+H)
             </div>
@@ -577,7 +586,10 @@ export default function ExperienceSection() {
               Frameless always-on-top overlay turns click-through on a global hotkey (<code className="font-mono bg-white px-1 rounded">Win+Alt+H</code> / <code className="font-mono bg-white px-1 rounded">Cmd+Option+H</code>) so she stays visible without stealing focus.
             </p>
           </div>
-          <div className="rounded-2xl border border-gray-200/90 bg-gray-50/70 p-5">
+          <div
+            data-anim="exp-card"
+            className="rounded-2xl border border-gray-200/90 bg-gray-50/70 p-5"
+          >
             <div className="text-[11px] font-mono text-pink-600 mb-1.5">
               Instant Stop Abort
             </div>

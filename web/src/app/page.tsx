@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import Link from 'next/link';
 import EcosystemSection from '@/components/EcosystemSection';
@@ -11,7 +12,7 @@ import CapabilitiesCarousel from '@/components/CapabilitiesCarousel';
 import ExperienceSection from '@/components/ExperienceSection';
 import PlatformsAndFooter from '@/components/PlatformsAndFooter';
 
-gsap.registerPlugin(useGSAP);
+gsap.registerPlugin(useGSAP, ScrollTrigger);
 
 const HeroVrmStage = dynamic(() => import('@/components/HeroVrmStage'), {
   ssr: false,
@@ -127,12 +128,146 @@ export default function Home() {
               () => {
                 setSplashDone(true);
                 setHeroReady(true);
+                requestAnimationFrame(() => ScrollTrigger.refresh());
               },
               [],
               'start+=2.35'
             );
         }
       );
+
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        const scrollReveal = (
+          targets: gsap.TweenTarget,
+          trigger: string | Element,
+          fromVars: gsap.TweenVars,
+          toVars: gsap.TweenVars = {}
+        ) => {
+          gsap.fromTo(targets, fromVars, {
+            opacity: 1,
+            x: 0,
+            y: 0,
+            scale: 1,
+            duration: 0.78,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+            ...toVars,
+            scrollTrigger: {
+              trigger,
+              start: 'top 84%',
+              once: true,
+            },
+          });
+        };
+
+        // Section 2 — Multi-Node P2P Ecosystem
+        scrollReveal('[data-anim="eco-header"]', '[data-anim="eco-header"]', {
+          opacity: 0,
+          y: 26,
+        });
+        scrollReveal(
+          '[data-anim="eco-stage"]',
+          '[data-anim="eco-stage"]',
+          { opacity: 0, y: 34, scale: 0.985 },
+          { duration: 0.85 }
+        );
+        scrollReveal('[data-anim="eco-subhead"]', '[data-anim="eco-subhead"]', {
+          opacity: 0,
+          y: 20,
+        });
+        scrollReveal(
+          '[data-anim="eco-pillar"]',
+          '[data-anim="eco-pillar"]',
+          { opacity: 0, y: 24 },
+          { stagger: 0.1 }
+        );
+
+        // Section 3 — Local Brain (Alternating Diagonal Split)
+        scrollReveal(
+          '[data-anim="brain-left-a"]',
+          '[data-anim="brain-left-a"]',
+          { opacity: 0, x: -28, y: 16 },
+          { duration: 0.82 }
+        );
+        scrollReveal(
+          '[data-anim="brain-right-a"]',
+          '[data-anim="brain-right-a"]',
+          { opacity: 0, x: 28, y: 16 },
+          { duration: 0.82, delay: 0.08 }
+        );
+        scrollReveal(
+          '[data-anim="brain-left-b"]',
+          '[data-anim="brain-left-b"]',
+          { opacity: 0, x: -28, y: 16 },
+          { duration: 0.82 }
+        );
+        scrollReveal(
+          '[data-anim="brain-right-b"]',
+          '[data-anim="brain-right-b"]',
+          { opacity: 0, x: 28, y: 16 },
+          { duration: 0.82, delay: 0.08 }
+        );
+
+        // Section 4 — Capabilities Carousel
+        scrollReveal('[data-anim="cap-header"]', '[data-anim="cap-header"]', {
+          opacity: 0,
+          y: 24,
+        });
+        scrollReveal(
+          '[data-anim="cap-pill"]',
+          '[data-anim="cap-pill"]',
+          { opacity: 0, y: 12 },
+          { duration: 0.5, stagger: 0.055 }
+        );
+        scrollReveal(
+          '[data-anim="cap-deck"]',
+          '[data-anim="cap-deck"]',
+          { opacity: 0, y: 28, scale: 0.985 },
+          { duration: 0.82 }
+        );
+
+        // Section 5 — Desktop Simulator
+        scrollReveal('[data-anim="exp-header"]', '[data-anim="exp-header"]', {
+          opacity: 0,
+          y: 24,
+        });
+        scrollReveal(
+          '[data-anim="exp-desktop"]',
+          '[data-anim="exp-desktop"]',
+          { opacity: 0, y: 34, scale: 0.982 },
+          { duration: 0.88 }
+        );
+        scrollReveal(
+          '[data-anim="exp-card"]',
+          '[data-anim="exp-card"]',
+          { opacity: 0, y: 22 },
+          { stagger: 0.1 }
+        );
+
+        // Section 6 — Platform Matrix, CTA & Credits
+        scrollReveal('[data-anim="plat-header"]', '[data-anim="plat-header"]', {
+          opacity: 0,
+          y: 22,
+        });
+        scrollReveal(
+          '[data-anim="plat-table"]',
+          '[data-anim="plat-table"]',
+          { opacity: 0, y: 26 },
+          { duration: 0.82 }
+        );
+        scrollReveal(
+          '[data-anim="plat-cta"]',
+          '[data-anim="plat-cta"]',
+          { opacity: 0, y: 30, scale: 0.975 },
+          { duration: 0.82 }
+        );
+        scrollReveal(
+          '[data-anim="credit-pill"]',
+          '[data-anim="credit-pill"]',
+          { opacity: 0, y: 10 },
+          { duration: 0.45, stagger: 0.035 }
+        );
+      });
 
       return () => mm.revert();
     },
@@ -301,7 +436,7 @@ export default function Home() {
         </div>
 
         {/* Right Column: Live 3D Companion Stage */}
-        <div className="relative w-full lg:w-[54%] h-[440px] sm:h-[520px] lg:h-[calc(100vh-2rem)] lg:-mt-36 self-end pointer-events-auto">
+        <div className="relative w-full lg:w-[54%] h-110 sm:h-130 lg:h-[calc(100vh-2rem)] lg:-mt-36 self-end pointer-events-auto">
           <HeroVrmStage heroReady={heroReady} />
         </div>
       </div>

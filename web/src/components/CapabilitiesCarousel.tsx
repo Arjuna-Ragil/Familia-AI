@@ -1,6 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
+
+gsap.registerPlugin(useGSAP);
 
 type SlideId = 'skills-mcp' | 'proactive' | 'vision' | 'workspace' | 'web-ext';
 
@@ -398,16 +402,45 @@ function SlideVisual({
 }
 
 export default function CapabilitiesCarousel() {
+  const slideContentRef = useRef<HTMLDivElement>(null);
+  const hasInteractedRef = useRef(false);
+
   const [activeIndex, setActiveIndex] = useState(0);
   const [workspaceTab, setWorkspaceTab] = useState<'personal' | 'focus'>('personal');
 
   const activeSlide = SLIDES[activeIndex];
 
+  useGSAP(
+    () => {
+      if (!hasInteractedRef.current || !slideContentRef.current) return;
+      gsap.fromTo(
+        slideContentRef.current.children,
+        { opacity: 0, y: 14 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.42,
+          stagger: 0.08,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+        }
+      );
+    },
+    { scope: slideContentRef, dependencies: [activeIndex] }
+  );
+
+  const selectSlide = (idx: number) => {
+    hasInteractedRef.current = true;
+    setActiveIndex(idx);
+  };
+
   const handlePrev = () => {
+    hasInteractedRef.current = true;
     setActiveIndex((prev) => (prev - 1 + SLIDES.length) % SLIDES.length);
   };
 
   const handleNext = () => {
+    hasInteractedRef.current = true;
     setActiveIndex((prev) => (prev + 1) % SLIDES.length);
   };
 
@@ -418,7 +451,10 @@ export default function CapabilitiesCarousel() {
     >
       <div className="max-w-6xl mx-auto">
         {/* Header Row */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+        <div
+          data-anim="cap-header"
+          className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10"
+        >
           <div className="max-w-2xl">
             <p className="text-xs font-mono uppercase tracking-[0.22em] text-gray-500 mb-3">
               Under The Hood · Core Capabilities
@@ -462,8 +498,9 @@ export default function CapabilitiesCarousel() {
             return (
               <button
                 key={slide.id}
+                data-anim="cap-pill"
                 type="button"
-                onClick={() => setActiveIndex(idx)}
+                onClick={() => selectSlide(idx)}
                 className={`rounded-full px-4 py-2 text-xs font-mono transition-all cursor-pointer ${
                   isActive
                     ? 'bg-gray-950 text-white shadow-xs'
@@ -480,8 +517,14 @@ export default function CapabilitiesCarousel() {
         </div>
 
         {/* Main Carousel Deck */}
-        <div className="rounded-3xl border border-gray-200/90 bg-white p-6 sm:p-8 lg:p-10 shadow-[0_24px_80px_-28px_rgba(15,23,42,0.08)]">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        <div
+          data-anim="cap-deck"
+          className="rounded-3xl border border-gray-200/90 bg-white p-6 sm:p-8 lg:p-10 shadow-[0_24px_80px_-28px_rgba(15,23,42,0.08)]"
+        >
+          <div
+            ref={slideContentRef}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
+          >
             {/* Left Copy */}
             <div className="lg:col-span-5 space-y-5">
               <div>

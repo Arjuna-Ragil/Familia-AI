@@ -131,7 +131,7 @@ export default function LocalBrainSection() {
       <div className="max-w-6xl mx-auto space-y-20 md:space-y-28">
         {/* ROW 3A: Left Interactive Markdown Memory Diagram — Right Text */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-7 order-2 lg:order-1">
+          <div data-anim="brain-left-a" className="lg:col-span-7 order-2 lg:order-1">
             <div className="rounded-3xl border border-gray-200/90 bg-gray-50/70 p-5 sm:p-6 shadow-[0_20px_60px_-28px_rgba(15,23,42,0.08)]">
               {/* 4-Step Auto-Distill Pipeline */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
@@ -221,7 +221,7 @@ export default function LocalBrainSection() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 order-1 lg:order-2">
+          <div data-anim="brain-right-a" className="lg:col-span-5 order-1 lg:order-2">
             <p className="text-xs font-mono uppercase tracking-[0.22em] text-gray-500 mb-3">
               Transparent Long-Term Memory
             </p>
@@ -256,7 +256,7 @@ export default function LocalBrainSection() {
 
         {/* ROW 3B: Left Text — Right Interactive Hybrid AI & Voice Stack Switcher */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-5">
+          <div data-anim="brain-left-b" className="lg:col-span-5">
             <p className="text-xs font-mono uppercase tracking-[0.22em] text-gray-500 mb-3">
               Hybrid Local &amp; Cloud Stack
             </p>
@@ -275,7 +275,7 @@ export default function LocalBrainSection() {
             </div>
           </div>
 
-          <div className="lg:col-span-7">
+          <div data-anim="brain-right-b" className="lg:col-span-7">
             <div className="rounded-3xl border border-gray-200/90 bg-gray-50/70 p-5 sm:p-6 shadow-[0_20px_60px_-28px_rgba(15,23,42,0.08)]">
               {/* Mode Toggle Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">

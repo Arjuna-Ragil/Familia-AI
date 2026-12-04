@@ -343,7 +343,7 @@ export default function EcosystemSection() {
     >
       <div className="max-w-6xl mx-auto">
         {/* TOP: Context Header */}
-        <div className="max-w-3xl mb-10 md:mb-12">
+        <div data-anim="eco-header" className="max-w-3xl mb-10 md:mb-12">
           <p className="text-xs font-mono uppercase tracking-[0.22em] text-gray-500 mb-3">
             Decentralized By Design
           </p>
@@ -357,7 +357,10 @@ export default function EcosystemSection() {
         </div>
 
         {/* MIDDLE: Wide Multi-Node Motion-Graphic Stage */}
-        <div className="rounded-3xl border border-gray-200/90 bg-white shadow-[0_24px_80px_-28px_rgba(15,23,42,0.1)] overflow-hidden mb-12 md:mb-14">
+        <div
+          data-anim="eco-stage"
+          className="rounded-3xl border border-gray-200/90 bg-white shadow-[0_24px_80px_-28px_rgba(15,23,42,0.1)] overflow-hidden mb-12 md:mb-14"
+        >
           {/* Stage Top Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/70 px-5 py-3.5">
             <span className="text-xs font-mono text-gray-500">
@@ -395,7 +398,7 @@ export default function EcosystemSection() {
 
           {/* Desktop Interactive SVG + Multi-Node Topology Canvas */}
           <div
-            className="relative hidden md:block h-[500px] lg:h-[530px] w-full overflow-hidden"
+            className="relative hidden md:block h-125 lg:h-132.5 w-full overflow-hidden"
             style={{
               backgroundImage:
                 'radial-gradient(rgba(148, 163, 184, 0.35) 1px, transparent 1px)',
@@ -468,7 +471,7 @@ export default function EcosystemSection() {
                     left: `${node.x}%`,
                     top: `${node.y}%`,
                   }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 w-[224px] lg:w-[244px] rounded-2xl border bg-white/95 p-3.5 backdrop-blur-md transition-all duration-300 ${
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 w-56 lg:w-61 rounded-2xl border bg-white/95 p-3.5 backdrop-blur-md transition-all duration-300 ${
                     lit
                       ? 'border-pink-400 shadow-[0_14px_38px_-12px_rgba(244,114,182,0.4)] scale-[1.03] opacity-100'
                       : 'border-gray-200/85 shadow-xs opacity-75'
@@ -593,7 +596,10 @@ export default function EcosystemSection() {
         </div>
 
         {/* BOTTOM: Subheading + 3-Column Pillar Breakdown */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
+        <div
+          data-anim="eco-subhead"
+          className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6"
+        >
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-gray-400 mb-1.5">
               Inside Every Node
@@ -611,6 +617,7 @@ export default function EcosystemSection() {
           {PILLARS.map((pillar) => (
             <div
               key={pillar.index}
+              data-anim="eco-pillar"
               className="rounded-2xl border border-gray-200/90 bg-white p-6 shadow-2xs transition-colors hover:border-gray-300"
             >
               <div className="text-xs font-mono text-pink-600 mb-3">
