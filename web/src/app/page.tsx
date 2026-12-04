@@ -29,6 +29,15 @@ export default function Home() {
 
   const [heroReady, setHeroReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setIsDesktopViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
     if (!splashDone) {
@@ -359,7 +368,7 @@ export default function Home() {
         className="relative z-20 flex flex-col lg:flex-row items-stretch justify-between w-full h-full min-h-screen lg:min-h-0 px-6 md:px-14 pt-36 sm:pt-40 lg:pt-44"
       >
         {/* Left Column: Ecosystem Positioning & CTAs */}
-        <div className="w-full lg:w-[48%] flex flex-col justify-center pb-8 lg:pb-16 z-30">
+        <div className="w-full lg:w-[48%] flex-1 lg:flex-initial flex flex-col justify-center pb-14 lg:pb-16 z-30">
 
           <h3 className="text-2xl sm:text-3xl lg:text-[2.35rem] font-semibold tracking-tight text-gray-950 leading-[1.18] max-w-xl mb-5">
             Your devices, each carrying its own autonomous AI companion.
@@ -435,10 +444,12 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Right Column: Live 3D Companion Stage */}
-        <div className="relative w-full lg:w-[54%] h-110 sm:h-130 lg:h-[calc(100vh-2rem)] lg:-mt-36 self-end pointer-events-auto">
-          <HeroVrmStage heroReady={heroReady} />
-        </div>
+        {/* Right Column: Live 3D Companion Stage (Desktop lg+ only) */}
+        {isDesktopViewport && (
+          <div className="relative hidden lg:block lg:w-[54%] lg:h-[calc(100vh-2rem)] lg:-mt-36 self-end pointer-events-auto">
+            <HeroVrmStage heroReady={heroReady} />
+          </div>
+        )}
       </div>
       </section>
 

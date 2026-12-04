@@ -55,10 +55,24 @@ export default function ExperienceSection() {
   });
 
   const [avatarMode, setAvatarMode] = useState<AvatarMode>('2d');
+  const [isDesktop, setIsDesktop] = useState(false);
   const [isGhostMode, setIsGhostMode] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [pos, setPos] = useState({ x: 48, y: 112 });
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => {
+      setIsDesktop(mq.matches);
+      if (!mq.matches) {
+        setIsGhostMode(false);
+      }
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   // Interactive background Notepad state (proves click-through in Ghost Mode)
   const [todos, setTodos] = useState<TodoItem[]>(INITIAL_TODOS);
@@ -296,175 +310,292 @@ export default function ExperienceSection() {
             The Companion Experience
           </p>
           <h2 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-black tracking-tight text-gray-950 leading-[1.12] mb-4">
-            Try the desktop overlay right on this page.
+            <span className="hidden lg:inline">Try the desktop overlay right on this page.</span>
+            <span className="lg:hidden">See your companion come alive in 2D or 3D.</span>
           </h2>
           <p className="text-base sm:text-lg text-gray-600 leading-relaxed">
-            Drag Charlotte across the workspace, hot-swap between <strong className="font-semibold text-gray-900">2D PNGTuber</strong> and <strong className="font-semibold text-gray-900">3D VRM</strong>, trigger voice playback, or turn on <strong className="font-semibold text-gray-900">Ghost Mode</strong> to click straight through her into the window behind.
+            <span className="hidden lg:inline">
+              Drag Charlotte across the workspace, hot-swap between <strong className="font-semibold text-gray-900">2D PNGTuber</strong> and <strong className="font-semibold text-gray-900">3D VRM</strong>, trigger voice playback, or turn on <strong className="font-semibold text-gray-900">Ghost Mode</strong> to click straight through her into the window behind.
+            </span>
+            <span className="lg:hidden">
+              Hot-swap between battery-saving <strong className="font-semibold text-gray-900">2D PNGTuber</strong> and real-time <strong className="font-semibold text-gray-900">3D VRM</strong>, and test audio-synced lip-sync and voice bounce.
+            </span>
           </p>
         </div>
 
-        {/* Wide Interactive Simulated Desktop Frame */}
+        {/* Interactive Stage: Full Desktop Simulator on lg+, Clean Avatar & Lip-Sync Demo on Tablet/Mobile */}
         <div
           data-anim="exp-desktop"
           className="rounded-3xl border border-gray-200/90 bg-white shadow-[0_24px_80px_-28px_rgba(15,23,42,0.12)] overflow-hidden mb-8"
         >
-          {/* Simulated OS Top Panel */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200/80 bg-gray-50/90 px-4 sm:px-5 py-3">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5" aria-hidden="true">
-                <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
-                <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
-                <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
-              </div>
-              <span className="text-xs font-mono text-gray-600">
-                Familia-PC · Interactive Overlay Preview
-              </span>
-            </div>
+          {isDesktop ? (
+            <>
+              {/* Simulated OS Top Panel */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200/80 bg-gray-50/90 px-4 sm:px-5 py-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5" aria-hidden="true">
+                    <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
+                  </div>
+                  <span className="text-xs font-mono text-gray-600">
+                    Familia-PC · Interactive Overlay Preview
+                  </span>
+                </div>
 
-            <div className="flex items-center gap-2.5">
-              <span className="hidden sm:inline text-[11px] font-mono text-gray-400">
-                {isGhostMode
-                  ? 'Overlay click-through active — click behind her!'
-                  : 'Drag Charlotte or switch 2D / 3D below'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsGhostMode((prev) => !prev)}
-                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-mono transition-all cursor-pointer ${
-                  isGhostMode
-                    ? 'bg-pink-500 text-white border-pink-500 shadow-xs'
-                    : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <span>{isGhostMode ? 'Ghost Mode: ON' : 'Ghost Mode: OFF'}</span>
-                <kbd
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${
-                    isGhostMode ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
-                  }`}
-                >
-                  Alt+H
-                </kbd>
-              </button>
-            </div>
-          </div>
-
-          {/* Simulated Desktop Canvas */}
-          <div
-            ref={desktopRef}
-            className="relative h-130 sm:h-137.5 w-full overflow-hidden select-none bg-linear-to-b from-slate-50 via-gray-50 to-pink-50/35"
-          >
-            {/* Subtle Architectural Desktop Wallpaper Grid */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 opacity-30"
-              style={{
-                backgroundImage:
-                  'linear-gradient(to right, #cbd5e1 1px, transparent 1px), linear-gradient(to top, #cbd5e1 1px, transparent 1px)',
-                backgroundSize: '48px 48px',
-              }}
-            />
-
-            {/* Background Interactive Notepad Window */}
-            <div className="absolute left-4 right-4 top-6 bottom-8 md:left-28 md:right-8 md:top-8 md:bottom-10 rounded-2xl border border-gray-200/90 bg-white/95 shadow-lg backdrop-blur-md flex flex-col overflow-hidden">
-              {/* Notepad Title Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50/80 px-4 py-2.5">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-xs font-semibold text-gray-900">Notepad</span>
-                  <span className="text-xs text-gray-400">·</span>
-                  <span className="text-xs text-gray-500">Weekend Notes.txt</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {bgNotice && (
-                    <span className="rounded-full bg-pink-50 border border-pink-200 px-2.5 py-0.5 text-[11px] font-mono text-pink-700">
-                      {bgNotice}
-                    </span>
-                  )}
+                  <span className="text-[11px] font-mono text-gray-400">
+                    {isGhostMode
+                      ? 'Overlay click-through active — click behind her!'
+                      : 'Drag Charlotte or switch 2D / 3D below'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsGhostMode((prev) => !prev)}
+                    className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-mono transition-all cursor-pointer ${
+                      isGhostMode
+                        ? 'bg-pink-500 text-white border-pink-500 shadow-xs'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <span>{isGhostMode ? 'Ghost Mode: ON' : 'Ghost Mode: OFF'}</span>
+                    <kbd
+                      className={`rounded px-1.5 py-0.5 text-[10px] ${
+                        isGhostMode ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                      }`}
+                    >
+                      Alt+H
+                    </kbd>
+                  </button>
                 </div>
               </div>
 
-              {/* Everyday Notepad Content */}
-              <div className="flex-1 p-5 sm:p-7 space-y-5 overflow-y-auto text-sm text-gray-700">
-                <div>
-                  <h4 className="text-base font-bold text-gray-950 mb-3">
-                    Weekend Checklist
-                  </h4>
-                  <div className="space-y-2 max-w-md">
-                    {todos.map((item) => (
-                      <label
-                        key={item.id}
-                        className="flex items-center gap-3 rounded-xl border border-gray-100 bg-gray-50/60 px-3.5 py-2.5 hover:border-pink-200 hover:bg-pink-50/30 transition-colors cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={item.done}
-                          onChange={() => toggleTodo(item.id)}
-                          className="h-4 w-4 rounded border-gray-300 accent-pink-500 cursor-pointer"
-                        />
-                        <span
-                          className={
-                            item.done ? 'line-through text-gray-400' : 'text-gray-800'
-                          }
-                        >
-                          {item.text}
+              {/* Simulated Desktop Canvas */}
+              <div
+                ref={desktopRef}
+                className="relative h-137.5 w-full overflow-hidden select-none bg-linear-to-b from-slate-50 via-gray-50 to-pink-50/35"
+              >
+                {/* Subtle Architectural Desktop Wallpaper Grid */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 opacity-30"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, #cbd5e1 1px, transparent 1px), linear-gradient(to top, #cbd5e1 1px, transparent 1px)',
+                    backgroundSize: '48px 48px',
+                  }}
+                />
+
+                {/* Background Interactive Notepad Window */}
+                <div className="absolute left-28 right-8 top-8 bottom-10 rounded-2xl border border-gray-200/90 bg-white/95 shadow-lg backdrop-blur-md flex flex-col overflow-hidden">
+                  {/* Notepad Title Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50/80 px-4 py-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs font-semibold text-gray-900">Notepad</span>
+                      <span className="text-xs text-gray-400">·</span>
+                      <span className="text-xs text-gray-500">Weekend Notes.txt</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {bgNotice && (
+                        <span className="rounded-full bg-pink-50 border border-pink-200 px-2.5 py-0.5 text-[11px] font-mono text-pink-700">
+                          {bgNotice}
                         </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Everyday Notepad Content */}
+                  <div className="flex-1 p-7 space-y-5 overflow-y-auto text-sm text-gray-700">
+                    <div>
+                      <h4 className="text-base font-bold text-gray-950 mb-3">
+                        Weekend Checklist
+                      </h4>
+                      <div className="space-y-2 max-w-md">
+                        {todos.map((item) => (
+                          <label
+                            key={item.id}
+                            className="flex items-center gap-3 rounded-xl border border-gray-100 bg-gray-50/60 px-3.5 py-2.5 hover:border-pink-200 hover:bg-pink-50/30 transition-colors cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={item.done}
+                              onChange={() => toggleTodo(item.id)}
+                              className="h-4 w-4 rounded border-gray-300 accent-pink-500 cursor-pointer"
+                            />
+                            <span
+                              className={
+                                item.done ? 'line-through text-gray-400' : 'text-gray-800'
+                              }
+                            >
+                              {item.text}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="max-w-lg">
+                      <label
+                        htmlFor="desktop-notepad-area"
+                        className="block text-xs font-medium text-gray-400 mb-1.5"
+                      >
+                        Quick Notes (type or click here)
                       </label>
-                    ))}
+                      <textarea
+                        id="desktop-notepad-area"
+                        rows={3}
+                        value={noteText}
+                        onChange={(e) => {
+                          setNoteText(e.target.value);
+                          setBgNotice(
+                            isGhostMode
+                              ? 'Typing through Ghost Overlay!'
+                              : 'Editing Notepad'
+                          );
+                        }}
+                        className="w-full rounded-xl border border-gray-200/90 bg-gray-50/50 p-3 text-sm text-gray-700 leading-relaxed focus:border-pink-300 focus:bg-white focus:outline-none resize-none"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="max-w-lg">
-                  <label
-                    htmlFor="desktop-notepad-area"
-                    className="block text-xs font-medium text-gray-400 mb-1.5"
-                  >
-                    Quick Notes (type or click here)
-                  </label>
-                  <textarea
-                    id="desktop-notepad-area"
-                    rows={3}
-                    value={noteText}
-                    onChange={(e) => {
-                      setNoteText(e.target.value);
-                      setBgNotice(
-                        isGhostMode
-                          ? 'Typing through Ghost Overlay!'
-                          : 'Editing Notepad'
-                      );
-                    }}
-                    className="w-full rounded-xl border border-gray-200/90 bg-gray-50/50 p-3 text-sm text-gray-700 leading-relaxed focus:border-pink-300 focus:bg-white focus:outline-none resize-none"
-                  />
+                {/* DRAGGABLE FRAMELESS COMPANION OVERLAY */}
+                <div
+                  style={{
+                    width: `${COMPANION_WIDTH}px`,
+                    transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+                  }}
+                  onPointerDown={startDrag}
+                  onPointerMove={moveDrag}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                  className={`absolute left-0 top-0 z-30 flex flex-col items-center transition-opacity duration-300 ${
+                    isGhostMode
+                      ? 'opacity-45 pointer-events-none'
+                      : isDragging
+                        ? 'opacity-100 cursor-grabbing'
+                        : 'opacity-100 cursor-grab'
+                  }`}
+                >
+                  {isSpeaking && (
+                    <div className="mb-1 rounded-full border border-pink-200/90 bg-white/95 px-3 py-1 text-[11px] font-mono text-gray-800 shadow-sm backdrop-blur-md">
+                      Speaking ({avatarMode.toUpperCase()})...
+                    </div>
+                  )}
+
+                  <div className="relative h-70 w-full flex items-end justify-center">
+                    {avatarMode === '2d' ? (
+                      <div
+                        ref={pngBounceRef}
+                        className={`relative h-full w-full flex items-end justify-center transition-[filter,opacity] duration-300 ${
+                          isSpeaking
+                            ? 'brightness-100 opacity-100'
+                            : 'brightness-[0.68] opacity-85'
+                        }`}
+                      >
+                        <Image
+                          src="/Charlotte.png"
+                          alt="Charlotte 2D Desktop Companion"
+                          width={360}
+                          height={640}
+                          className="h-full w-auto object-contain scale-[1.2] origin-bottom pointer-events-none select-none drop-shadow-[0_12px_24px_rgba(15,23,42,0.12)]"
+                        />
+                      </div>
+                    ) : (
+                      <div className="h-full w-full">
+                        <ExperienceVrmPreview
+                          audioLevelRef={audioLevelRef}
+                          isSpeaking={isSpeaking}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-1 flex items-center gap-1 rounded-full border border-gray-200/90 bg-white/92 px-2 py-1.5 shadow-lg backdrop-blur-md">
+                    <span
+                      className="px-1.5 text-[11px] font-mono text-gray-400 select-none"
+                      title="Drag to move companion"
+                    >
+                      ⋮⋮
+                    </span>
+
+                    <div className="inline-flex rounded-full bg-gray-100 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setAvatarMode('2d')}
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-mono transition-colors cursor-pointer ${
+                          avatarMode === '2d'
+                            ? 'bg-gray-950 text-white'
+                            : 'text-gray-600 hover:text-gray-950'
+                        }`}
+                      >
+                        2D
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAvatarMode('3d')}
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-mono transition-colors cursor-pointer ${
+                          avatarMode === '3d'
+                            ? 'bg-gray-950 text-white'
+                            : 'text-gray-600 hover:text-gray-950'
+                        }`}
+                      >
+                        3D
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsGhostMode(true)}
+                      className="rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[11px] font-mono text-gray-700 hover:border-pink-300 hover:text-pink-600 transition-colors cursor-pointer"
+                      title="Enable Ghost Click-Through Mode (Alt+H)"
+                    >
+                      Ghost
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleToggleVoice}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-mono transition-all cursor-pointer ${
+                        isSpeaking
+                          ? 'bg-pink-500 text-white shadow-xs'
+                          : 'bg-gray-950 text-white hover:bg-gray-800'
+                      }`}
+                      title={isSpeaking ? 'Instant Stop Abort' : 'Play voice demo (/test.wav)'}
+                    >
+                      {isSpeaking ? 'Stop' : 'Voice'}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
+            </>
+          ) : (
+            /* Tablet & Mobile Simplified Companion View: 2D / 3D Switch + Lip-Sync Demo Only */
+            <div className="relative flex flex-col items-center justify-between px-4 py-8 sm:py-10 bg-linear-to-b from-slate-50 via-gray-50 to-pink-50/35 overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 opacity-25"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(to right, #cbd5e1 1px, transparent 1px), linear-gradient(to top, #cbd5e1 1px, transparent 1px)',
+                  backgroundSize: '40px 40px',
+                }}
+              />
 
-            {/* DRAGGABLE FRAMELESS COMPANION OVERLAY (Just like Familia-PC!) */}
-            <div
-              style={{
-                width: `${COMPANION_WIDTH}px`,
-                transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
-              }}
-              onPointerDown={startDrag}
-              onPointerMove={moveDrag}
-              onPointerUp={endDrag}
-              onPointerCancel={endDrag}
-              className={`absolute left-0 top-0 z-30 flex flex-col items-center transition-opacity duration-300 ${
-                isGhostMode
-                  ? 'opacity-45 pointer-events-none'
-                  : isDragging
-                    ? 'opacity-100 cursor-grabbing'
-                    : 'opacity-100 cursor-grab'
-              }`}
-            >
-              {/* Subtle Speech Subtitle Pill while audio plays */}
-              {isSpeaking && (
-                <div className="mb-1 rounded-full border border-pink-200/90 bg-white/95 px-3 py-1 text-[11px] font-mono text-gray-800 shadow-sm backdrop-blur-md">
-                  Speaking ({avatarMode.toUpperCase()})...
-                </div>
-              )}
+              <div className="relative z-10 mb-2 h-7 flex items-center justify-center">
+                {isSpeaking ? (
+                  <div className="rounded-full border border-pink-200/90 bg-white/95 px-3 py-1 text-[11px] font-mono text-gray-800 shadow-xs">
+                    Speaking ({avatarMode.toUpperCase()})...
+                  </div>
+                ) : (
+                  <span className="text-[11px] font-mono text-gray-400">
+                    {avatarMode === '2d' ? '2D PNGTuber · idleBrightness' : '3D VRM · Real-time Lip-Sync'}
+                  </span>
+                )}
+              </div>
 
-              {/* Frameless Transparent Avatar Area (2D PNGTuber OR Live 3D VRM) */}
-              <div className="relative h-70 w-full flex items-end justify-center">
+              <div className="relative z-10 h-72 sm:h-80 w-62 flex items-end justify-center">
                 {avatarMode === '2d' ? (
                   <div
                     ref={pngBounceRef}
@@ -476,10 +607,10 @@ export default function ExperienceSection() {
                   >
                     <Image
                       src="/Charlotte.png"
-                      alt="Charlotte 2D Desktop Companion"
+                      alt="Charlotte 2D Companion"
                       width={360}
                       height={640}
-                      className="h-full w-auto object-contain scale-[1.2] origin-bottom pointer-events-none select-none drop-shadow-[0_12px_24px_rgba(15,23,42,0.12)]"
+                      className="h-full w-auto object-contain scale-[1.18] origin-bottom pointer-events-none select-none drop-shadow-[0_12px_24px_rgba(15,23,42,0.12)]"
                     />
                   </div>
                 ) : (
@@ -492,22 +623,12 @@ export default function ExperienceSection() {
                 )}
               </div>
 
-              {/* Simplified Familia-PC Capsule Action Bar */}
-              <div className="mt-1 flex items-center gap-1 rounded-full border border-gray-200/90 bg-white/92 px-2 py-1.5 shadow-lg backdrop-blur-md">
-                {/* Drag Handle */}
-                <span
-                  className="px-1.5 text-[11px] font-mono text-gray-400 select-none"
-                  title="Drag to move companion"
-                >
-                  ⋮⋮
-                </span>
-
-                {/* 2D / 3D Switch */}
+              <div className="relative z-10 mt-3 flex items-center gap-1.5 rounded-full border border-gray-200/90 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur-md">
                 <div className="inline-flex rounded-full bg-gray-100 p-0.5">
                   <button
                     type="button"
                     onClick={() => setAvatarMode('2d')}
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-mono transition-colors cursor-pointer ${
+                    className={`rounded-full px-3 py-1 text-xs font-mono transition-colors cursor-pointer ${
                       avatarMode === '2d'
                         ? 'bg-gray-950 text-white'
                         : 'text-gray-600 hover:text-gray-950'
@@ -518,7 +639,7 @@ export default function ExperienceSection() {
                   <button
                     type="button"
                     onClick={() => setAvatarMode('3d')}
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-mono transition-colors cursor-pointer ${
+                    className={`rounded-full px-3 py-1 text-xs font-mono transition-colors cursor-pointer ${
                       avatarMode === '3d'
                         ? 'bg-gray-950 text-white'
                         : 'text-gray-600 hover:text-gray-950'
@@ -528,32 +649,20 @@ export default function ExperienceSection() {
                   </button>
                 </div>
 
-                {/* Ghost Mode Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setIsGhostMode(true)}
-                  className="rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[11px] font-mono text-gray-700 hover:border-pink-300 hover:text-pink-600 transition-colors cursor-pointer"
-                  title="Enable Ghost Click-Through Mode (Alt+H)"
-                >
-                  Ghost
-                </button>
-
-                {/* Voice / Instant Stop Button */}
                 <button
                   type="button"
                   onClick={handleToggleVoice}
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-mono transition-all cursor-pointer ${
+                  className={`rounded-full px-3.5 py-1 text-xs font-mono transition-all cursor-pointer ${
                     isSpeaking
                       ? 'bg-pink-500 text-white shadow-xs'
                       : 'bg-gray-950 text-white hover:bg-gray-800'
                   }`}
-                  title={isSpeaking ? 'Instant Stop Abort' : 'Play voice demo (/test.wav)'}
                 >
                   {isSpeaking ? 'Stop' : 'Voice'}
                 </button>
               </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* 3 Compact Feature Takeaways Below Desktop Simulator */}

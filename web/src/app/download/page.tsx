@@ -51,7 +51,7 @@ export default function DownloadPage() {
             href="/docs"
             className="rounded-full border border-gray-200 bg-white px-4 py-1.5 text-xs font-mono text-gray-700 hover:border-gray-300 transition-colors"
           >
-            Docs &amp; Guide →
+            Docs →
           </Link>
         </header>
 

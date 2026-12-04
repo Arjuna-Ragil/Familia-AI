@@ -398,7 +398,7 @@ export default function EcosystemSection() {
 
           {/* Desktop Interactive SVG + Multi-Node Topology Canvas */}
           <div
-            className="relative hidden md:block h-125 lg:h-132.5 w-full overflow-hidden"
+            className="relative hidden lg:block h-132.5 w-full overflow-hidden"
             style={{
               backgroundImage:
                 'radial-gradient(rgba(148, 163, 184, 0.35) 1px, transparent 1px)',
@@ -518,9 +518,9 @@ export default function EcosystemSection() {
             })}
           </div>
 
-          {/* Mobile Compact Multi-Node Stack */}
+          {/* Tablet & Mobile Compact Multi-Node Stack */}
           <div
-            className="md:hidden p-4 space-y-3"
+            className="lg:hidden p-4 space-y-3"
             style={{
               backgroundImage:
                 'radial-gradient(rgba(148, 163, 184, 0.3) 1px, transparent 1px)',
