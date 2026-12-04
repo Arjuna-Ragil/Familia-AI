@@ -150,7 +150,8 @@ export default function Home() {
           targets: gsap.TweenTarget,
           trigger: string | Element,
           fromVars: gsap.TweenVars,
-          toVars: gsap.TweenVars = {}
+          toVars: gsap.TweenVars = {},
+          start = 'top 86%'
         ) => {
           gsap.fromTo(targets, fromVars, {
             opacity: 1,
@@ -163,7 +164,7 @@ export default function Home() {
             ...toVars,
             scrollTrigger: {
               trigger,
-              start: 'top 84%',
+              start,
               once: true,
             },
           });
@@ -268,14 +269,30 @@ export default function Home() {
           '[data-anim="plat-cta"]',
           '[data-anim="plat-cta"]',
           { opacity: 0, y: 30, scale: 0.975 },
-          { duration: 0.82 }
+          { duration: 0.82 },
+          'top 92%'
         );
         scrollReveal(
           '[data-anim="credit-pill"]',
-          '[data-anim="credit-pill"]',
+          'footer',
           { opacity: 0, y: 10 },
-          { duration: 0.45, stagger: 0.035 }
+          { duration: 0.45, stagger: 0.035 },
+          'top 98%'
         );
+
+        let refreshRaf = 0;
+        const ro = new ResizeObserver(() => {
+          cancelAnimationFrame(refreshRaf);
+          refreshRaf = requestAnimationFrame(() => ScrollTrigger.refresh());
+        });
+        if (container.current) {
+          ro.observe(container.current);
+        }
+
+        return () => {
+          cancelAnimationFrame(refreshRaf);
+          ro.disconnect();
+        };
       });
 
       return () => mm.revert();
