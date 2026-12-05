@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
+import { useEngineInstaller } from './useEngineInstaller';
 
 export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange, onPathSync }) {
   const [llamaConfig, setLlamaConfig] = useState({
@@ -319,6 +320,33 @@ export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange,
     };
   }, []);
 
+  const fetchLlamaOptions = useCallback(
+    () => window.go?.handlers?.LlmRunnerHandler?.GetLlamaEngineOptions(),
+    []
+  );
+  const downloadLlamaEngine = useCallback(
+    (optionId) => window.go?.handlers?.LlmRunnerHandler?.DownloadLlamaEngine(optionId),
+    []
+  );
+  const llamaEngineInstaller = useEngineInstaller({
+    engineName: 'llama',
+    isOpen,
+    fetchOptionsFn: fetchLlamaOptions,
+    downloadFn: downloadLlamaEngine,
+    onInstalled: (cfg) => {
+      if (cfg) {
+        setLlamaConfig(cfg);
+        setLlamaDetected(true);
+        setLlamaPathError('');
+        if (cfg.llamaPath && onPathSync) onPathSync(cfg.llamaPath);
+        if (cfg.activeModel && onModelChange) onModelChange(cfg.activeModel);
+        setLlamaActionMsg('llama.cpp engine installed!');
+        setTimeout(() => setLlamaActionMsg(''), 4000);
+      }
+    },
+    onError: (msg) => setLlamaActionMsg('Engine download failed: ' + msg)
+  });
+
   return {
     llamaConfig,
     llamaStatus,
@@ -326,6 +354,7 @@ export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange,
     llamaPathError,
     llamaLoading,
     llamaActionMsg,
+    llamaEngineInstaller,
     setLlamaConfig,
     loadLlamaConfig,
     loadLlamaStatus,

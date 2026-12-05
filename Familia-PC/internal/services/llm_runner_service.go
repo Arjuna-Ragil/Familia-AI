@@ -27,6 +27,7 @@ type LlmRunnerService struct {
 	recentLogs      []string
 	logMu           sync.RWMutex
 	llamaConfig     dto.LlamaRunnerConfig
+	downloading     bool
 	onServerStarted func()
 }
 
@@ -373,4 +374,63 @@ func formatWaitErr(err error) string {
 		return ""
 	}
 	return " (exit: " + err.Error() + ")"
+}
+
+// GetLlamaEngineOptions returns available llama.cpp binary packages for the current OS/arch.
+func (s *LlmRunnerService) GetLlamaEngineOptions() ([]dto.EngineInstallOption, error) {
+	release, err := fetchGitHubLatestRelease(nil, llamaReleasesAPIURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed fetching llama.cpp releases: %w", err)
+	}
+	options := matchLlamaOptions(release, runtime.GOOS, runtime.GOARCH)
+	if len(options) == 0 {
+		return nil, fmt.Errorf("no prebuilt llama.cpp binaries found for %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	return options, nil
+}
+
+// DownloadLlamaEngine downloads, extracts, and activates the chosen llama.cpp engine package.
+func (s *LlmRunnerService) DownloadLlamaEngine(optionID string) (dto.LlamaRunnerConfig, error) {
+	s.mu.Lock()
+	if s.downloading {
+		s.mu.Unlock()
+		return dto.LlamaRunnerConfig{}, fmt.Errorf("an engine download is already in progress")
+	}
+	if s.status.IsRunning {
+		s.mu.Unlock()
+		return dto.LlamaRunnerConfig{}, fmt.Errorf("stop llama-server before downloading or replacing the engine")
+	}
+	s.downloading = true
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		s.downloading = false
+		s.mu.Unlock()
+	}()
+
+	options, err := s.GetLlamaEngineOptions()
+	if err != nil {
+		return dto.LlamaRunnerConfig{}, err
+	}
+	selected, ok := findEngineOptionByID(options, optionID)
+	if !ok {
+		return dto.LlamaRunnerConfig{}, fmt.Errorf("unknown llama.cpp engine option %q", optionID)
+	}
+
+	destDir := internal.ResolveEngineDir("llama")
+	if err := installEngineOption(nil, "llama", selected, destDir); err != nil {
+		return dto.LlamaRunnerConfig{}, err
+	}
+
+	valid, resolvedPath, _, verifyErr := s.VerifyLlamaPath(destDir)
+	if !valid {
+		return dto.LlamaRunnerConfig{}, fmt.Errorf("downloaded llama.cpp package could not be verified: %w", verifyErr)
+	}
+
+	if currentCfg := s.getConfig(); currentCfg != nil {
+		currentCfg.LlamaPath = resolvedPath
+		_ = internal.SaveConfig(currentCfg)
+	}
+	return s.GetLlamaConfig(resolvedPath)
 }

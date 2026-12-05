@@ -22,6 +22,7 @@ export default function TtsRunnerSection({
   ttsLoading = false,
   ttsActionMsg = '',
   isTestingTts = false,
+  engineInstaller = null,
   onSelectFolder,
   onPathChange,
   onVerifyPath,
@@ -177,6 +178,7 @@ export default function TtsRunnerSection({
             onSelectFolder={onSelectFolder}
             onPathChange={onPathChange}
             onVerifyPath={onVerifyPath}
+            engineInstaller={engineInstaller}
           />
 
           {piperDetected && (

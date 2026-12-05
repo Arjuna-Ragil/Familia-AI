@@ -90,6 +90,7 @@ export default function SettingsOverlay({
     llamaPathError,
     llamaLoading,
     llamaActionMsg,
+    llamaEngineInstaller,
     handleSelectLlamaFolder,
     verifyAndLoadLlamaFolder,
     handleLlamaConfigChange,
@@ -112,6 +113,7 @@ export default function SettingsOverlay({
     whisperPathError,
     sttLoading,
     sttActionMsg,
+    whisperEngineInstaller,
     verifyAndLoadWhisperFolder,
     handleSelectWhisperFolder,
     handleSttRunnerConfigChange,
@@ -129,6 +131,7 @@ export default function SettingsOverlay({
     ttsLoading,
     ttsActionMsg,
     isTestingTts,
+    piperEngineInstaller,
     verifyAndLoadPiperFolder,
     handleSelectPiperFolder,
     handleTtsRunnerConfigChange,
@@ -338,6 +341,7 @@ export default function SettingsOverlay({
                 llamaPathError={llamaPathError}
                 llamaLoading={llamaLoading}
                 llamaActionMsg={llamaActionMsg}
+                engineInstaller={llamaEngineInstaller}
                 onSelectFolder={handleSelectLlamaFolder}
                 onPathChange={(p) => handleLlamaConfigChange('llamaPath', p)}
                 onVerifyPath={verifyAndLoadLlamaFolder}
@@ -363,6 +367,7 @@ export default function SettingsOverlay({
                 whisperPathError={whisperPathError}
                 sttLoading={sttLoading}
                 sttActionMsg={sttActionMsg}
+                engineInstaller={whisperEngineInstaller}
                 onSelectFolder={handleSelectWhisperFolder}
                 onPathChange={(p) => handleSttRunnerConfigChange('whisperPath', p)}
                 onVerifyPath={verifyAndLoadWhisperFolder}
@@ -389,6 +394,7 @@ export default function SettingsOverlay({
                 ttsLoading={ttsLoading}
                 ttsActionMsg={ttsActionMsg}
                 isTestingTts={isTestingTts}
+                engineInstaller={piperEngineInstaller}
                 onSelectFolder={handleSelectPiperFolder}
                 onPathChange={(p) => handleTtsRunnerConfigChange('piperPath', p)}
                 onVerifyPath={(p) => verifyAndLoadPiperFolder(p, true)}

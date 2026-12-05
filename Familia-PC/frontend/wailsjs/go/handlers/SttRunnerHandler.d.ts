@@ -4,11 +4,15 @@ import {dto} from '../models';
 
 export function DeleteWhisperModel(arg1:string,arg2:string):Promise<dto.SttRunnerConfig>;
 
+export function DownloadWhisperEngine(arg1:string):Promise<dto.SttRunnerConfig>;
+
 export function DownloadWhisperModel(arg1:string,arg2:string):Promise<dto.SttRunnerConfig>;
 
 export function GetSttRunnerConfig(arg1:string):Promise<dto.SttRunnerConfig>;
 
 export function GetSttRunnerStatus():Promise<dto.SttRunnerStatus>;
+
+export function GetWhisperEngineOptions():Promise<Array<dto.EngineInstallOption>>;
 
 export function SaveSttRunnerConfig(arg1:dto.SttRunnerConfig):Promise<void>;
 

@@ -6,8 +6,16 @@ export function DeletePiperModel(arg1, arg2) {
   return window['go']['handlers']['TtsRunnerHandler']['DeletePiperModel'](arg1, arg2);
 }
 
+export function DownloadPiperEngine(arg1) {
+  return window['go']['handlers']['TtsRunnerHandler']['DownloadPiperEngine'](arg1);
+}
+
 export function DownloadPiperModel(arg1, arg2) {
   return window['go']['handlers']['TtsRunnerHandler']['DownloadPiperModel'](arg1, arg2);
+}
+
+export function GetPiperEngineOptions() {
+  return window['go']['handlers']['TtsRunnerHandler']['GetPiperEngineOptions']();
 }
 
 export function GetTtsRunnerConfig(arg1) {

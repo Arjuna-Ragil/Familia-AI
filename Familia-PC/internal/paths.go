@@ -10,7 +10,10 @@ import (
 	"strings"
 )
 
-const AppStateDirName = ".familia"
+const (
+	AppStateDirName = ".familia"
+	EnginesDirName  = ".engines"
+)
 
 func isTestProcess() bool {
 	if flag.Lookup("test.v") != nil {
@@ -216,5 +219,31 @@ func ResolveAppSubdir(dirName string) string {
 	target := filepath.Join(home, clean)
 	_ = os.MkdirAll(target, 0755)
 	migrateLegacyDir(clean, target)
+	return target
+}
+
+// ResolveEngineDir returns ~/Documents/Familia/.engines/<engineName> (isolated in cwd under go test).
+func ResolveEngineDir(engineName string) string {
+	clean := filepath.Base(strings.TrimSpace(engineName))
+	if strings.TrimSpace(os.Getenv("FAMILIA_HOME")) == "" && isTestProcess() {
+		target := filepath.Join(EnginesDirName, clean)
+		_ = os.MkdirAll(target, 0755)
+		abs, err := filepath.Abs(target)
+		if err == nil {
+			return abs
+		}
+		return target
+	}
+
+	home, err := GetFamiliaHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		target := filepath.Join(EnginesDirName, clean)
+		_ = os.MkdirAll(target, 0755)
+		abs, _ := filepath.Abs(target)
+		return abs
+	}
+
+	target := filepath.Join(home, EnginesDirName, clean)
+	_ = os.MkdirAll(target, 0755)
 	return target
 }

@@ -4,7 +4,11 @@ import {dto} from '../models';
 
 export function DeletePiperModel(arg1:string,arg2:string):Promise<dto.TtsRunnerConfig>;
 
+export function DownloadPiperEngine(arg1:string):Promise<dto.TtsRunnerConfig>;
+
 export function DownloadPiperModel(arg1:string,arg2:string):Promise<dto.TtsRunnerConfig>;
+
+export function GetPiperEngineOptions():Promise<Array<dto.EngineInstallOption>>;
 
 export function GetTtsRunnerConfig(arg1:string):Promise<dto.TtsRunnerConfig>;
 
