@@ -67,7 +67,7 @@ export default function RunnerFolderPicker({
 
       {detected ? (
         <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-black/80 font-medium">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center text-left gap-3">
             <CheckCircle2 size={12} />
             <span>{detectedLabel}</span>
           </div>
@@ -77,7 +77,7 @@ export default function RunnerFolderPicker({
               onClick={() => setShowUpdater((v) => !v)}
               className="text-[11px] text-gray-500 hover:text-black underline cursor-pointer font-normal"
             >
-              {showUpdater ? 'Hide downloader' : 'Update / Reinstall'}
+              {showUpdater ? 'Hide' : 'Reinstall'}
             </button>
           )}
         </div>
