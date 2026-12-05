@@ -70,3 +70,11 @@ func (h *TtsRunnerHandler) DeletePiperModel(folderPath, modelFileName string) (d
 func (h *TtsRunnerHandler) GetTtsRunnerStatus() dto.TtsRunnerStatus {
 	return h.RunnerService.GetTtsRunnerStatus()
 }
+
+func (h *TtsRunnerHandler) GetPiperEngineOptions() ([]dto.EngineInstallOption, error) {
+	return h.RunnerService.GetPiperEngineOptions()
+}
+
+func (h *TtsRunnerHandler) DownloadPiperEngine(optionID string) (dto.TtsRunnerConfig, error) {
+	return h.RunnerService.DownloadPiperEngine(optionID)
+}

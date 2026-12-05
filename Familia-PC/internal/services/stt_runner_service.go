@@ -670,3 +670,69 @@ func (s *SttRunnerService) emitStatus() {
 		wailsRuntime.EventsEmit(internal.AppCtx, "stt_status_change", s.GetSttRunnerStatus())
 	}
 }
+
+// GetWhisperEngineOptions returns available whisper.cpp binary packages for the current OS/arch.
+func (s *SttRunnerService) GetWhisperEngineOptions() ([]dto.EngineInstallOption, error) {
+	var releasePtr *githubReleasePayload
+	if runtime.GOOS == "windows" {
+		release, err := fetchGitHubLatestRelease(s.httpClient, whisperReleasesAPIURL)
+		if err != nil {
+			return nil, fmt.Errorf("failed fetching whisper.cpp releases: %w", err)
+		}
+		releasePtr = &release
+	}
+	options := matchWhisperOptions(releasePtr, runtime.GOOS, runtime.GOARCH)
+	if len(options) == 0 {
+		return nil, fmt.Errorf("no prebuilt whisper.cpp binaries found for %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	return options, nil
+}
+
+// DownloadWhisperEngine downloads, extracts, and activates the chosen whisper.cpp engine package.
+func (s *SttRunnerService) DownloadWhisperEngine(optionID string) (dto.SttRunnerConfig, error) {
+	s.mu.Lock()
+	if s.downloading {
+		s.mu.Unlock()
+		return dto.SttRunnerConfig{}, fmt.Errorf("a download is already in progress")
+	}
+	if s.status.IsRunning {
+		s.mu.Unlock()
+		return dto.SttRunnerConfig{}, fmt.Errorf("stop whisper-server before downloading or replacing the engine")
+	}
+	s.downloading = true
+	s.status.Error = ""
+	s.mu.Unlock()
+	s.emitStatus()
+
+	defer func() {
+		s.mu.Lock()
+		s.downloading = false
+		s.mu.Unlock()
+		s.emitStatus()
+	}()
+
+	options, err := s.GetWhisperEngineOptions()
+	if err != nil {
+		return dto.SttRunnerConfig{}, err
+	}
+	selected, ok := findEngineOptionByID(options, optionID)
+	if !ok {
+		return dto.SttRunnerConfig{}, fmt.Errorf("unknown whisper.cpp engine option %q", optionID)
+	}
+
+	destDir := internal.ResolveEngineDir("whisper")
+	if err := installEngineOption(s.httpClient, "whisper", selected, destDir); err != nil {
+		return dto.SttRunnerConfig{}, err
+	}
+
+	valid, resolvedPath, _, verifyErr := s.VerifyWhisperPath(destDir)
+	if !valid {
+		return dto.SttRunnerConfig{}, fmt.Errorf("downloaded whisper.cpp package could not be verified: %w", verifyErr)
+	}
+
+	if currentCfg := s.getConfig(); currentCfg != nil {
+		currentCfg.WhisperPath = resolvedPath
+		_ = internal.SaveConfig(currentCfg)
+	}
+	return s.GetSttRunnerConfig(resolvedPath)
+}

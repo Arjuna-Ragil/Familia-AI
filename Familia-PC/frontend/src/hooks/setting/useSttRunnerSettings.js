@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
+import { useEngineInstaller } from './useEngineInstaller';
 
 export function useSttRunnerSettings({ isOpen, onModePersist, onPathSync }) {
   const [sttConfig, setSttConfig] = useState({
@@ -299,6 +300,32 @@ export function useSttRunnerSettings({ isOpen, onModePersist, onPathSync }) {
     };
   }, []);
 
+  const fetchWhisperOptions = useCallback(
+    () => window.go?.handlers?.SttRunnerHandler?.GetWhisperEngineOptions(),
+    []
+  );
+  const downloadWhisperEngine = useCallback(
+    (optionId) => window.go?.handlers?.SttRunnerHandler?.DownloadWhisperEngine(optionId),
+    []
+  );
+  const whisperEngineInstaller = useEngineInstaller({
+    engineName: 'whisper',
+    isOpen,
+    fetchOptionsFn: fetchWhisperOptions,
+    downloadFn: downloadWhisperEngine,
+    onInstalled: (cfg) => {
+      if (cfg) {
+        setSttConfig(cfg);
+        setWhisperDetected(true);
+        setWhisperPathError('');
+        if (cfg.whisperPath && onPathSync) onPathSync(cfg.whisperPath);
+        setSttActionMsg('whisper.cpp engine installed!');
+        setTimeout(() => setSttActionMsg(''), 4000);
+      }
+    },
+    onError: (msg) => setSttActionMsg('Engine download failed: ' + msg)
+  });
+
   return {
     sttConfig,
     sttStatus,
@@ -306,6 +333,7 @@ export function useSttRunnerSettings({ isOpen, onModePersist, onPathSync }) {
     whisperPathError,
     sttLoading,
     sttActionMsg,
+    whisperEngineInstaller,
     verifyAndLoadWhisperFolder,
     handleSelectWhisperFolder,
     handleSttRunnerConfigChange,

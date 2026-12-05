@@ -64,3 +64,11 @@ func (h *LlmRunnerHandler) StopLlamaServer() error {
 func (h *LlmRunnerHandler) GetLlamaStatus() dto.LlamaRunnerStatus {
 	return h.RunnerService.GetLlamaStatus()
 }
+
+func (h *LlmRunnerHandler) GetLlamaEngineOptions() ([]dto.EngineInstallOption, error) {
+	return h.RunnerService.GetLlamaEngineOptions()
+}
+
+func (h *LlmRunnerHandler) DownloadLlamaEngine(optionID string) (dto.LlamaRunnerConfig, error) {
+	return h.RunnerService.DownloadLlamaEngine(optionID)
+}

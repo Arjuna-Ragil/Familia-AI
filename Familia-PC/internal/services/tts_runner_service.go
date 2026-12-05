@@ -553,3 +553,57 @@ func (s *TtsRunnerService) emitStatus() {
 	}
 	wailsRuntime.EventsEmit(internal.AppCtx, "tts_status_change", s.GetTtsRunnerStatus())
 }
+
+// GetPiperEngineOptions returns available Piper TTS binary packages for the current OS/arch.
+func (s *TtsRunnerService) GetPiperEngineOptions() ([]dto.EngineInstallOption, error) {
+	options := matchPiperOptions(runtime.GOOS, runtime.GOARCH)
+	if len(options) == 0 {
+		return nil, fmt.Errorf("no prebuilt Piper binaries found for %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	return options, nil
+}
+
+// DownloadPiperEngine downloads, extracts, and activates the chosen Piper engine package.
+func (s *TtsRunnerService) DownloadPiperEngine(optionID string) (dto.TtsRunnerConfig, error) {
+	s.mu.Lock()
+	if s.downloading {
+		s.mu.Unlock()
+		return dto.TtsRunnerConfig{}, fmt.Errorf("a download is already in progress")
+	}
+	s.downloading = true
+	s.status.Error = ""
+	s.mu.Unlock()
+	s.emitStatus()
+
+	defer func() {
+		s.mu.Lock()
+		s.downloading = false
+		s.mu.Unlock()
+		s.emitStatus()
+	}()
+
+	options, err := s.GetPiperEngineOptions()
+	if err != nil {
+		return dto.TtsRunnerConfig{}, err
+	}
+	selected, ok := findEngineOptionByID(options, optionID)
+	if !ok {
+		return dto.TtsRunnerConfig{}, fmt.Errorf("unknown Piper engine option %q", optionID)
+	}
+
+	destDir := internal.ResolveEngineDir("piper")
+	if err := installEngineOption(s.httpClient, "piper", selected, destDir); err != nil {
+		return dto.TtsRunnerConfig{}, err
+	}
+
+	valid, resolvedPath, _, verifyErr := s.VerifyPiperPath(destDir)
+	if !valid {
+		return dto.TtsRunnerConfig{}, fmt.Errorf("downloaded Piper package could not be verified: %w", verifyErr)
+	}
+
+	if currentCfg := s.getConfig(); currentCfg != nil {
+		currentCfg.PiperPath = resolvedPath
+		_ = internal.SaveConfig(currentCfg)
+	}
+	return s.GetTtsRunnerConfig(resolvedPath)
+}
