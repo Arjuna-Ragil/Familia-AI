@@ -82,6 +82,30 @@ export namespace dto {
 		    return a;
 		}
 	}
+	export class EngineInstallOption {
+	    id: string;
+	    label: string;
+	    description?: string;
+	    sizeLabel?: string;
+	    recommended?: boolean;
+	    assetNames?: string[];
+	    assetUrls?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new EngineInstallOption(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.description = source["description"];
+	        this.sizeLabel = source["sizeLabel"];
+	        this.recommended = source["recommended"];
+	        this.assetNames = source["assetNames"];
+	        this.assetUrls = source["assetUrls"];
+	    }
+	}
 	export class InviteResult {
 	    code: string;
 	    expiresAt: string;

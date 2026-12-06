@@ -1,0 +1,164 @@
+name: Build AI Engines
+
+on:
+  workflow_dispatch:
+    inputs:
+      whisper_ref:
+        description: 'ggml-org/whisper.cpp git tag or branch'
+        required: false
+        default: 'master'
+      piper_ref:
+        description: 'OHF-Voice/piper1-gpl git tag or branch'
+        required: false
+        default: 'main'
+
+permissions:
+  contents: write
+
+jobs:
+  build_engines:
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - id: 'windows-amd64'
+            os: 'windows-latest'
+            archive_ext: 'zip'
+            build_whisper: false
+          - id: 'linux-amd64'
+            os: 'ubuntu-22.04'
+            archive_ext: 'tar.gz'
+            build_whisper: true
+          - id: 'macos-arm64'
+            os: 'macos-latest'
+            archive_ext: 'tar.gz'
+            build_whisper: true
+          - id: 'macos-amd64'
+            os: 'macos-15-intel'
+            archive_ext: 'tar.gz'
+            build_whisper: true
+
+    name: Engines (${{ matrix.target.id }})
+    runs-on: ${{ matrix.target.os }}
+
+    steps:
+      - name: Install Linux Build Dependencies
+        if: matrix.target.id == 'linux-amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build patchelf libvulkan-dev glslc
+
+      - name: Prepare Output Directory
+        shell: bash
+        run: mkdir -p dist
+
+      # ---- whisper.cpp (Linux CPU & Vulkan + macOS arm64/amd64; Windows uses upstream releases) ----
+      - name: Clone whisper.cpp
+        if: matrix.target.build_whisper
+        uses: actions/checkout@v7
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: ${{ inputs.whisper_ref || 'master' }}
+          path: whisper.cpp
+
+      - name: Build whisper-server (Linux CPU & Vulkan)
+        if: matrix.target.id == 'linux-amd64'
+        shell: bash
+        run: |
+          cd whisper.cpp
+          cmake -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_SERVER=ON -DBUILD_SHARED_LIBS=OFF
+          cmake --build build-cpu --target whisper-server -j
+          mkdir -p pkg-cpu
+          cp build-cpu/bin/whisper-server LICENSE pkg-cpu/
+          chmod +x pkg-cpu/whisper-server
+          tar -C pkg-cpu -czf ../dist/whisper-linux-amd64-cpu.tar.gz .
+
+          cmake -B build-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_SERVER=ON -DBUILD_SHARED_LIBS=OFF -DGGML_VULKAN=ON
+          cmake --build build-vulkan --target whisper-server -j
+          mkdir -p pkg-vulkan
+          cp build-vulkan/bin/whisper-server LICENSE pkg-vulkan/
+          chmod +x pkg-vulkan/whisper-server
+          tar -C pkg-vulkan -czf ../dist/whisper-linux-amd64-vulkan.tar.gz .
+
+      - name: Build whisper-server (macOS)
+        if: startsWith(matrix.target.id, 'macos-')
+        shell: bash
+        run: |
+          cd whisper.cpp
+          ARCH="arm64"
+          if [ "${{ matrix.target.id }}" = "macos-amd64" ]; then
+            ARCH="x86_64"
+          fi
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DWHISPER_BUILD_SERVER=ON -DBUILD_SHARED_LIBS=OFF -DGGML_METAL=ON
+          cmake --build build --target whisper-server -j
+          mkdir -p pkg
+          cp build/bin/whisper-server LICENSE pkg/
+          chmod +x pkg/whisper-server
+          tar -C pkg -czf "../dist/whisper-${{ matrix.target.id }}.tar.gz" .
+
+      # ---- OHF-Voice/piper1-gpl (Windows, Linux, macOS arm64 & amd64) ----
+      - name: Clone OHF-Voice/piper1-gpl
+        uses: actions/checkout@v7
+        with:
+          repository: OHF-Voice/piper1-gpl
+          ref: ${{ inputs.piper_ref || 'main' }}
+          path: piper1-gpl
+
+      - name: Build piper_exe (Windows)
+        if: matrix.target.id == 'windows-amd64'
+        shell: pwsh
+        run: |
+          cd piper1-gpl/libpiper
+          cmake -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release -j
+          cmake --install build --prefix ./install --config Release
+          Copy-Item ../LICENSE.md ./install/LICENSE.md -ErrorAction SilentlyContinue
+          Copy-Item ../COPYING ./install/COPYING -ErrorAction SilentlyContinue
+          "Built from https://github.com/OHF-Voice/piper1-gpl (GPL-3.0)" | Out-File -Encoding utf8 ./install/SOURCE.txt
+          Compress-Archive -Path ./install/* -DestinationPath ../../dist/piper-windows-amd64.zip -Force
+
+      - name: Build piper_exe (Linux)
+        if: matrix.target.id == 'linux-amd64'
+        shell: bash
+        run: |
+          cd piper1-gpl/libpiper
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_RPATH='$ORIGIN:$ORIGIN/../lib' \
+            -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON
+          cmake --build build -j
+          cmake --install build --prefix ./install
+          find ./install -maxdepth 3 -name 'piper_exe' -exec patchelf --set-rpath '$ORIGIN:$ORIGIN/../lib' {} + || true
+          cp ../LICENSE* ../COPYING ./install/ 2>/dev/null || true
+          echo "Built from https://github.com/OHF-Voice/piper1-gpl (GPL-3.0)" > ./install/SOURCE.txt
+          tar -C ./install -czf ../../dist/piper-linux-amd64.tar.gz .
+
+      - name: Build piper_exe (macOS)
+        if: startsWith(matrix.target.id, 'macos-')
+        shell: bash
+        run: |
+          cd piper1-gpl/libpiper
+          ARCH="arm64"
+          if [ "${{ matrix.target.id }}" = "macos-amd64" ]; then
+            ARCH="x86_64"
+          fi
+          cmake -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
+            -DCMAKE_INSTALL_RPATH='@executable_path;@executable_path/../lib' \
+            -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON
+          cmake --build build -j
+          cmake --install build --prefix ./install
+          find ./install -maxdepth 3 -name 'piper_exe' -exec install_name_tool -add_rpath '@executable_path' {} + 2>/dev/null || true
+          find ./install -maxdepth 3 -name 'piper_exe' -exec install_name_tool -add_rpath '@executable_path/../lib' {} + 2>/dev/null || true
+          cp ../LICENSE* ../COPYING ./install/ 2>/dev/null || true
+          echo "Built from https://github.com/OHF-Voice/piper1-gpl (GPL-3.0)" > ./install/SOURCE.txt
+          tar -C ./install -czf "../../dist/piper-${{ matrix.target.id }}.tar.gz" .
+
+      - name: Upload Engine Packs to engines-latest
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: engines-latest
+          name: Prebuilt AI Engines (Whisper & Piper)
+          prerelease: false
+          files: dist/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

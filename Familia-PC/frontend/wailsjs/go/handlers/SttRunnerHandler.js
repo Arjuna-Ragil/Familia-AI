@@ -6,6 +6,10 @@ export function DeleteWhisperModel(arg1, arg2) {
   return window['go']['handlers']['SttRunnerHandler']['DeleteWhisperModel'](arg1, arg2);
 }
 
+export function DownloadWhisperEngine(arg1) {
+  return window['go']['handlers']['SttRunnerHandler']['DownloadWhisperEngine'](arg1);
+}
+
 export function DownloadWhisperModel(arg1, arg2) {
   return window['go']['handlers']['SttRunnerHandler']['DownloadWhisperModel'](arg1, arg2);
 }
@@ -16,6 +20,10 @@ export function GetSttRunnerConfig(arg1) {
 
 export function GetSttRunnerStatus() {
   return window['go']['handlers']['SttRunnerHandler']['GetSttRunnerStatus']();
+}
+
+export function GetWhisperEngineOptions() {
+  return window['go']['handlers']['SttRunnerHandler']['GetWhisperEngineOptions']();
 }
 
 export function SaveSttRunnerConfig(arg1) {

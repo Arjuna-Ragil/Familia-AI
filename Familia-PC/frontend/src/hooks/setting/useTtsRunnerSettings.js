@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 import { playBase64AudioClip } from '../../utils/audioUtils';
+import { useEngineInstaller } from './useEngineInstaller';
 
 export function useTtsRunnerSettings({ isOpen, config, onModePersist, onPathSync }) {
   const [ttsConfig, setTtsConfig] = useState({
@@ -305,6 +306,32 @@ export function useTtsRunnerSettings({ isOpen, config, onModePersist, onPathSync
     };
   }, []);
 
+  const fetchPiperOptions = useCallback(
+    () => window.go?.handlers?.TtsRunnerHandler?.GetPiperEngineOptions(),
+    []
+  );
+  const downloadPiperEngine = useCallback(
+    (optionId) => window.go?.handlers?.TtsRunnerHandler?.DownloadPiperEngine(optionId),
+    []
+  );
+  const piperEngineInstaller = useEngineInstaller({
+    engineName: 'piper',
+    isOpen,
+    fetchOptionsFn: fetchPiperOptions,
+    downloadFn: downloadPiperEngine,
+    onInstalled: (cfg) => {
+      if (cfg) {
+        setTtsConfig(cfg);
+        setPiperDetected(true);
+        setPiperPathError('');
+        if (cfg.piperPath && onPathSync) onPathSync(cfg.piperPath);
+        setTtsActionMsg('Piper engine installed!');
+        setTimeout(() => setTtsActionMsg(''), 4000);
+      }
+    },
+    onError: (msg) => setTtsActionMsg('Engine download failed: ' + msg)
+  });
+
   return {
     ttsConfig,
     ttsStatus,
@@ -314,6 +341,7 @@ export function useTtsRunnerSettings({ isOpen, config, onModePersist, onPathSync
     ttsLoading,
     ttsActionMsg,
     isTestingTts,
+    piperEngineInstaller,
     verifyAndLoadPiperFolder,
     handleSelectPiperFolder,
     handleTtsRunnerConfigChange,

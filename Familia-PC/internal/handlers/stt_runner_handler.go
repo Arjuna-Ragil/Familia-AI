@@ -61,6 +61,14 @@ func (h *SttRunnerHandler) DeleteWhisperModel(folderPath, modelFileName string) 
 	return h.RunnerService.DeleteWhisperModel(folderPath, modelFileName)
 }
 
+func (h *SttRunnerHandler) GetWhisperEngineOptions() ([]dto.EngineInstallOption, error) {
+	return h.RunnerService.GetWhisperEngineOptions()
+}
+
+func (h *SttRunnerHandler) DownloadWhisperEngine(optionID string) (dto.SttRunnerConfig, error) {
+	return h.RunnerService.DownloadWhisperEngine(optionID)
+}
+
 func (h *SttRunnerHandler) StartWhisperServer(cfg dto.SttRunnerConfig) error {
 	return h.RunnerService.StartWhisperServer(cfg)
 }

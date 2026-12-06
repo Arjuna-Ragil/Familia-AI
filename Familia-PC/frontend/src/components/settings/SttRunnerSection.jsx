@@ -16,6 +16,7 @@ export default function SttRunnerSection({
   whisperPathError = '',
   sttLoading = false,
   sttActionMsg = '',
+  engineInstaller = null,
   onSelectFolder,
   onPathChange,
   onVerifyPath,
@@ -157,6 +158,7 @@ export default function SttRunnerSection({
             onSelectFolder={onSelectFolder}
             onPathChange={onPathChange}
             onVerifyPath={onVerifyPath}
+            engineInstaller={engineInstaller}
           />
 
           {whisperDetected && (

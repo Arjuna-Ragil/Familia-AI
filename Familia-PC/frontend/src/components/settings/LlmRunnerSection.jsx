@@ -16,6 +16,7 @@ export default function LlmRunnerSection({
   llamaPathError = '',
   llamaLoading = false,
   llamaActionMsg = '',
+  engineInstaller = null,
   onSelectFolder,
   onPathChange,
   onVerifyPath,
@@ -126,6 +127,7 @@ export default function LlmRunnerSection({
             onSelectFolder={onSelectFolder}
             onPathChange={onPathChange}
             onVerifyPath={onVerifyPath}
+            engineInstaller={engineInstaller}
           />
 
           {llamaDetected && (
