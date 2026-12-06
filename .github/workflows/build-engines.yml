@@ -46,7 +46,12 @@ jobs:
         if: matrix.target.id == 'linux-amd64'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build patchelf libvulkan-dev glslc
+          sudo apt-get install -y build-essential cmake ninja-build patchelf libvulkan-dev wget
+          wget -qO- https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo tee /etc/apt/trusted.gpg.d/lunarg.asc
+          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-jammy.list https://packages.lunarg.com/vulkan/lunarg-vulkan-jammy.list
+          sudo apt-get update
+          sudo apt-get install -y vulkan-sdk
+          glslc --version
 
       - name: Prepare Output Directory
         shell: bash
@@ -108,10 +113,14 @@ jobs:
         if: matrix.target.id == 'windows-amd64'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           cd piper1-gpl/libpiper
-          cmake -B build -G "Visual Studio 17 2022" -A x64
+          cmake -B build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release -j
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --install build --prefix ./install --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item ../LICENSE.md ./install/LICENSE.md -ErrorAction SilentlyContinue
           Copy-Item ../COPYING ./install/COPYING -ErrorAction SilentlyContinue
           "Built from https://github.com/OHF-Voice/piper1-gpl (GPL-3.0)" | Out-File -Encoding utf8 ./install/SOURCE.txt
