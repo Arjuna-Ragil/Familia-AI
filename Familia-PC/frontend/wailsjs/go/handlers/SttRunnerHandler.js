@@ -22,8 +22,8 @@ export function GetSttRunnerStatus() {
   return window['go']['handlers']['SttRunnerHandler']['GetSttRunnerStatus']();
 }
 
-export function GetWhisperEngineOptions() {
-  return window['go']['handlers']['SttRunnerHandler']['GetWhisperEngineOptions']();
+export function GetWhisperEngineSetup() {
+  return window['go']['handlers']['SttRunnerHandler']['GetWhisperEngineSetup']();
 }
 
 export function SaveSttRunnerConfig(arg1) {

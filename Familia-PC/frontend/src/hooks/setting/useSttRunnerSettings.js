@@ -300,8 +300,8 @@ export function useSttRunnerSettings({ isOpen, onModePersist, onPathSync }) {
     };
   }, []);
 
-  const fetchWhisperOptions = useCallback(
-    () => window.go?.handlers?.SttRunnerHandler?.GetWhisperEngineOptions(),
+  const fetchWhisperSetup = useCallback(
+    () => window.go?.handlers?.SttRunnerHandler?.GetWhisperEngineSetup(),
     []
   );
   const downloadWhisperEngine = useCallback(
@@ -311,7 +311,7 @@ export function useSttRunnerSettings({ isOpen, onModePersist, onPathSync }) {
   const whisperEngineInstaller = useEngineInstaller({
     engineName: 'whisper',
     isOpen,
-    fetchOptionsFn: fetchWhisperOptions,
+    fetchSetupFn: fetchWhisperSetup,
     downloadFn: downloadWhisperEngine,
     onInstalled: (cfg) => {
       if (cfg) {

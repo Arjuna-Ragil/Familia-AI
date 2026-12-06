@@ -4,14 +4,18 @@ import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
 export function useEngineInstaller({
   engineName,
   isOpen,
-  fetchOptionsFn,
+  fetchSetupFn,
   downloadFn,
   onInstalled,
   onError
 }) {
-  const [engineOptions, setEngineOptions] = useState([]);
-  const [engineOptionsLoading, setEngineOptionsLoading] = useState(false);
-  const [engineOptionsError, setEngineOptionsError] = useState('');
+  const [setupInfo, setSetupInfo] = useState({
+    mode: '',
+    releasesUrl: '',
+    hint: '',
+    steps: [],
+    options: []
+  });
   const [selectedEngineOptionId, setSelectedEngineOptionId] = useState('');
   const [engineDownloading, setEngineDownloading] = useState(false);
   const [engineProgress, setEngineProgress] = useState({
@@ -22,16 +26,21 @@ export function useEngineInstaller({
 
   const loadedOnceRef = useRef(false);
 
-  const loadEngineOptions = useCallback(async (force = false) => {
-    if (!fetchOptionsFn || (loadedOnceRef.current && !force)) {
+  const loadSetup = useCallback(async (force = false) => {
+    if (!fetchSetupFn || (loadedOnceRef.current && !force)) {
       return;
     }
-    setEngineOptionsLoading(true);
-    setEngineOptionsError('');
     try {
-      const opts = await fetchOptionsFn();
-      const list = Array.isArray(opts) ? opts : [];
-      setEngineOptions(list);
+      const info = await fetchSetupFn();
+      if (!info) return;
+      const list = Array.isArray(info.options) ? info.options : [];
+      setSetupInfo({
+        mode: info.mode || '',
+        releasesUrl: info.releasesUrl || '',
+        hint: info.hint || '',
+        steps: Array.isArray(info.steps) ? info.steps : [],
+        options: list
+      });
       loadedOnceRef.current = true;
       if (list.length > 0) {
         const rec = list.find((o) => o.recommended) || list[0];
@@ -39,18 +48,16 @@ export function useEngineInstaller({
           list.some((o) => o.id === prev) ? prev : rec.id
         );
       }
-    } catch (e) {
-      setEngineOptionsError(e?.message || String(e));
-    } finally {
-      setEngineOptionsLoading(false);
+    } catch {
+      // Ignore transient setup fetch errors; UI falls back to Browse.
     }
-  }, [fetchOptionsFn]);
+  }, [fetchSetupFn]);
 
   useEffect(() => {
     if (isOpen) {
-      loadEngineOptions(false);
+      loadSetup(false);
     }
-  }, [isOpen, loadEngineOptions]);
+  }, [isOpen, loadSetup]);
 
   useEffect(() => {
     const handleProgress = (ev) => {
@@ -82,9 +89,8 @@ export function useEngineInstaller({
 
   const handleDownloadEngine = useCallback(async (optionIdOverride) => {
     if (!downloadFn) return null;
-    const optionId = optionIdOverride || selectedEngineOptionId;
+    const optionId = optionIdOverride || selectedEngineOptionId || setupInfo.options?.[0]?.id || '';
     if (!optionId) {
-      await loadEngineOptions(true);
       return null;
     }
 
@@ -107,17 +113,18 @@ export function useEngineInstaller({
     } finally {
       setEngineDownloading(false);
     }
-  }, [downloadFn, selectedEngineOptionId, loadEngineOptions, onInstalled, onError]);
+  }, [downloadFn, selectedEngineOptionId, setupInfo.options, onInstalled, onError]);
 
   return {
-    engineOptions,
-    engineOptionsLoading,
-    engineOptionsError,
+    mode: setupInfo.mode,
+    releasesUrl: setupInfo.releasesUrl,
+    hint: setupInfo.hint,
+    steps: setupInfo.steps,
+    engineOptions: setupInfo.options,
     selectedEngineOptionId,
     setSelectedEngineOptionId,
     engineDownloading,
     engineProgress,
-    loadEngineOptions,
     handleDownloadEngine
   };
 }

@@ -306,8 +306,8 @@ export function useTtsRunnerSettings({ isOpen, config, onModePersist, onPathSync
     };
   }, []);
 
-  const fetchPiperOptions = useCallback(
-    () => window.go?.handlers?.TtsRunnerHandler?.GetPiperEngineOptions(),
+  const fetchPiperSetup = useCallback(
+    () => window.go?.handlers?.TtsRunnerHandler?.GetPiperEngineSetup(),
     []
   );
   const downloadPiperEngine = useCallback(
@@ -317,7 +317,7 @@ export function useTtsRunnerSettings({ isOpen, config, onModePersist, onPathSync
   const piperEngineInstaller = useEngineInstaller({
     engineName: 'piper',
     isOpen,
-    fetchOptionsFn: fetchPiperOptions,
+    fetchSetupFn: fetchPiperSetup,
     downloadFn: downloadPiperEngine,
     onInstalled: (cfg) => {
       if (cfg) {

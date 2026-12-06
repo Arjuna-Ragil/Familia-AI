@@ -6,7 +6,6 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,349 +13,138 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
-	llamaReleasesAPIURL    = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
-	whisperReleasesAPIURL  = "https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest"
+	llamaReleasesPageURL   = "https://github.com/ggml-org/llama.cpp/releases"
+	whisperReleasesPageURL = "https://github.com/ggml-org/whisper.cpp/releases"
 	familiaEnginesBaseURL  = "https://github.com/Arjuna-Ragil/Familia/releases/download/engines-latest"
-	releaseCacheTTL        = 10 * time.Minute
 )
 
-type githubReleaseAsset struct {
-	Name               string `json:"name"`
-	BrowserDownloadURL string `json:"browser_download_url"`
-	Size               int64  `json:"size"`
-}
-
-type githubReleasePayload struct {
-	TagName string               `json:"tag_name"`
-	Assets  []githubReleaseAsset `json:"assets"`
-}
-
-type cachedReleaseEntry struct {
-	fetchedAt time.Time
-	payload   githubReleasePayload
-}
-
-var (
-	releaseCacheMu sync.Mutex
-	releaseCache   = make(map[string]cachedReleaseEntry)
-)
-
-func formatBytesMB(bytes int64) string {
-	if bytes <= 0 {
-		return ""
-	}
-	mb := float64(bytes) / (1024 * 1024)
-	if mb >= 1024 {
-		return fmt.Sprintf("%.1f GB", mb/1024)
-	}
-	return fmt.Sprintf("~%.0f MB", mb)
-}
-
-func fetchGitHubLatestRelease(client *http.Client, apiURL string) (githubReleasePayload, error) {
-	releaseCacheMu.Lock()
-	if entry, ok := releaseCache[apiURL]; ok && time.Since(entry.fetchedAt) < releaseCacheTTL {
-		releaseCacheMu.Unlock()
-		return entry.payload, nil
-	}
-	releaseCacheMu.Unlock()
-
-	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
-	}
-	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
-	if err != nil {
-		return githubReleasePayload{}, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "Familia-PC")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return githubReleasePayload{}, fmt.Errorf("failed querying GitHub releases (%s): %w", apiURL, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return githubReleasePayload{}, fmt.Errorf("GitHub API status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-
-	var payload githubReleasePayload
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return githubReleasePayload{}, fmt.Errorf("failed parsing GitHub release JSON: %w", err)
-	}
-
-	releaseCacheMu.Lock()
-	releaseCache[apiURL] = cachedReleaseEntry{fetchedAt: time.Now(), payload: payload}
-	releaseCacheMu.Unlock()
-	return payload, nil
-}
-
-func normalizeArchToken(goarch string) string {
-	switch strings.ToLower(goarch) {
-	case "amd64":
-		return "x64"
-	case "arm64":
-		return "arm64"
+func buildLlamaEngineSetup(goos, goarch string) dto.EngineSetupInfo {
+	var steps []string
+	switch {
+	case goos == "windows" && goarch == "amd64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release build (bXXXX):",
+			"GPU (Recommended): *-bin-win-vulkan-x64.zip",
+			"NVIDIA CUDA: *-bin-win-cuda-*.zip + matching cudart-*.zip",
+			"CPU only: *-bin-win-cpu-x64.zip",
+			"Extract the archive, then click Browse above.",
+		}
+	case goos == "windows" && goarch == "arm64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release build (bXXXX):",
+			"GPU (Vulkan): *-bin-win-vulkan-arm64.zip",
+			"CPU only: *-bin-win-cpu-arm64.zip",
+			"Extract the archive, then click Browse above.",
+		}
+	case goos == "linux" && goarch == "amd64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release build (bXXXX):",
+			"GPU (Vulkan): *-bin-ubuntu-vulkan-x64.tar.gz",
+			"CPU only: *-bin-ubuntu-x64.tar.gz",
+			"Extract the archive, then click Browse above.",
+		}
+	case goos == "linux" && goarch == "arm64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release build (bXXXX):",
+			"GPU (Vulkan): *-bin-ubuntu-vulkan-arm64.tar.gz",
+			"CPU only: *-bin-ubuntu-arm64.tar.gz",
+			"Extract the archive, then click Browse above.",
+		}
+	case goos == "darwin" && goarch == "arm64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release build (bXXXX):",
+			"Apple Silicon (Metal): *-bin-macos-arm64.tar.gz",
+			"Extract the archive, then click Browse above.",
+		}
+	case goos == "darwin" && goarch == "amd64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release build (bXXXX):",
+			"Intel Mac: *-bin-macos-x64.tar.gz",
+			"Extract the archive, then click Browse above.",
+		}
 	default:
-		return goarch
+		steps = []string{
+			fmt.Sprintf("Open Releases and download the llama.cpp archive for %s/%s.", goos, goarch),
+			"Extract the archive, then click Browse above.",
+		}
+	}
+
+	return dto.EngineSetupInfo{
+		Mode:        "manual",
+		ReleasesURL: llamaReleasesPageURL,
+		Steps:       steps,
 	}
 }
 
-func matchLlamaOptions(release githubReleasePayload, goos, goarch string) []dto.EngineInstallOption {
-	archTok := normalizeArchToken(goarch)
-	tagLabel := strings.TrimSpace(release.TagName)
-
-	findAsset := func(pred func(lower string, a githubReleaseAsset) bool) (githubReleaseAsset, bool) {
-		for _, a := range release.Assets {
-			lower := strings.ToLower(a.Name)
-			if pred(lower, a) {
-				return a, true
-			}
-		}
-		return githubReleaseAsset{}, false
-	}
-
-	var options []dto.EngineInstallOption
-
-	switch goos {
-	case "windows":
-		if a, ok := findAsset(func(l string, _ githubReleaseAsset) bool {
-			return strings.HasSuffix(l, ".zip") && !strings.HasPrefix(l, "cudart-") &&
-				strings.Contains(l, "-bin-win-vulkan-"+archTok)
-		}); ok {
-			options = append(options, dto.EngineInstallOption{
-				ID:          "win-vulkan",
-				Label:       fmt.Sprintf("GPU (Vulkan) — Windows %s", archTok),
-				Description: "Recommended for most Intel / AMD / NVIDIA GPUs (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(a.Size),
-				Recommended: true,
-				AssetNames:  []string{a.Name},
-				AssetURLs:   []string{a.BrowserDownloadURL},
-			})
-		}
-		if a, ok := findAsset(func(l string, _ githubReleaseAsset) bool {
-			return strings.HasSuffix(l, ".zip") && !strings.HasPrefix(l, "cudart-") &&
-				strings.Contains(l, "-bin-win-cpu-"+archTok)
-		}); ok {
-			options = append(options, dto.EngineInstallOption{
-				ID:          "win-cpu",
-				Label:       fmt.Sprintf("CPU Only — Windows %s", archTok),
-				Description: "Runs on any CPU without GPU drivers (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(a.Size),
-				Recommended: len(options) == 0,
-				AssetNames:  []string{a.Name},
-				AssetURLs:   []string{a.BrowserDownloadURL},
-			})
-		}
-		if cuda, ok := findAsset(func(l string, _ githubReleaseAsset) bool {
-			return strings.HasSuffix(l, ".zip") && !strings.HasPrefix(l, "cudart-") &&
-				strings.Contains(l, "-bin-win-cuda-") && strings.HasSuffix(l, "-"+archTok+".zip")
-		}); ok {
-			names := []string{cuda.Name}
-			urls := []string{cuda.BrowserDownloadURL}
-			totalSize := cuda.Size
-			// Pair matching CUDA runtime DLL bundle if published alongside llama-*cuda*.zip.
-			if cudart, hasRT := findAsset(func(l string, _ githubReleaseAsset) bool {
-				return strings.HasPrefix(l, "cudart-llama-") && strings.Contains(l, "-win-cuda-") &&
-					strings.HasSuffix(l, "-"+archTok+".zip")
-			}); hasRT {
-				names = append(names, cudart.Name)
-				urls = append(urls, cudart.BrowserDownloadURL)
-				totalSize += cudart.Size
-			}
-			options = append(options, dto.EngineInstallOption{
-				ID:          "win-cuda",
-				Label:       fmt.Sprintf("NVIDIA CUDA — Windows %s", archTok),
-				Description: "Fastest on NVIDIA RTX/GTX GPUs (includes CUDA runtime, " + tagLabel + ")",
-				SizeLabel:   formatBytesMB(totalSize),
-				AssetNames:  names,
-				AssetURLs:   urls,
-			})
-		}
-
-	case "linux":
-		if a, ok := findAsset(func(l string, _ githubReleaseAsset) bool {
-			return strings.HasSuffix(l, ".tar.gz") && !strings.HasPrefix(l, "cudart-") &&
-				strings.Contains(l, "-bin-ubuntu-vulkan-"+archTok)
-		}); ok {
-			options = append(options, dto.EngineInstallOption{
-				ID:          "linux-vulkan",
-				Label:       fmt.Sprintf("GPU (Vulkan) — Linux %s", archTok),
-				Description: "Universal GPU acceleration (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(a.Size),
-				Recommended: true,
-				AssetNames:  []string{a.Name},
-				AssetURLs:   []string{a.BrowserDownloadURL},
-			})
-		}
-		if a, ok := findAsset(func(l string, _ githubReleaseAsset) bool {
-			return strings.HasSuffix(l, ".tar.gz") && !strings.HasPrefix(l, "cudart-") &&
-				strings.Contains(l, "-bin-ubuntu-"+archTok+".tar.gz")
-		}); ok {
-			options = append(options, dto.EngineInstallOption{
-				ID:          "linux-cpu",
-				Label:       fmt.Sprintf("CPU Only — Linux %s", archTok),
-				Description: "Standard Linux CPU build (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(a.Size),
-				Recommended: len(options) == 0,
-				AssetNames:  []string{a.Name},
-				AssetURLs:   []string{a.BrowserDownloadURL},
-			})
-		}
-		if cuda, ok := findAsset(func(l string, _ githubReleaseAsset) bool {
-			return strings.HasSuffix(l, ".tar.gz") && !strings.HasPrefix(l, "cudart-") &&
-				strings.Contains(l, "-bin-ubuntu-cuda-") && strings.HasSuffix(l, "-"+archTok+".tar.gz")
-		}); ok {
-			names := []string{cuda.Name}
-			urls := []string{cuda.BrowserDownloadURL}
-			totalSize := cuda.Size
-			if cudart, hasRT := findAsset(func(l string, _ githubReleaseAsset) bool {
-				return strings.HasPrefix(l, "cudart-llama-") && strings.Contains(l, "-ubuntu-cuda-") &&
-					strings.HasSuffix(l, "-"+archTok+".tar.gz")
-			}); hasRT {
-				names = append(names, cudart.Name)
-				urls = append(urls, cudart.BrowserDownloadURL)
-				totalSize += cudart.Size
-			}
-			options = append(options, dto.EngineInstallOption{
-				ID:          "linux-cuda",
-				Label:       fmt.Sprintf("NVIDIA CUDA — Linux %s", archTok),
-				Description: "NVIDIA GPU acceleration (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(totalSize),
-				AssetNames:  names,
-				AssetURLs:   urls,
-			})
-		}
-
-	case "darwin":
-		if a, ok := findAsset(func(l string, _ githubReleaseAsset) bool {
-			return strings.HasSuffix(l, ".tar.gz") &&
-				strings.Contains(l, "macos-"+archTok) && !strings.Contains(l, "xcframework")
-		}); ok {
-			options = append(options, dto.EngineInstallOption{
-				ID:          "darwin-metal",
-				Label:       fmt.Sprintf("macOS (%s)", archTok),
-				Description: "Official macOS build with Metal support (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(a.Size),
-				Recommended: true,
-				AssetNames:  []string{a.Name},
-				AssetURLs:   []string{a.BrowserDownloadURL},
-			})
-		}
-	}
-
-	return options
-}
-
-func matchWhisperOptions(release *githubReleasePayload, goos, goarch string) []dto.EngineInstallOption {
-	if goos == "windows" {
-		if release == nil {
-			return nil
-		}
-		tagLabel := strings.TrimSpace(release.TagName)
-		findAsset := func(pred func(lower string) bool) (githubReleaseAsset, bool) {
-			for _, a := range release.Assets {
-				if pred(strings.ToLower(a.Name)) {
-					return a, true
-				}
-			}
-			return githubReleaseAsset{}, false
-		}
-
-		archToken := "x64"
-		if strings.EqualFold(goarch, "arm64") {
-			archToken = "arm64"
-		}
-
-		var options []dto.EngineInstallOption
-		if a, ok := findAsset(func(l string) bool {
-			return l == fmt.Sprintf("whisper-bin-%s.zip", archToken)
-		}); ok {
-			options = append(options, dto.EngineInstallOption{
-				ID:          "win-cpu",
-				Label:       fmt.Sprintf("CPU — Windows %s", archToken),
-				Description: "Official whisper.cpp release (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(a.Size),
-				Recommended: true,
-				AssetNames:  []string{a.Name},
-				AssetURLs:   []string{a.BrowserDownloadURL},
-			})
-		}
-		if a, ok := findAsset(func(l string) bool {
-			return l == fmt.Sprintf("whisper-blas-bin-%s.zip", archToken)
-		}); ok {
-			options = append(options, dto.EngineInstallOption{
-				ID:          "win-blas",
-				Label:       fmt.Sprintf("OpenBLAS (CPU Accelerated) — Windows %s", archToken),
-				Description: "Faster CPU inference via OpenBLAS (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(a.Size),
-				AssetNames:  []string{a.Name},
-				AssetURLs:   []string{a.BrowserDownloadURL},
-			})
-		}
-		if a, ok := findAsset(func(l string) bool {
-			return strings.HasSuffix(l, ".zip") && strings.Contains(l, archToken) &&
-				(strings.Contains(l, "cublas") || strings.Contains(l, "cuda"))
-		}); ok {
-			options = append(options, dto.EngineInstallOption{
-				ID:          "win-cuda",
-				Label:       fmt.Sprintf("NVIDIA CUDA — Windows %s", archToken),
-				Description: "GPU accelerated Whisper (" + tagLabel + ")",
-				SizeLabel:   formatBytesMB(a.Size),
-				AssetNames:  []string{a.Name},
-				AssetURLs:   []string{a.BrowserDownloadURL},
-			})
-		}
-		return options
-	}
-
-	if goos == "linux" && goarch == "amd64" {
-		return []dto.EngineInstallOption{
-			{
-				ID:          "linux-cpu",
-				Label:       "CPU — Linux x64",
-				Description: "Prebuilt Familia engine pack (engines-latest)",
-				Recommended: true,
-				AssetNames:  []string{"whisper-linux-amd64-cpu.tar.gz"},
-				AssetURLs:   []string{familiaEnginesBaseURL + "/whisper-linux-amd64-cpu.tar.gz"},
-			},
-			{
-				ID:          "linux-vulkan",
-				Label:       "GPU (Vulkan) — Linux x64",
-				Description: "Vulkan accelerated whisper-server (engines-latest)",
-				AssetNames:  []string{"whisper-linux-amd64-vulkan.tar.gz"},
-				AssetURLs:   []string{familiaEnginesBaseURL + "/whisper-linux-amd64-vulkan.tar.gz"},
-			},
-		}
-	}
-
+func buildWhisperEngineSetup(goos, goarch string) dto.EngineSetupInfo {
 	if goos == "darwin" && (goarch == "arm64" || goarch == "amd64") {
 		archLabel := "Apple Silicon (arm64)"
 		if goarch == "amd64" {
 			archLabel = "Intel (x86_64)"
 		}
 		file := fmt.Sprintf("whisper-macos-%s.tar.gz", goarch)
-		return []dto.EngineInstallOption{
-			{
-				ID:          "darwin-" + goarch,
-				Label:       "macOS " + archLabel + " (Metal)",
-				Description: "Prebuilt Familia engine pack (engines-latest)",
-				Recommended: true,
-				AssetNames:  []string{file},
-				AssetURLs:   []string{familiaEnginesBaseURL + "/" + file},
+		return dto.EngineSetupInfo{
+			Mode: "download",
+			Hint: "Upstream whisper.cpp does not ship macOS binaries; Familia downloads a prebuilt Metal-enabled whisper-server for your Mac.",
+			Options: []dto.EngineInstallOption{
+				{
+					ID:          "darwin-" + goarch,
+					Label:       "whisper-server — macOS " + archLabel + " (Metal)",
+					Description: "Prebuilt Familia engine pack (engines-latest)",
+					Recommended: true,
+					AssetNames:  []string{file},
+					AssetURLs:   []string{familiaEnginesBaseURL + "/" + file},
+				},
 			},
 		}
 	}
 
-	return nil
+	var steps []string
+	switch {
+	case goos == "windows" && goarch == "amd64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release (bXXXX):",
+			"CPU (Standard): whisper-bin-x64.zip",
+			"CPU (OpenBLAS, faster): whisper-blas-bin-x64.zip",
+			"NVIDIA GPU (CUDA): whisper-bin-win-cuda-*-x64.zip",
+			"Extract the archive, then click Browse above.",
+		}
+	case goos == "windows" && goarch == "arm64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release (bXXXX):",
+			"CPU: whisper-bin-win-cpu-arm64.zip",
+			"Extract the archive, then click Browse above.",
+		}
+	case goos == "linux" && goarch == "amd64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release (bXXXX):",
+			"CPU: whisper-bin-ubuntu-x64.tar.gz",
+			"Extract the archive, then click Browse above.",
+		}
+	case goos == "linux" && goarch == "arm64":
+		steps = []string{
+			"Open Releases and pick the latest pre-release (bXXXX):",
+			"CPU: whisper-bin-ubuntu-arm64.tar.gz",
+			"Extract the archive, then click Browse above.",
+		}
+	default:
+		steps = []string{
+			fmt.Sprintf("Open Releases and download the whisper.cpp archive for %s/%s.", goos, goarch),
+			"Extract the archive, then click Browse above.",
+		}
+	}
+
+	return dto.EngineSetupInfo{
+		Mode:        "manual",
+		ReleasesURL: whisperReleasesPageURL,
+		Steps:       steps,
+	}
 }
 
 func matchPiperOptions(goos, goarch string) []dto.EngineInstallOption {
@@ -398,8 +186,26 @@ func matchPiperOptions(goos, goarch string) []dto.EngineInstallOption {
 	}
 }
 
+func buildPiperEngineSetup(goos, goarch string) dto.EngineSetupInfo {
+	opts := matchPiperOptions(goos, goarch)
+	if len(opts) == 0 {
+		return dto.EngineSetupInfo{
+			Mode: "manual",
+			Hint: fmt.Sprintf("No prebuilt Piper binary is available for %s/%s. Build piper1-gpl manually and click Browse.", goos, goarch),
+		}
+	}
+	return dto.EngineSetupInfo{
+		Mode:    "download",
+		Hint:    "Download the prebuilt Piper TTS runtime (piper1-gpl) directly into your Familia engines folder.",
+		Options: opts,
+	}
+}
+
 func findEngineOptionByID(options []dto.EngineInstallOption, optionID string) (dto.EngineInstallOption, bool) {
 	trimmed := strings.TrimSpace(optionID)
+	if trimmed == "" && len(options) > 0 {
+		return options[0], true
+	}
 	for _, opt := range options {
 		if strings.EqualFold(opt.ID, trimmed) {
 			return opt, true

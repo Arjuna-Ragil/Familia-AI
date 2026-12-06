@@ -12,7 +12,7 @@ export function GetSttRunnerConfig(arg1:string):Promise<dto.SttRunnerConfig>;
 
 export function GetSttRunnerStatus():Promise<dto.SttRunnerStatus>;
 
-export function GetWhisperEngineOptions():Promise<Array<dto.EngineInstallOption>>;
+export function GetWhisperEngineSetup():Promise<dto.EngineSetupInfo>;
 
 export function SaveSttRunnerConfig(arg1:dto.SttRunnerConfig):Promise<void>;
 

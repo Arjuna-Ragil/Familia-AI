@@ -14,8 +14,8 @@ export function DownloadPiperModel(arg1, arg2) {
   return window['go']['handlers']['TtsRunnerHandler']['DownloadPiperModel'](arg1, arg2);
 }
 
-export function GetPiperEngineOptions() {
-  return window['go']['handlers']['TtsRunnerHandler']['GetPiperEngineOptions']();
+export function GetPiperEngineSetup() {
+  return window['go']['handlers']['TtsRunnerHandler']['GetPiperEngineSetup']();
 }
 
 export function GetTtsRunnerConfig(arg1) {

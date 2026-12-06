@@ -554,13 +554,9 @@ func (s *TtsRunnerService) emitStatus() {
 	wailsRuntime.EventsEmit(internal.AppCtx, "tts_status_change", s.GetTtsRunnerStatus())
 }
 
-// GetPiperEngineOptions returns available Piper TTS binary packages for the current OS/arch.
-func (s *TtsRunnerService) GetPiperEngineOptions() ([]dto.EngineInstallOption, error) {
-	options := matchPiperOptions(runtime.GOOS, runtime.GOARCH)
-	if len(options) == 0 {
-		return nil, fmt.Errorf("no prebuilt Piper binaries found for %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	return options, nil
+// GetPiperEngineSetup returns setup info and prebuilt Piper TTS packages for the current OS/arch.
+func (s *TtsRunnerService) GetPiperEngineSetup() dto.EngineSetupInfo {
+	return buildPiperEngineSetup(runtime.GOOS, runtime.GOARCH)
 }
 
 // DownloadPiperEngine downloads, extracts, and activates the chosen Piper engine package.
@@ -582,11 +578,11 @@ func (s *TtsRunnerService) DownloadPiperEngine(optionID string) (dto.TtsRunnerCo
 		s.emitStatus()
 	}()
 
-	options, err := s.GetPiperEngineOptions()
-	if err != nil {
-		return dto.TtsRunnerConfig{}, err
+	setup := s.GetPiperEngineSetup()
+	if setup.Mode != "download" || len(setup.Options) == 0 {
+		return dto.TtsRunnerConfig{}, fmt.Errorf("no prebuilt Piper binaries found for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	selected, ok := findEngineOptionByID(options, optionID)
+	selected, ok := findEngineOptionByID(setup.Options, optionID)
 	if !ok {
 		return dto.TtsRunnerConfig{}, fmt.Errorf("unknown Piper engine option %q", optionID)
 	}
