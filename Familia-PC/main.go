@@ -11,12 +11,7 @@ import (
 	"Familia/internal/sense"
 	"Familia/internal/services"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/linux"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
-	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:frontend/dist
@@ -59,10 +54,10 @@ func main() {
 		return memory.BuildPromptContext(dir)
 	})
 
-	app := NewApp(networkService, llmRunnerService)
-	app.SetStateTracker(stateTracker)
-	app.SetMemoryService(memoryService)
-	app.SetSttRunnerService(sttRunnerService)
+	// app := NewApp(networkService, llmRunnerService)
+	// app.SetStateTracker(stateTracker)
+	// app.SetMemoryService(memoryService)
+	// app.SetSttRunnerService(sttRunnerService)
 
 	chatService := services.NewChatService(cfg)
 	chatService.SetStateTracker(stateTracker)
@@ -73,7 +68,7 @@ func main() {
 	settingsHandler.SetMemoryService(memoryService)
 
 	proactiveService := services.NewProactiveService(cfg, chatService, stateTracker)
-	app.SetProactiveService(proactiveService)
+	// app.SetProactiveService(proactiveService)
 	proactiveHandler.SetProactiveService(proactiveService)
 	settingsHandler.SetProactiveService(proactiveService)
 
@@ -86,8 +81,82 @@ func main() {
 	sttService := services.NewSttService(cfg)
 	sttHandler := handlers.NewSttHandler(sttService)
 
+	// Deprecated wails v2 build (good for reference)
+	//
 	// Create application with options
-	err = wails.Run(&options.App{
+	// err = wails.Run(&options.App{
+	// 	Title:       "Familia",
+	// 	Width:       400,
+	// 	Height:      500,
+	// 	MinWidth:    400,
+	// 	MinHeight:   500,
+	// 	MaxWidth:    600,
+	// 	MaxHeight:   700,
+	// 	Frameless:   true,
+	// 	AlwaysOnTop: true,
+	// 	Windows: &windows.Options{
+	// 		WebviewIsTransparent:              true,
+	// 		WindowIsTranslucent:               true,
+	// 		DisableFramelessWindowDecorations: true,
+	// 		WebviewGpuIsDisabled:              false,
+	// 		IsZoomControlEnabled:              false,
+	// 		DisablePinchZoom:                  true,
+	// 	},
+	// 	Mac: &mac.Options{
+	// 		WebviewIsTransparent: true,
+	// 	},
+	// 	Linux: &linux.Options{
+	// 		WindowIsTranslucent: true,
+	// 	},
+	// 	AssetServer: &assetserver.Options{
+	// 		Assets:  assets,
+	// 		Handler: modelService,
+	// 	},
+	// 	BackgroundColour: &options.RGBA{A: 0},
+	// 	OnStartup:        app.startup,
+	// 	OnShutdown:       app.shutdown,
+	// 	Bind: []interface{}{
+	// 		app,
+	// 		chatHandler,
+	// 		ttsHandler,
+	// 		sttHandler,
+	// 		networkHandler,
+	// 		settingsHandler,
+	// 		llmRunnerHandler,
+	// 		sttRunnerHandler,
+	// 		ttsRunnerHandler,
+	// 		proactiveHandler,
+	// 	},
+	// })
+
+	app := application.New(application.Options{
+        Name: "Familia",
+		Description: "Your personal AI companion right on your screen",
+        Services: []application.Service{
+            application.NewService(chatHandler),
+			application.NewService(ttsHandler),
+			application.NewService(sttHandler),
+			application.NewService(networkHandler),
+			application.NewService(settingsHandler),
+			application.NewService(llmRunnerHandler),
+			application.NewService(sttRunnerHandler),
+			application.NewService(ttsRunnerHandler),
+			application.NewService(proactiveHandler),
+        },
+        Assets: application.AssetOptions{
+            Handler: application.AssetFileServerFS(assets),
+        },
+    })
+	app.RegisterService(application.NewService(NewLifeCycleService(app, LifeCycleDeps{
+		NetworkService:   networkService,
+		LlmRunnerService: llmRunnerService,
+		SttRunnerService: sttRunnerService,
+		StateTracker:     stateTracker,
+		ProactiveService: proactiveService,
+		MemoryService:    memoryService,
+	})))
+
+    app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:       "Familia",
 		Width:       400,
 		Height:      500,
@@ -97,42 +166,23 @@ func main() {
 		MaxHeight:   700,
 		Frameless:   true,
 		AlwaysOnTop: true,
-		Windows: &windows.Options{
-			WebviewIsTransparent:              true,
-			WindowIsTranslucent:               true,
+		BackgroundColour: application.NewRGBA(0,0,0,0),
+		ZoomControlEnabled: false,
+		Windows: application.WindowsWindow{
 			DisableFramelessWindowDecorations: true,
-			WebviewGpuIsDisabled:              false,
-			IsZoomControlEnabled:              false,
-			DisablePinchZoom:                  true,
+			//
+			// Deprecated windows customization (v2)
+			//
+			// WebviewIsTransparent:              true,
+			// WindowIsTranslucent:               true,
+			// WebviewGpuIsDisabled:              false,
+			// IsZoomControlEnabled:              false,
+			// DisablePinchZoom:                  true,
 		},
-		Mac: &mac.Options{
-			WebviewIsTransparent: true,
-		},
-		Linux: &linux.Options{
-			WindowIsTranslucent: true,
-		},
-		AssetServer: &assetserver.Options{
-			Assets:  assets,
-			Handler: modelService,
-		},
-		BackgroundColour: &options.RGBA{A: 0},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		Bind: []interface{}{
-			app,
-			chatHandler,
-			ttsHandler,
-			sttHandler,
-			networkHandler,
-			settingsHandler,
-			llmRunnerHandler,
-			sttRunnerHandler,
-			ttsRunnerHandler,
-			proactiveHandler,
-		},
-	})
+    })
 
-	if err != nil {
-		println("Error:", err.Error())
-	}
+    err = app.Run()
+    if err != nil {
+        panic(err)
+    }
 }

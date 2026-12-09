@@ -26,21 +26,21 @@ type platformState struct {
 	hwnd win.HWND
 }
 
-func (a *App) initPlatformWindow() {
+func (s *LifeCycleService) initPlatformWindow() {
 	title, err := syscall.UTF16PtrFromString("Familia")
 	if err != nil {
 		fmt.Println("failed to get window title:", err)
 		return
 	}
-	a.platform.hwnd = win.FindWindow(nil, title)
+	s.platform.hwnd = win.FindWindow(nil, title)
 }
 
-func (a *App) applyPlatformGhostMode(enable bool) {
-	if a.platform.hwnd == 0 {
-		a.initPlatformWindow()
+func (s *LifeCycleService) applyPlatformGhostMode(enable bool) {
+	if s.platform.hwnd == 0 {
+		s.initPlatformWindow()
 	}
 
-	ret, _, _ := procGetWindowLongPtr.Call(uintptr(a.platform.hwnd), uintptr(GWL_EXSTYLE))
+	ret, _, _ := procGetWindowLongPtr.Call(uintptr(s.platform.hwnd), uintptr(GWL_EXSTYLE))
 
 	var newStyle uintptr
 	if enable {
@@ -49,7 +49,7 @@ func (a *App) applyPlatformGhostMode(enable bool) {
 		newStyle = ret &^ WS_EX_TRANSPARENT
 	}
 
-	_, _, _ = procSetWindowLongPtr.Call(uintptr(a.platform.hwnd), uintptr(GWL_EXSTYLE), newStyle)
+	_, _, _ = procSetWindowLongPtr.Call(uintptr(s.platform.hwnd), uintptr(GWL_EXSTYLE), newStyle)
 }
 
 func getGhostHotkeyModifiers() []hotkey.Modifier {
