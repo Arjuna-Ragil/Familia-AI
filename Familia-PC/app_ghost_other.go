@@ -10,13 +10,16 @@ import (
 
 type platformState struct{}
 
-func (a *App) initPlatformWindow() {}
+func (w *WindowService) initPlatformWindow() {}
 
-func (a *App) applyPlatformGhostMode(enable bool) {
-	log.Printf("[GhostMode] Click-through toggled: %v (platform fallback)", enable)
+func (w *WindowService) applyPlatformClickThrough(passThrough bool) {
+	log.Printf("[WindowService] Click-through toggled: %v (platform fallback)", passThrough)
+}
+
+func (w *WindowService) getCursorRelativeNormalized() (float64, float64, int32, int32, bool) {
+	return 0, 0, 0, 0, false
 }
 
 func getGhostHotkeyModifiers() []hotkey.Modifier {
 	return []hotkey.Modifier{hotkey.Mod1, hotkey.Mod4}
 }
-

@@ -52,7 +52,8 @@ export default function SettingsOverlay({
   setWakeWordEnabled,
   isGhostMode,
   onConfigSaved,
-  onOpenOnboarding
+  onOpenOnboarding,
+  standaloneWindow = false
 }) {
   const {
     config,
@@ -197,18 +198,31 @@ export default function SettingsOverlay({
   if (!isOpen) return null;
 
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center pointer-events-auto">
-      <div className="w-full max-w-xl h-full bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/60 flex flex-col overflow-hidden text-gray-800 animate-in fade-in zoom-in-95 duration-200">
+    <div
+      className={
+        standaloneWindow
+          ? 'w-screen h-screen p-1.5 flex items-center justify-center bg-transparent pointer-events-auto'
+          : 'absolute inset-0 z-40 flex items-center justify-center pointer-events-auto'
+      }
+    >
+      <div
+        className={`w-full h-full ${
+          standaloneWindow ? '' : 'max-w-xl'
+        } bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-gray-200/80 flex flex-col overflow-hidden text-gray-800 animate-in fade-in zoom-in-95 duration-200`}
+      >
 
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-gray-200/80 flex items-center justify-between bg-white/60 shrink-0">
-          <div className="flex items-center gap-2">
+        <div
+          style={{ '--wails-draggable': 'drag' }}
+          className="px-5 py-3.5 border-b border-gray-200/80 flex items-center justify-between bg-white/60 shrink-0 cursor-grab active:cursor-grabbing select-none"
+        >
+          <div className="flex items-center gap-2 pointer-events-none">
             <Sliders size={18} className="text-gray-700" />
             <h2 className="font-bold text-base text-gray-800">Settings</h2>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1" style={{ '--wails-draggable': 'no-drag' }}>
             <div
-              style={{ "--wails-draggable": "drag" }}
+              style={{ '--wails-draggable': 'drag' }}
               className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-black/5 active:scale-95 transition-all cursor-grab active:cursor-grabbing"
               title="Drag to move window"
             >

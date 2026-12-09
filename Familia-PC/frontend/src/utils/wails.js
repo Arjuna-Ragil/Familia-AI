@@ -1,6 +1,7 @@
 import { Events, Browser, Application } from '@wailsio/runtime';
 import * as Handlers from '../../bindings/Familia/internal/handlers/index.js';
 import * as LifeCycleService from '../../bindings/Familia/lifecycleservice.js';
+import * as WindowService from '../../bindings/Familia/windowservice.js';
 
 // Expose Wails v3 generated bindings under window.go so existing handler/app calls work seamlessly.
 if (typeof window !== 'undefined') {
@@ -14,9 +15,15 @@ if (typeof window !== 'undefined') {
     App: {
       ...(window.go.main?.App || {}),
       ...LifeCycleService
+    },
+    WindowService: {
+      ...(window.go.main?.WindowService || {}),
+      ...WindowService
     }
   };
 }
+
+export { Handlers, LifeCycleService, WindowService };
 
 /**
  * Subscribe to a Wails v3 event and unwrap WailsEvent.data automatically.

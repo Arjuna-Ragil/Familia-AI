@@ -15,12 +15,10 @@ import (
 	"golang.design/x/hotkey"
 )
 
-// App struct
+// LifeCycleService manages backend service startup, shutdown, and global hotkey listeners.
 type LifeCycleService struct {
-	app *application.App
-
-	platform         platformState
-	isGhostMode      bool
+	app              *application.App
+	windowService    *WindowService
 	hk               *hotkey.Hotkey
 	networkService   *services.NetworkService
 	llmRunnerService *services.LlmRunnerService
@@ -31,6 +29,7 @@ type LifeCycleService struct {
 }
 
 type LifeCycleDeps struct {
+	WindowService    *WindowService
 	NetworkService   *services.NetworkService
 	LlmRunnerService *services.LlmRunnerService
 	SttRunnerService *services.SttRunnerService
@@ -42,6 +41,7 @@ type LifeCycleDeps struct {
 func NewLifeCycleService(app *application.App, deps LifeCycleDeps) *LifeCycleService {
 	return &LifeCycleService{
 		app:              app,
+		windowService:    deps.WindowService,
 		networkService:   deps.NetworkService,
 		llmRunnerService: deps.LlmRunnerService,
 		sttRunnerService: deps.SttRunnerService,
@@ -78,7 +78,9 @@ func (s *LifeCycleService) ServiceStartup(ctx context.Context, _ application.Ser
 		s.memoryService.Start(ctx)
 	}
 
-	s.initPlatformWindow()
+	if s.windowService != nil {
+		s.windowService.initPlatformWindow()
+	}
 	s.RegisterHotKey(ctx)
 	return nil
 }
@@ -99,12 +101,6 @@ func (s *LifeCycleService) ServiceShutdown() error {
 	return nil
 }
 
-func (s *LifeCycleService) ghostMode(enable bool) {
-	s.isGhostMode = enable
-	s.applyPlatformGhostMode(enable)
-	s.app.Event.Emit("ghost_mode", enable)
-}
-
 func (s *LifeCycleService) RegisterHotKey(ctx context.Context) {
 	go func() {
 		hk := hotkey.New(getGhostHotkeyModifiers(), hotkey.KeyH)
@@ -117,8 +113,9 @@ func (s *LifeCycleService) RegisterHotKey(ctx context.Context) {
 
 		for range hk.Keydown() {
 			fmt.Println("Hotkey Press")
-			s.isGhostMode = !s.isGhostMode
-			s.ghostMode(s.isGhostMode)
+			if s.windowService != nil {
+				s.windowService.ToggleGhostLock()
+			}
 		}
 	}()
 }

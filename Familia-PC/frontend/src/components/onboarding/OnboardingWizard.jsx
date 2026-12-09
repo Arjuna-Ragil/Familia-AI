@@ -597,7 +597,10 @@ export default function OnboardingWizard({ isOpen, onClose, onConfigSaved }) {
   const progressPct = Math.round((step / TOTAL_STEPS) * 100);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4 select-none text-gray-900">
+    <div
+      data-interactive-ui="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4 select-none text-gray-900"
+    >
       <div className="w-full max-w-xl bg-white text-gray-900 rounded-2xl shadow-2xl border border-gray-200 flex flex-col max-h-[90vh] overflow-hidden">
         {/* Header & Progress */}
         <div className="px-5 pt-4 pb-3 border-b border-gray-100 space-y-2.5">

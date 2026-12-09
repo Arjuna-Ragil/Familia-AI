@@ -3,6 +3,8 @@ package main
 import (
 	"embed"
 	"log"
+	"net/http"
+	"strings"
 
 	"Familia/internal"
 	"Familia/internal/handlers"
@@ -12,10 +14,18 @@ import (
 	"Familia/internal/services"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
+
+type App struct {
+	app           *application.App
+	mainWindow    *application.WebviewWindow
+	settingWindow *application.WebviewWindow
+	historyWindow *application.WebviewWindow
+}
 
 func main() {
 	helpers.EnsureToolsDirectory()
@@ -129,11 +139,13 @@ func main() {
 	// 	},
 	// })
 
-	app := application.New(application.Options{
-        Name: "Familia",
+	app := &App{}
+
+	app.app = application.New(application.Options{
+		Name:        "Familia",
 		Description: "Your personal AI companion right on your screen",
-        Services: []application.Service{
-            application.NewService(chatHandler),
+		Services: []application.Service{
+			application.NewService(chatHandler),
 			application.NewService(ttsHandler),
 			application.NewService(sttHandler),
 			application.NewService(networkHandler),
@@ -142,12 +154,26 @@ func main() {
 			application.NewService(sttRunnerHandler),
 			application.NewService(ttsRunnerHandler),
 			application.NewService(proactiveHandler),
-        },
-        Assets: application.AssetOptions{
-            Handler: application.AssetFileServerFS(assets),
-        },
-    })
-	app.RegisterService(application.NewService(NewLifeCycleService(app, LifeCycleDeps{
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
+			Middleware: func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.HasPrefix(r.URL.Path, "/models/") || strings.HasPrefix(r.URL.Path, "/images/") {
+						modelService.ServeHTTP(w, r)
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			},
+		},
+	})
+
+	windowService := NewWindowService(app)
+	app.app.RegisterService(application.NewService(windowService))
+
+	app.app.RegisterService(application.NewService(NewLifeCycleService(app.app, LifeCycleDeps{
+		WindowService:    windowService,
 		NetworkService:   networkService,
 		LlmRunnerService: llmRunnerService,
 		SttRunnerService: sttRunnerService,
@@ -156,33 +182,103 @@ func main() {
 		MemoryService:    memoryService,
 	})))
 
-    app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:       "Familia",
-		Width:       400,
-		Height:      500,
-		MinWidth:    400,
-		MinHeight:   500,
-		MaxWidth:    600,
-		MaxHeight:   700,
-		Frameless:   true,
-		AlwaysOnTop: true,
-		BackgroundColour: application.NewRGBA(0,0,0,0),
+	app.mainWindow = app.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:               "main",
+		Title:              "Familia",
+		URL:                "/",
+		Width:              400,
+		Height:             500,
+		Frameless:          true,
+		AlwaysOnTop:        true,
+		BackgroundColour:   application.NewRGBA(0, 0, 0, 0),
+		BackgroundType:     application.BackgroundTypeTransparent,
 		ZoomControlEnabled: false,
 		Windows: application.WindowsWindow{
 			DisableFramelessWindowDecorations: true,
-			//
-			// Deprecated windows customization (v2)
-			//
-			// WebviewIsTransparent:              true,
-			// WindowIsTranslucent:               true,
-			// WebviewGpuIsDisabled:              false,
-			// IsZoomControlEnabled:              false,
-			// DisablePinchZoom:                  true,
+			HiddenOnTaskbar: true,
+			EnableSwipeGestures: false,
 		},
-    })
+		Mac: application.MacWindow{
+			DisableShadow: true,
+		},
+		Linux: application.LinuxWindow{
+			WindowIsTranslucent: true,
+		},
+	})
 
-    err = app.Run()
-    if err != nil {
-        panic(err)
-    }
+	app.settingWindow = app.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:               "setting",
+		Title:              "Familia-Setting",
+		URL:                "/#/settings",
+		Width:              540,
+		Height:             660,
+		MinWidth:           440,
+		MinHeight:          480,
+		MaxWidth:           960,
+		MaxHeight:          1000,
+		Hidden:             true,
+		Frameless:          true,
+		AlwaysOnTop:        false,
+		BackgroundColour:   application.NewRGBA(0, 0, 0, 0),
+		BackgroundType:     application.BackgroundTypeTransparent,
+		ZoomControlEnabled: false,
+		Windows: application.WindowsWindow{
+			DisableFramelessWindowDecorations: true,
+			EnableSwipeGestures: false,
+		},
+		Mac: application.MacWindow{
+			DisableShadow: true,
+		},
+		Linux: application.LinuxWindow{
+			WindowIsTranslucent: true,
+		},
+	})
+	app.settingWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		app.settingWindow.Hide()
+		e.Cancel()
+	})
+
+	app.historyWindow = app.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:               "history",
+		Title:              "Familia-History",
+		URL:                "/#/history",
+		Width:              460,
+		Height:             620,
+		MinWidth:           360,
+		MinHeight:          420,
+		MaxWidth:           900,
+		MaxHeight:          1000,
+		Hidden:             true,
+		Frameless:          true,
+		AlwaysOnTop:        false,
+		BackgroundColour:   application.NewRGBA(0, 0, 0, 0),
+		BackgroundType:     application.BackgroundTypeTransparent,
+		ZoomControlEnabled: false,
+		Windows: application.WindowsWindow{
+			DisableFramelessWindowDecorations: true,
+			EnableSwipeGestures: false,
+		},
+		Mac: application.MacWindow{
+			DisableShadow: true,
+		},
+		Linux: application.LinuxWindow{
+			WindowIsTranslucent: true,
+		},
+	})
+	app.historyWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		app.historyWindow.Hide()
+		e.Cancel()
+	})
+
+	setupSystemTray(app.app, TrayDeps{
+		WindowService:    windowService,
+		ProactiveService: proactiveService,
+		StateTracker:     stateTracker,
+		InitialConfig:    cfg,
+	})
+
+	err = app.app.Run()
+	if err != nil {
+		panic(err)
+	}
 }

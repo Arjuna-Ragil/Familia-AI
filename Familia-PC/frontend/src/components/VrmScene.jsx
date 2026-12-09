@@ -11,20 +11,44 @@ import idleAnimUrl6 from '../assets/model/animations/Idle_6.fbx?url';
 import idleAnimUrl7 from '../assets/model/animations/Idle_7.fbx?url';
 import idleAnimUrl8 from '../assets/model/animations/Idle_8.fbx?url';
 import idleAnimUrl9 from '../assets/model/animations/Idle_9.fbx?url';
+import walkingAnimUrl from '../assets/model/animations/Walking.fbx?url';
+import fallingIdleAnimUrl from '../assets/model/animations/Falling Idle.fbx?url';
 import { loadMixamoAnimation } from '../hooks/useLoadAnimation.js';
 
-export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, onModelLoad }) {
+function lerpAngle(current, target, t) {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * t;
+}
+
+export default function VrmScene({
+  analyserRef,
+  onLookStatusChange,
+  modelUrl,
+  isSpeaking = false,
+  isLoading = false,
+  onModelLoad,
+  registerHitTest
+}) {
   const containerRef = useRef(null);
   const onModelLoadRef = useRef(onModelLoad);
   const onLookStatusChangeRef = useRef(onLookStatusChange);
+  const registerHitTestRef = useRef(registerHitTest);
+  const busyStateRef = useRef({ isSpeaking, isLoading });
 
   useEffect(() => {
     onModelLoadRef.current = onModelLoad;
     onLookStatusChangeRef.current = onLookStatusChange;
+    registerHitTestRef.current = registerHitTest;
   });
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    busyStateRef.current = { isSpeaking, isLoading };
+  }, [isSpeaking, isLoading]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
 
     const scene = new THREE.Scene();
 
@@ -32,17 +56,23 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
       30.0,
       window.innerWidth / window.innerHeight,
       0.1,
-      20.0
+      30.0
     );
-    camera.position.set(-0.3, 1.3, -1.5);
-    camera.lookAt(0.0, 1.2, 0.0);
+    const camZ = -5.2;
+    const syncCameraFloor = () => {
+      const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.abs(camZ);
+      const camY = halfHeight - 0.015;
+      camera.position.set(0.0, camY, camZ);
+      camera.lookAt(0.0, camY, 0.0);
+    };
+    syncCameraFloor();
 
-    const renderer = new THREE.WebGLRenderer({ 
-      antialias: true, 
-      powerPreference: "high-performance",
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
       alpha: true
     });
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0x000000, 0);
     renderer.domElement.style.width = '100%';
@@ -50,13 +80,13 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
     renderer.domElement.style.position = 'absolute';
     renderer.domElement.style.top = '0';
     renderer.domElement.style.left = '0';
-    containerRef.current.appendChild(renderer.domElement);
+    container.appendChild(renderer.domElement);
 
     const light = new THREE.DirectionalLight(0xffffff, Math.PI);
-    light.position.set(-1.0, 0.5, 0).normalize();
+    light.position.set(-1.0, 0.8, -0.5).normalize();
     scene.add(light);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
     scene.add(ambientLight);
 
     const lookAtTarget = new THREE.Object3D();
@@ -79,23 +109,147 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
     let currentVrmRestHipsQuat = null;
     let mixer = null;
     let idleActions = [];
+    let walkAction = null;
+    let fallAction = null;
     let currentIdleAction = null;
-    let isPlayingAnim = false;
-    let nextAnimTime = Math.random() * 5 + 5;
+    let isPlayingIdleAnim = false;
+    let nextIdleAnimTime = Math.random() * 5 + 5;
+
+    // Desktop Mate roaming, dragging & vertical gravity state
+    let isWalking = false;
+    let walkTargetX = -1.2;
+    let walkWaitTimer = 8 + Math.random() * 10;
+    let walkFadeWeight = 0;
+    let isDragging = false;
+    let isFalling = false;
+    let fallVelocityY = 0;
+    let fallFadeWeight = 0;
+    const GRAVITY = 9.8;
+    const dragOffset = new THREE.Vector3();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const dragHitPoint = new THREE.Vector3();
+
+    // Raycaster & reusable bounding box for dynamic click-through
+    const raycaster = new THREE.Raycaster();
+    const rayPointer = new THREE.Vector2();
+    const hitBox = new THREE.Box3();
+    const hitMin = new THREE.Vector3();
+    const hitMax = new THREE.Vector3();
+
+    const getHorizontalBounds = () => {
+      const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.abs(camera.position.z);
+      const halfWidth = halfHeight * camera.aspect;
+      // Leave slight margin for left action bar (+X is screen-left, -X is screen-right).
+      const maxLeftX = Math.max(0.4, halfWidth - 0.65);
+      const maxRightX = -Math.max(0.4, halfWidth - 0.45);
+      return { maxLeftX, maxRightX };
+    };
+
+    const getVerticalBounds = () => {
+      const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.abs(camera.position.z);
+      const maxTopY = Math.max(0.8, halfHeight * 2 - 1.3);
+      return { minY: 0, maxTopY };
+    };
+
+    // Fast AABB hit-test for zero-lag hover/click-through; heavy mesh raycast only on click.
+    const checkBoundingBoxHit = (normX, normY) => {
+      if (!currentVrm) return false;
+      if (isDragging) return true;
+
+      rayPointer.set(normX * 2 - 1, -(normY * 2 - 1));
+      raycaster.setFromCamera(rayPointer, camera);
+
+      const pos = currentVrm.scene.position;
+      hitMin.set(pos.x - 0.32, pos.y - 0.02, pos.z - 0.3);
+      hitMax.set(pos.x + 0.32, pos.y + 1.65, pos.z + 0.3);
+      hitBox.set(hitMin, hitMax);
+
+      return raycaster.ray.intersectsBox(hitBox);
+    };
+
+    if (registerHitTestRef.current) {
+      registerHitTestRef.current(checkBoundingBoxHit);
+    }
+
+    const onPointerDown = (e) => {
+      if (e.button !== 0 || !currentVrm) return;
+      const normX = e.clientX / window.innerWidth;
+      const normY = e.clientY / window.innerHeight;
+      if (!checkBoundingBoxHit(normX, normY)) return;
+
+      rayPointer.set(normX * 2 - 1, -(normY * 2 - 1));
+      raycaster.setFromCamera(rayPointer, camera);
+      const meshHits = raycaster.intersectObject(currentVrm.scene, true);
+      if (meshHits.length === 0) return;
+
+      isDragging = true;
+      isFalling = false;
+      fallVelocityY = 0;
+      isWalking = false;
+      if (walkAction) {
+        walkAction.stop();
+      }
+      walkFadeWeight = 0;
+      if (currentIdleAction) {
+        currentIdleAction.stop();
+        currentIdleAction = null;
+        isPlayingIdleAnim = false;
+      }
+
+      if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
+        dragOffset.copy(currentVrm.scene.position).sub(dragHitPoint);
+      }
+      container.style.cursor = 'grabbing';
+    };
+
+    const onPointerMoveDrag = (e) => {
+      if (!isDragging || !currentVrm) return;
+      const normX = e.clientX / window.innerWidth;
+      const normY = e.clientY / window.innerHeight;
+      rayPointer.set(normX * 2 - 1, -(normY * 2 - 1));
+      raycaster.setFromCamera(rayPointer, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
+        const { maxLeftX, maxRightX } = getHorizontalBounds();
+        const { minY, maxTopY } = getVerticalBounds();
+        const nextX = THREE.MathUtils.clamp(dragHitPoint.x + dragOffset.x, maxRightX, maxLeftX);
+        const nextY = THREE.MathUtils.clamp(dragHitPoint.y + dragOffset.y, minY, maxTopY);
+        currentVrm.scene.position.set(nextX, nextY, 0);
+      }
+    };
+
+    const onPointerUp = () => {
+      if (!isDragging) return;
+      isDragging = false;
+      container.style.cursor = '';
+      if (currentVrm && currentVrm.scene.position.y > 0.001) {
+        isFalling = true;
+        fallVelocityY = 0;
+      } else if (currentVrm) {
+        currentVrm.scene.position.y = 0;
+        isFalling = false;
+        fallVelocityY = 0;
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMoveDrag);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('blur', onPointerUp);
 
     const loader = new GLTFLoader();
-
-    loader.register((parser) => {
-      return new VRMLoaderPlugin(parser);
-    });
+    loader.register((parser) => new VRMLoaderPlugin(parser));
 
     loader.load(
       modelUrl,
       (gltf) => {
         const vrm = gltf.userData.vrm;
-
         VRMUtils.combineSkeletons(gltf.scene);
 
+        // Start neatly on the bottom-right side of the desktop (-X is screen-right).
+        const { maxRightX } = getHorizontalBounds();
+        vrm.scene.position.set(maxRightX * 0.65, 0, 0);
+        vrm.scene.rotation.y = Math.PI;
         scene.add(vrm.scene);
         currentVrm = vrm;
 
@@ -103,22 +257,33 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
           vrm.lookAt.target = lookAtTarget;
         }
 
-        vrm.scene.rotation.y = Math.PI;
-
         if (onModelLoadRef.current) onModelLoadRef.current();
 
-        const animUrls = [
+        const idleUrls = [
           idleAnimUrl1, idleAnimUrl2, idleAnimUrl3, idleAnimUrl4,
           idleAnimUrl5, idleAnimUrl6, idleAnimUrl7, idleAnimUrl8, idleAnimUrl9
         ];
 
-        Promise.all(animUrls.map(url => loadMixamoAnimation(url, vrm)))
-        .then((clips) => {
-          mixer = new THREE.AnimationMixer(vrm.scene);
-          idleActions = clips.map(clip => mixer.clipAction(clip));
-        }).catch(err => console.error('Error loading FBX animations:', err));
+        Promise.all([
+          Promise.all(idleUrls.map((url) => loadMixamoAnimation(url, vrm))),
+          loadMixamoAnimation(walkingAnimUrl, vrm).catch(() => null),
+          loadMixamoAnimation(fallingIdleAnimUrl, vrm).catch(() => null)
+        ])
+          .then(([idleClips, walkClip, fallClip]) => {
+            mixer = new THREE.AnimationMixer(vrm.scene);
+            idleActions = idleClips.map((clip) => mixer.clipAction(clip));
+            if (walkClip) {
+              walkAction = mixer.clipAction(walkClip);
+              walkAction.setLoop(THREE.LoopRepeat);
+            }
+            if (fallClip) {
+              fallAction = mixer.clipAction(fallClip);
+              fallAction.setLoop(THREE.LoopRepeat);
+            }
+          })
+          .catch((err) => console.error('Error loading FBX animations:', err));
       },
-      (progress) => console.log('Loading model...', 100.0 * (progress.loaded / progress.total), '%'),
+      undefined,
       (error) => {
         console.error('Error loading VRM:', error);
         if (onModelLoadRef.current) onModelLoadRef.current();
@@ -133,24 +298,31 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
       animationFrameId = requestAnimationFrame(animate);
 
       const currentTime = performance.now();
-      const deltaTime = (currentTime - lastTime) / 1000;
+      const deltaTime = Math.min(0.1, (currentTime - lastTime) / 1000);
       lastTime = currentTime;
       time += deltaTime;
 
       if (currentVrm) {
+        const { isSpeaking: busySpeaking, isLoading: busyLoading } = busyStateRef.current;
+        const isBusy = busySpeaking || busyLoading;
+
         lookTimer -= deltaTime;
         if (lookTimer <= 0) {
           lookTimer = 2 + Math.random() * 3;
           lookState = Math.floor(Math.random() * 3);
 
           if (lookState === 0) {
-            targetLookPos.set(0, 1.4, -2);
-            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current("Looking Forward");
+            targetLookPos.set(currentVrm.scene.position.x, 1.4, -2);
+            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current('Looking Forward');
           } else if (lookState === 2) {
-            targetLookPos.set((Math.random() - 0.5) * 2, 1.4 + (Math.random() - 0.5) * 1.5, -2);
-            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current("Looking Randomly");
+            targetLookPos.set(
+              currentVrm.scene.position.x + (Math.random() - 0.5) * 2,
+              1.4 + (Math.random() - 0.5) * 1.2,
+              -2
+            );
+            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current('Looking Randomly');
           } else if (lookState === 1) {
-            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current("Following Mouse");
+            if (onLookStatusChangeRef.current) onLookStatusChangeRef.current('Following Mouse');
           }
         }
 
@@ -172,7 +344,6 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
           rightHand: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0, 0.2))
         };
 
-        // Set base pose so un-animated tracks default to procedural pose, not T-pose.
         if (!currentVrmRestHipsPos) {
           const hips = currentVrm.humanoid?.getNormalizedBoneNode('hips');
           if (hips) {
@@ -180,49 +351,128 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
             currentVrmRestHipsQuat = hips.quaternion.clone();
           }
         }
-        
+
         for (const [boneName, targetQuat] of Object.entries(procTargets)) {
           const node = currentVrm.humanoid?.getNormalizedBoneNode(boneName);
           if (node) node.quaternion.copy(targetQuat);
         }
-        
+
         const hips = currentVrm.humanoid?.getNormalizedBoneNode('hips');
         if (hips && currentVrmRestHipsPos) {
-           hips.position.copy(currentVrmRestHipsPos);
-           hips.quaternion.copy(currentVrmRestHipsQuat);
+          hips.position.copy(currentVrmRestHipsPos);
+          hips.quaternion.copy(currentVrmRestHipsQuat);
         }
 
-        let manualAnimWeight = 0.0;
-        if (mixer && idleActions.length > 0) {
-          nextAnimTime -= deltaTime;
-          
-          if (!isPlayingAnim && nextAnimTime <= 0) {
-            isPlayingAnim = true;
+        // Simple vertical gravity when released above the floor (no horizontal momentum)
+        if (!isDragging && currentVrm.scene.position.y > 0) {
+          isFalling = true;
+          fallVelocityY += GRAVITY * deltaTime;
+          currentVrm.scene.position.y -= fallVelocityY * deltaTime;
+          if (currentVrm.scene.position.y <= 0) {
+            currentVrm.scene.position.y = 0;
+            fallVelocityY = 0;
+            isFalling = false;
+          }
+        } else if (!isDragging) {
+          isFalling = false;
+          fallVelocityY = 0;
+        }
+
+        const isAirborne = isDragging || isFalling;
+        if (isAirborne) {
+          if (fallAction && !fallAction.isRunning()) {
+            fallAction.reset().play();
+          }
+          fallFadeWeight = Math.min(1.0, fallFadeWeight + deltaTime * 8);
+        } else {
+          fallFadeWeight = Math.max(0.0, fallFadeWeight - deltaTime * 8);
+          if (fallFadeWeight === 0 && fallAction && fallAction.isRunning()) {
+            fallAction.stop();
+          }
+        }
+
+        // Autonomous Desktop Mate roaming when idle and not being dragged/falling/talking
+        if (walkAction && !isBusy && !isAirborne && fallFadeWeight === 0) {
+          if (!isWalking) {
+            walkWaitTimer -= deltaTime;
+            if (walkWaitTimer <= 0 && !isPlayingIdleAnim) {
+              const { maxLeftX, maxRightX } = getHorizontalBounds();
+              walkTargetX = maxRightX + Math.random() * (maxLeftX - maxRightX);
+              if (Math.abs(walkTargetX - currentVrm.scene.position.x) > 0.35) {
+                isWalking = true;
+                walkAction.reset().play();
+              } else {
+                walkWaitTimer = 8 + Math.random() * 10;
+              }
+            }
+          } else {
+            const dx = walkTargetX - currentVrm.scene.position.x;
+            const step = 0.55 * deltaTime;
+            if (Math.abs(dx) <= step) {
+              currentVrm.scene.position.x = walkTargetX;
+              isWalking = false;
+              walkWaitTimer = 10 + Math.random() * 14;
+            } else {
+              const dir = Math.sign(dx);
+              currentVrm.scene.position.x += dir * step;
+              const targetYaw = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+              currentVrm.scene.rotation.y = lerpAngle(currentVrm.scene.rotation.y, targetYaw, Math.min(1, deltaTime * 8));
+            }
+          }
+        } else if (isWalking) {
+          isWalking = false;
+          walkWaitTimer = 6 + Math.random() * 8;
+        }
+
+        if (!isWalking) {
+          currentVrm.scene.rotation.y = lerpAngle(currentVrm.scene.rotation.y, Math.PI, Math.min(1, deltaTime * 6));
+        }
+
+        if (isWalking) {
+          walkFadeWeight = Math.min(1.0, walkFadeWeight + deltaTime * 4);
+        } else {
+          walkFadeWeight = Math.max(0.0, walkFadeWeight - deltaTime * 4);
+          if (walkFadeWeight === 0 && walkAction && walkAction.isRunning()) {
+            walkAction.stop();
+          }
+        }
+
+        let manualAnimWeight = Math.max(walkFadeWeight, fallFadeWeight);
+        if (mixer && idleActions.length > 0 && !isWalking && walkFadeWeight === 0 && !isAirborne && fallFadeWeight === 0) {
+          nextIdleAnimTime -= deltaTime;
+
+          if (!isPlayingIdleAnim && nextIdleAnimTime <= 0) {
+            isPlayingIdleAnim = true;
             currentIdleAction = idleActions[Math.floor(Math.random() * idleActions.length)];
             currentIdleAction.setLoop(THREE.LoopOnce);
             currentIdleAction.clampWhenFinished = true;
             currentIdleAction.reset().play();
           }
-          
-          if (isPlayingAnim && currentIdleAction) {
+
+          if (isPlayingIdleAnim && currentIdleAction) {
             const timeRemaining = currentIdleAction.getClip().duration - currentIdleAction.time;
-            
             if (timeRemaining <= 0.5) {
-                manualAnimWeight = Math.max(0.0, timeRemaining / 0.5);
+              manualAnimWeight = Math.max(0.0, timeRemaining / 0.5);
             } else if (currentIdleAction.time < 0.5) {
-                manualAnimWeight = Math.min(1.0, currentIdleAction.time / 0.5);
+              manualAnimWeight = Math.min(1.0, currentIdleAction.time / 0.5);
             } else {
-                manualAnimWeight = 1.0;
+              manualAnimWeight = 1.0;
             }
-            
+
             if (timeRemaining <= 0) {
-              isPlayingAnim = false;
-              nextAnimTime = Math.random() * 15 + 10;
+              isPlayingIdleAnim = false;
+              nextIdleAnimTime = Math.random() * 15 + 10;
               currentIdleAction.stop();
               currentIdleAction = null;
             }
           }
-          
+        } else if ((isWalking || isAirborne || fallFadeWeight > 0) && currentIdleAction) {
+          currentIdleAction.stop();
+          currentIdleAction = null;
+          isPlayingIdleAnim = false;
+        }
+
+        if (mixer) {
           mixer.update(deltaTime);
         }
 
@@ -233,8 +483,8 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
         for (const b of allBlendBones) {
           const node = currentVrm.humanoid?.getNormalizedBoneNode(b);
           if (node) {
-             mixerQuats[b] = node.quaternion.clone();
-             if (b === 'hips') mixerPoss[b] = node.position.clone();
+            mixerQuats[b] = node.quaternion.clone();
+            if (b === 'hips') mixerPoss[b] = node.position.clone();
           }
         }
 
@@ -246,10 +496,35 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
             node.quaternion.slerpQuaternions(mixerQuats[boneName], targetQuat, procW);
           }
         }
-        
+
         if (hips && mixerQuats['hips'] && currentVrmRestHipsPos) {
-           hips.quaternion.slerpQuaternions(mixerQuats['hips'], currentVrmRestHipsQuat, procW);
-           hips.position.lerpVectors(mixerPoss['hips'], currentVrmRestHipsPos, procW);
+          hips.quaternion.slerpQuaternions(mixerQuats['hips'], currentVrmRestHipsQuat, procW);
+          hips.position.lerpVectors(mixerPoss['hips'], currentVrmRestHipsPos, procW);
+        }
+
+        // Keep torso upright and legs gently dangling during drag/fall (avoids deep squatting from Falling Idle.fbx)
+        if (fallFadeWeight > 0) {
+          const swing = Math.sin(time * 4.5) * 0.08;
+          const legTargets = {
+            leftUpperLeg: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.06 + swing, 0, 0)),
+            rightUpperLeg: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.06 - swing, 0, 0)),
+            leftLowerLeg: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.26 + swing * 0.8, 0, 0)),
+            rightLowerLeg: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.26 - swing * 0.8, 0, 0))
+          };
+          for (const [boneName, targetQuat] of Object.entries(legTargets)) {
+            const node = currentVrm.humanoid?.getNormalizedBoneNode(boneName);
+            if (node) {
+              node.quaternion.slerp(targetQuat, fallFadeWeight);
+            }
+          }
+          if (hips && currentVrmRestHipsPos) {
+            hips.quaternion.slerp(currentVrmRestHipsQuat, fallFadeWeight * 0.85);
+            hips.position.lerp(currentVrmRestHipsPos, fallFadeWeight);
+          }
+          const spineNode = currentVrm.humanoid?.getNormalizedBoneNode('spine');
+          if (spineNode) spineNode.quaternion.slerp(procTargets.spine, fallFadeWeight * 0.75);
+          const chestNode = currentVrm.humanoid?.getNormalizedBoneNode('chest');
+          if (chestNode) chestNode.quaternion.slerp(procTargets.chest, fallFadeWeight * 0.65);
         }
 
         const blinkPhase = time % 4;
@@ -275,12 +550,11 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
 
         currentVrm.update(deltaTime);
 
-        // Blend head/neck
         const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
         if (head && mixerQuats['head']) {
           head.quaternion.slerpQuaternions(mixerQuats['head'], head.quaternion, procW);
         }
-        
+
         const neck = currentVrm.humanoid?.getNormalizedBoneNode('neck');
         if (neck && mixerQuats['neck']) {
           neck.quaternion.slerpQuaternions(mixerQuats['neck'], neck.quaternion, procW);
@@ -292,37 +566,37 @@ export default function VrmScene({ analyserRef, onLookStatusChange, modelUrl, on
     animate();
 
     const resizeObserver = new ResizeObserver(() => {
-      if (!containerRef.current) return;
-      const width = containerRef.current.clientWidth;
-      const height = containerRef.current.clientHeight;
-
+      if (!container) return;
+      const width = container.clientWidth;
+      const height = container.clientHeight;
       if (width === 0 || height === 0) return;
 
       const aspect = width / height;
       camera.aspect = aspect;
-
-      if (aspect < 1.0) {
-        camera.fov = 30.0 / aspect;
-      } else {
-        camera.fov = 30.0;
-      }
-
+      camera.fov = aspect < 1.0 ? 30.0 / aspect : 30.0;
+      syncCameraFloor();
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
     });
 
-    resizeObserver.observe(containerRef.current);
+    resizeObserver.observe(container);
 
     return () => {
+      if (registerHitTestRef.current) registerHitTestRef.current(null);
       window.removeEventListener('mousemove', onMouseMove);
-      resizeObserver.disconnect(); 
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMoveDrag);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('blur', onPointerUp);
+      resizeObserver.disconnect();
       cancelAnimationFrame(animationFrameId);
-      if (containerRef.current) {
-        containerRef.current.removeChild(renderer.domElement);
+      if (container && renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
       }
       renderer.dispose();
     };
   }, [modelUrl]);
 
-  return <div ref={containerRef} className="w-full h-full absolute" />;
+  return <div ref={containerRef} className="w-full h-full absolute inset-0" />;
 }
