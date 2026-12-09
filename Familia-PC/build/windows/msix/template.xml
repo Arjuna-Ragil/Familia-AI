@@ -8,27 +8,27 @@
         AllowPromptForPassword="false">
     </Settings>
     <Installer
-        Path="familiatemp.exe"
+        Path="Familia.exe"
         Arguments=""
-        InstallLocation="C:\Program Files\My Company\My Product">
+        InstallLocation="C:\Program Files\Juna-Labs\Familia">
     </Installer>
     <PackageInformation
-        PackageName="My Product"
-        PackageDisplayName="My Product"
-        PublisherName="CN=My Company"
-        PublisherDisplayName="My Company"
-        Version="0.1.0.0"
-        PackageDescription="A FamiliaTemp application">
+        PackageName="Familia"
+        PackageDisplayName="Familia"
+        PublisherName="CN=Juna-Labs"
+        PublisherDisplayName="Juna-Labs"
+        Version="0.3.0.0"
+        PackageDescription="Your personal AI companion right on your screen">
         <Capabilities>
             <Capability Name="runFullTrust" />
             
         </Capabilities>
         <Applications>
             <Application
-                Id="com.example.familiatemp"
-                Description="A FamiliaTemp application"
-                DisplayName="My Product"
-                ExecutableName="familiatemp.exe"
+                Id="com.junalabs.familia"
+                Description="Your personal AI companion right on your screen"
+                DisplayName="Familia"
+                ExecutableName="Familia.exe"
                 EntryPoint="Windows.FullTrustApplication">
                 
             </Application>
@@ -41,13 +41,13 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>My Product</DisplayName>
-            <PublisherDisplayName>My Company</PublisherDisplayName>
-            <Description>A FamiliaTemp application</Description>
+            <DisplayName>Familia</DisplayName>
+            <PublisherDisplayName>Juna-Labs</PublisherDisplayName>
+            <Description>Your personal AI companion right on your screen</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>
-    <SaveLocation PackagePath="familiatemp.msix" />
+    <SaveLocation PackagePath="Familia.msix" />
     <PackageIntegrity>
         <CertificatePath></CertificatePath>
     </PackageIntegrity>

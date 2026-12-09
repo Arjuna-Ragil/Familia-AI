@@ -3,26 +3,26 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: "familiatemp.exe"
+name: "Familia.exe"
 arch: ${GOARCH}
 platform: "linux"
-version: "0.1.0"
+version: "0.3.0"
 section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "A FamiliaTemp application"
-vendor: "My Company"
+description: "Your personal AI companion right on your screen"
+vendor: "Juna-Labs"
 homepage: "https://wails.io"
 license: "MIT"
 release: "1"
 
 contents:
-  - src: "./bin/familiatemp.exe"
-    dst: "/usr/local/bin/familiatemp.exe"
+  - src: "./bin/Familia.exe"
+    dst: "/usr/local/bin/Familia.exe"
   - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/familiatemp.exe.png"
-  - src: "./build/linux/familiatemp.exe.desktop"
-    dst: "/usr/share/applications/familiatemp.exe.desktop"
+    dst: "/usr/share/icons/hicolor/128x128/apps/Familia.exe.png"
+  - src: "./build/linux/Familia.exe.desktop"
+    dst: "/usr/share/applications/Familia.exe.desktop"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:

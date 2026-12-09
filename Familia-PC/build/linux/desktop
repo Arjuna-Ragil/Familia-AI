@@ -1,13 +1,13 @@
 [Desktop Entry]
 Version=1.0
-Name=My Product
-Comment=A FamiliaTemp application
+Name=Familia
+Comment=Your personal AI companion right on your screen
 # The Exec line includes %u to pass the URL to the application
-Exec=/usr/local/bin/familiatemp.exe %u
+Exec=/usr/local/bin/Familia.exe %u
 Terminal=false
 Type=Application
-Icon=familiatemp.exe
+Icon=Familia.exe
 Categories=Utility;
-StartupWMClass=familiatemp.exe
+StartupWMClass=Familia.exe
 
  
