@@ -58,4 +58,4 @@ jobs:
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Build Check (Wails)
-        run: wails build -platform ${{ matrix.build.platform }} -clean ${{ matrix.build.wails_args }}
+        run: wails3 build -platform ${{ matrix.build.platform }} -clean ${{ matrix.build.wails_args }}
