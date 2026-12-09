@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
+import { onWailsEvent } from '../utils/wails';
 
 export function useAutonomousWebcam() {
   const [isLooking, setIsLooking] = useState(false);
@@ -116,21 +116,9 @@ export function useAutonomousWebcam() {
       }
     };
 
-    let cancel;
-    if (typeof EventsOn === 'function') {
-      cancel = EventsOn('request_webcam_frame', handleRequestFrame);
-    } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('request_webcam_frame', handleRequestFrame);
-    }
-
+    const cancel = onWailsEvent('request_webcam_frame', handleRequestFrame);
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('request_webcam_frame');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('request_webcam_frame');
-      }
+      if (typeof cancel === 'function') cancel();
     };
   }, []);
 

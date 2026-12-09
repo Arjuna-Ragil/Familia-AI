@@ -6,19 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // focus folder selection via human-in-the-loop action
 
 var PickFocusDirectoryFn = func() (string, error) {
-	if internal.AppCtx == nil {
-		return "", fmt.Errorf("app context is not ready to open folder dialog")
-	}
-	return wailsRuntime.OpenDirectoryDialog(internal.AppCtx, wailsRuntime.OpenDialogOptions{
-		Title: "Select Focus Folder for Charlotte",
-	})
+	return internal.OpenDirectoryDialog("Select Focus Folder")
 }
 
 func SelectFocusFolder(action string) (string, error) {
@@ -38,9 +31,7 @@ func SelectFocusFolder(action string) (string, error) {
 		if err := internal.SaveConfig(cfg); err != nil {
 			return "", fmt.Errorf("failed to reset focus folder: %w", err)
 		}
-		if internal.AppCtx != nil {
-			wailsRuntime.EventsEmit(internal.AppCtx, "focus_folder_changed", "")
-		}
+		internal.EmitEvent("focus_folder_changed", "")
 		homeDir, _ := EnsureHomeDir()
 		return fmt.Sprintf("Successfully reset focus folder back to default workspace: %s", homeDir), nil
 
@@ -68,9 +59,7 @@ func SelectFocusFolder(action string) (string, error) {
 		if err := internal.SaveConfig(cfg); err != nil {
 			return "", fmt.Errorf("failed to save focus folder: %w", err)
 		}
-		if internal.AppCtx != nil {
-			wailsRuntime.EventsEmit(internal.AppCtx, "focus_folder_changed", cleaned)
-		}
+		internal.EmitEvent("focus_folder_changed", cleaned)
 		return fmt.Sprintf("Successfully set focus folder to: %s", cleaned), nil
 
 	default:

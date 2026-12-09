@@ -10,8 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type CreateWordDocumentArgs struct {
@@ -30,12 +28,10 @@ func saveAndNotifyDocument(targetDir, rawFilename, fallback, ext string, fileByt
 		return "", "", err
 	}
 
-	if ctx := internal.AppCtx; ctx != nil {
-		wailsRuntime.EventsEmit(ctx, "file_created", map[string]string{
-			"fileName": finalFileName,
-			"filePath": finalPath,
-		})
-	}
+	internal.EmitEvent("file_created", map[string]string{
+		"fileName": finalFileName,
+		"filePath": finalPath,
+	})
 	return finalFileName, finalPath, nil
 }
 

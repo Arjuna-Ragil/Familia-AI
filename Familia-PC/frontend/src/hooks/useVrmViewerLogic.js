@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useFamiliaLogic } from './familia/useFamiliaLogic';
 import { useWakeWord } from './useWakeWord';
 import { useAutonomousWebcam } from './useAutonomousWebcam';
-import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
+import { onWailsEvent } from '../utils/wails';
 import defaultFallbackModelUrl from '../assets/model/default.vrm?url';
 
 const defaultImageModules = import.meta.glob('../assets/model/default.png', {
@@ -415,21 +415,9 @@ export function useVrmViewerLogic() {
       setIsGhostMode(Boolean(enabled));
     };
 
-    let cancel;
-    if (typeof EventsOn === 'function') {
-      cancel = EventsOn('ghost_mode', handleGhostMode);
-    } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('ghost_mode', handleGhostMode);
-    }
-
+    const cancel = onWailsEvent('ghost_mode', handleGhostMode);
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('ghost_mode');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('ghost_mode');
-      }
+      if (typeof cancel === 'function') cancel();
     };
   }, []);
 

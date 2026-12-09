@@ -15,8 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type LlmRunnerService struct {
@@ -362,10 +360,7 @@ func (s *LlmRunnerService) GetLlamaStatus() dto.LlamaRunnerStatus {
 }
 
 func (s *LlmRunnerService) emitStatus() {
-	if internal.AppCtx != nil {
-		st := s.GetLlamaStatus()
-		wailsRuntime.EventsEmit(internal.AppCtx, "llama_status_change", st)
-	}
+	internal.EmitEvent("llama_status_change", s.GetLlamaStatus())
 }
 
 func formatWaitErr(err error) string {

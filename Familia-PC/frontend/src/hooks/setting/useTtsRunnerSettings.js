@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
+import { onWailsEvent } from '../../utils/wails';
 import { playBase64AudioClip } from '../../utils/audioUtils';
 import { useEngineInstaller } from './useEngineInstaller';
 
@@ -288,21 +288,9 @@ export function useTtsRunnerSettings({ isOpen, config, onModePersist, onPathSync
       });
     };
 
-    let cancel;
-    if (typeof EventsOn === 'function') {
-      cancel = EventsOn('tts_status_change', handleStatus);
-    } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('tts_status_change', handleStatus);
-    }
-
+    const cancel = onWailsEvent('tts_status_change', handleStatus);
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('tts_status_change');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('tts_status_change');
-      }
+      if (typeof cancel === 'function') cancel();
     };
   }, []);
 

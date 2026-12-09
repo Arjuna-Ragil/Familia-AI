@@ -22,8 +22,6 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -395,15 +393,7 @@ func stripMarkdownJSONFences(raw string) string {
 }
 
 func (s *MemoryService) emitStatusUpdate() {
-	s.workerMu.Lock()
-	ctx := s.appCtx
-	s.workerMu.Unlock()
-	if ctx == nil {
-		ctx = internal.AppCtx
-	}
-	if ctx != nil {
-		wailsRuntime.EventsEmit(ctx, "memory_status_updated", s.GetStatus())
-	}
+	internal.EmitEvent("memory_status_updated", s.GetStatus())
 }
 
 func (s *MemoryService) GetStatus() MemoryStatus {

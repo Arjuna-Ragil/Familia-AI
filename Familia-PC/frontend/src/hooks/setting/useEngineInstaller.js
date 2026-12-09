@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
+import { onWailsEvent } from '../../utils/wails';
 
 export function useEngineInstaller({
   engineName,
@@ -69,21 +69,9 @@ export function useEngineInstaller({
       });
     };
 
-    let cancel;
-    if (typeof EventsOn === 'function') {
-      cancel = EventsOn('engine_download_progress', handleProgress);
-    } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('engine_download_progress', handleProgress);
-    }
-
+    const cancel = onWailsEvent('engine_download_progress', handleProgress);
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('engine_download_progress');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('engine_download_progress');
-      }
+      if (typeof cancel === 'function') cancel();
     };
   }, [engineName]);
 

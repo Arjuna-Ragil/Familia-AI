@@ -53,6 +53,7 @@ func NewLifeCycleService(app *application.App, deps LifeCycleDeps) *LifeCycleSer
 
 func (s *LifeCycleService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	internal.SetAppContext(ctx)
+	internal.SetWailsApp(s.app)
 
 	if workspaceDir, err := workspace.EnsureHomeDir(); err != nil {
 		log.Printf("[Workspace] Failed to initialize workspace folder: %v", err)

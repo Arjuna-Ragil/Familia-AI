@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react';
 import { X, Sliders, Move, Settings, User, Server, Wrench } from 'lucide-react';
-import { Quit } from '../../wailsjs/runtime/runtime';
+import { quitWailsApp } from '../utils/wails';
 import { useSettingsLogic } from '../hooks/setting/useSettingsLogic';
 import GeneralSection from './settings/GeneralSection';
 import PersonaSection from './settings/PersonaSection';
@@ -187,14 +187,10 @@ export default function SettingsOverlay({
 
   const handleQuitApp = () => {
     try {
-      Quit();
+      quitWailsApp();
     } catch (err) {
-      console.warn('[Settings] Failed to call Quit():', err);
-      if (typeof window !== 'undefined' && window.runtime?.Quit) {
-        window.runtime.Quit();
-      } else {
-        window.close();
-      }
+      console.warn('[Settings] Failed to quit app:', err);
+      window.close();
     }
   };
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "myapp",
+  "name": "Familia-PC",
   "frontend": {
     "dir": "./frontend",
     "install": "npm install",

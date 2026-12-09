@@ -4,8 +4,6 @@ import (
 	"Familia/internal"
 	"Familia/internal/dto"
 	"Familia/internal/services"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type SttRunnerHandler struct {
@@ -19,16 +17,7 @@ func NewSttRunnerHandler(runnerService *services.SttRunnerService) *SttRunnerHan
 }
 
 func (h *SttRunnerHandler) SelectWhisperFolder() (string, error) {
-	if internal.AppCtx == nil {
-		return "", nil
-	}
-	dir, err := wailsRuntime.OpenDirectoryDialog(internal.AppCtx, wailsRuntime.OpenDialogOptions{
-		Title: "Select whisper.cpp Folder",
-	})
-	if err != nil {
-		return "", err
-	}
-	return dir, nil
+	return internal.OpenDirectoryDialog("Select whisper.cpp Folder")
 }
 
 func (h *SttRunnerHandler) VerifyWhisperPath(folderPath string) dto.WhisperVerifyResult {

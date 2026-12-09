@@ -5,8 +5,6 @@ import (
 	"Familia/internal/dto"
 	"Familia/internal/services"
 	"path/filepath"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type TtsRunnerHandler struct {
@@ -20,16 +18,7 @@ func NewTtsRunnerHandler(runnerService *services.TtsRunnerService) *TtsRunnerHan
 }
 
 func (h *TtsRunnerHandler) SelectPiperFolder() (string, error) {
-	if internal.AppCtx == nil {
-		return "", nil
-	}
-	dir, err := wailsRuntime.OpenDirectoryDialog(internal.AppCtx, wailsRuntime.OpenDialogOptions{
-		Title: "Select Piper TTS Folder",
-	})
-	if err != nil {
-		return "", err
-	}
-	return dir, nil
+	return internal.OpenDirectoryDialog("Select Piper TTS Folder")
 }
 
 func (h *TtsRunnerHandler) VerifyPiperPath(folderPath string) dto.PiperVerifyResult {
