@@ -149,7 +149,7 @@ export default function ChatControls({
       {(showTextInput || state.selectedImage || state.selectedDocument || state.latestFile) && (
         <div
           data-interactive-ui="true"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[380px] max-w-[88vw] flex flex-col items-center z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 w-95 max-w-[88vw] flex flex-col items-center z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-2 duration-150"
         >
           {state.selectedImage && (
             <div className="relative w-full self-start mb-2">
