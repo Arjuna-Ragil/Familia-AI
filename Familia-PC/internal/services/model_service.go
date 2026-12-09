@@ -13,8 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type ModelInfo struct {
@@ -154,19 +152,7 @@ func (s *ModelService) listAssets(spec assetSpec) ([]ModelInfo, error) {
 }
 
 func (s *ModelService) importAsset(ctx context.Context, spec assetSpec) ([]ModelInfo, error) {
-	if ctx == nil {
-		return nil, fmt.Errorf("wails context is not available")
-	}
-
-	selectedPath, err := wailsRuntime.OpenFileDialog(ctx, wailsRuntime.OpenDialogOptions{
-		Title: spec.dialogTitle,
-		Filters: []wailsRuntime.FileFilter{
-			{
-				DisplayName: spec.filterName,
-				Pattern:     spec.filterPattern,
-			},
-		},
-	})
+	selectedPath, err := internal.OpenFileDialog(spec.dialogTitle, spec.filterName, spec.filterPattern)
 	if err != nil {
 		return nil, fmt.Errorf("error opening file dialog: %w", err)
 	}

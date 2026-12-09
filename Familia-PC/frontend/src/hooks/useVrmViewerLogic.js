@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useFamiliaLogic } from './familia/useFamiliaLogic';
 import { useWakeWord } from './useWakeWord';
 import { useAutonomousWebcam } from './useAutonomousWebcam';
-import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
+import { WindowService, emitWailsEvent, onWailsEvent } from '../utils/wails';
 import defaultFallbackModelUrl from '../assets/model/default.vrm?url';
 
 const defaultImageModules = import.meta.glob('../assets/model/default.png', {
@@ -38,6 +38,7 @@ export function useVrmViewerLogic() {
   const [isGhostMode, setIsGhostMode] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [showTextInput, setShowTextInput] = useState(false);
 
   const [avatarMode, setAvatarMode] = useState(() => {
     const saved = localStorage.getItem('familia_avatar_mode');
@@ -415,23 +416,108 @@ export function useVrmViewerLogic() {
       setIsGhostMode(Boolean(enabled));
     };
 
-    let cancel;
-    if (typeof EventsOn === 'function') {
-      cancel = EventsOn('ghost_mode', handleGhostMode);
-    } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('ghost_mode', handleGhostMode);
-    }
-
+    const cancel = onWailsEvent('ghost_mode', handleGhostMode);
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('ghost_mode');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('ghost_mode');
-      }
+      if (typeof cancel === 'function') cancel();
     };
   }, []);
+
+  useEffect(() => {
+    WindowService.SetAvatarWindowMode?.(avatarMode);
+  }, [avatarMode]);
+
+  useEffect(() => {
+    const payload = {
+      chatHistory: state.chatHistory,
+      characterName,
+      userName
+    };
+    try {
+      localStorage.setItem('familia_chat_history_sync', JSON.stringify(payload));
+    } catch {}
+    emitWailsEvent('chat_history_updated', payload);
+  }, [state.chatHistory, characterName, userName]);
+
+  useEffect(() => {
+    const cancelReqHistory = onWailsEvent('request_chat_history', () => {
+      emitWailsEvent('chat_history_updated', {
+        chatHistory: state.chatHistory,
+        characterName,
+        userName
+      });
+    });
+
+    const cancelConfig = onWailsEvent('config_updated', (cfg) => {
+      if (cfg) handleConfigSaved(cfg);
+    });
+
+    const cancelOnboarding = onWailsEvent('open_onboarding', () => {
+      setIsOnboardingOpen(true);
+    });
+
+    return () => {
+      if (typeof cancelReqHistory === 'function') cancelReqHistory();
+      if (typeof cancelConfig === 'function') cancelConfig();
+      if (typeof cancelOnboarding === 'function') cancelOnboarding();
+    };
+  }, [state.chatHistory, characterName, userName]);
+
+  useEffect(() => {
+    const cancelPrefs = onWailsEvent('viewer_prefs_updated', (prefs) => {
+      if (!prefs) return;
+      if (prefs.avatarMode) {
+        const nextMode = prefs.avatarMode === '2d' ? '2d' : '3d';
+        setAvatarMode((prev) => {
+          if (prev !== nextMode) {
+            if (nextMode === '3d') lastLoadedModelRef.current = null;
+            else lastLoadedImageRef.current = null;
+            setLoadingState('entering');
+            setTimeout(() => setLoadingState('loading'), 50);
+          }
+          return nextMode;
+        });
+      }
+      if (prefs.idleBrightness !== undefined) setIdleBrightness(prefs.idleBrightness);
+      if (prefs.voiceVolume !== undefined) setVoiceVolume(prefs.voiceVolume);
+      if (prefs.voicePitch !== undefined) setVoicePitch(prefs.voicePitch);
+      if (prefs.wakeWordSensitivity !== undefined) setWakeWordSensitivity(prefs.wakeWordSensitivity);
+      if (prefs.wakeWord !== undefined) setWakeWord(prefs.wakeWord);
+      if (prefs.wakeWordEnabled !== undefined) setWakeWordEnabled(prefs.wakeWordEnabled);
+      if (prefs.reloadModels) {
+        lastLoadedModelRef.current = null;
+        loadAvailableModels();
+      } else if (prefs.selectedModel) {
+        setModels((prev) => {
+          const idx = prev.findIndex((m) => m.fileName === prefs.selectedModel || m.name === prefs.selectedModel);
+          if (idx >= 0) {
+            setLoadingState('entering');
+            setTimeout(() => setLoadingState('loading'), 50);
+            setCurrentModelIndex(idx);
+          }
+          return prev;
+        });
+      }
+      if (prefs.reloadImages) {
+        lastLoadedImageRef.current = null;
+        loadAvailableImages();
+      } else if (prefs.selectedImage) {
+        setImages((prev) => {
+          const idx = prev.findIndex((img) => img.fileName === prefs.selectedImage || img.name === prefs.selectedImage);
+          if (idx >= 0) {
+            lastLoadedImageRef.current = null;
+            setLoadingState('entering');
+            setTimeout(() => setLoadingState('loading'), 50);
+            setCurrentImageIndex(idx);
+          }
+          return prev;
+        });
+      }
+    });
+
+    return () => {
+      if (typeof cancelPrefs === 'function') cancelPrefs();
+    };
+  }, [loadAvailableModels, loadAvailableImages]);
 
   const handleWakeWord = () => {
     actions.startRecording();
@@ -535,6 +621,8 @@ export function useVrmViewerLogic() {
     refs,
     showChatLog,
     setShowChatLog,
+    showTextInput,
+    setShowTextInput,
     uiHidden,
     setUiHidden,
     loadingState,

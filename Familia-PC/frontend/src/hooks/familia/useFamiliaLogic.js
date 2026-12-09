@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
+import { onWailsEvent } from '../../utils/wails';
 import { useAudioPlayer } from './useAudioPlayer';
 import { useTypewriter } from './useTypewriter';
 import { useSpeechRecorder } from './useSpeechRecorder';
@@ -249,21 +249,9 @@ export function useFamiliaLogic() {
       deps.typewriter?.startTyping(msg);
     };
 
-    let cancelProactive;
-    if (typeof EventsOn === 'function') {
-      cancelProactive = EventsOn('proactive_message', handleProactiveMessage);
-    } else if (window.runtime?.EventsOn) {
-      cancelProactive = window.runtime.EventsOn('proactive_message', handleProactiveMessage);
-    }
-
+    const cancelProactive = onWailsEvent('proactive_message', handleProactiveMessage);
     return () => {
-      if (typeof cancelProactive === 'function') {
-        cancelProactive();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('proactive_message');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('proactive_message');
-      }
+      if (typeof cancelProactive === 'function') cancelProactive();
     };
   }, []);
 

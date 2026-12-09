@@ -14,8 +14,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -215,9 +213,7 @@ func findEngineOptionByID(options []dto.EngineInstallOption, optionID string) (d
 }
 
 func emitEngineDownloadProgress(p dto.EngineDownloadProgress) {
-	if internal.AppCtx != nil {
-		wailsRuntime.EventsEmit(internal.AppCtx, "engine_download_progress", p)
-	}
+	internal.EmitEvent("engine_download_progress", p)
 }
 
 func safeDestPath(root, entryName string) (string, error) {

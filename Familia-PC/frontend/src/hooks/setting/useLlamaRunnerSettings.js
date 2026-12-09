@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
+import { onWailsEvent } from '../../utils/wails';
 import { useEngineInstaller } from './useEngineInstaller';
 
 export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange, onPathSync }) {
@@ -302,21 +302,9 @@ export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange,
       }
     };
 
-    let cancel;
-    if (typeof EventsOn === 'function') {
-      cancel = EventsOn('llama_status_change', handleLlamaStatus);
-    } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('llama_status_change', handleLlamaStatus);
-    }
-
+    const cancel = onWailsEvent('llama_status_change', handleLlamaStatus);
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('llama_status_change');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('llama_status_change');
-      }
+      if (typeof cancel === 'function') cancel();
     };
   }, []);
 

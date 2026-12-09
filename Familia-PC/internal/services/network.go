@@ -16,8 +16,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type activeInviteState struct {
@@ -104,15 +102,7 @@ func (s *NetworkService) now() time.Time {
 }
 
 func (s *NetworkService) emitEvent(name string, payload any) {
-	s.mu.Lock()
-	ctx := s.appCtx
-	s.mu.Unlock()
-	if ctx == nil {
-		ctx = internal.AppCtx
-	}
-	if ctx != nil {
-		wailsRuntime.EventsEmit(ctx, name, payload)
-	}
+	internal.EmitEvent(name, payload)
 }
 
 func (s *NetworkService) StartLifecycle(ctx context.Context) {
@@ -120,11 +110,9 @@ func (s *NetworkService) StartLifecycle(ctx context.Context) {
 	s.appCtx = ctx
 	s.mu.Unlock()
 
-	if ctx != nil {
-		wailsRuntime.EventsOn(ctx, "frontend_network_ready", func(optionalData ...interface{}) {
-			s.FlushPendingPrompts()
-		})
-	}
+	internal.OnEvent("frontend_network_ready", func() {
+		s.FlushPendingPrompts()
+	})
 
 	go func() {
 		log.Println("[Network] Starting decentralized Familia P2P network...")
@@ -428,7 +416,6 @@ func (s *NetworkService) handleP2PMessage(w http.ResponseWriter, r *http.Request
 func (s *NetworkService) emitOrQueuePrompt(payload map[string]any) {
 	s.mu.Lock()
 	ready := s.frontendReady
-	ctx := s.appCtx
 	if !ready {
 		s.pendingPayloads = append(s.pendingPayloads, payload)
 		s.mu.Unlock()
@@ -436,12 +423,7 @@ func (s *NetworkService) emitOrQueuePrompt(payload map[string]any) {
 	}
 	s.mu.Unlock()
 
-	if ctx == nil {
-		ctx = internal.AppCtx
-	}
-	if ctx != nil {
-		wailsRuntime.EventsEmit(ctx, "incoming_network_prompt", payload)
-	}
+	internal.EmitEvent("incoming_network_prompt", payload)
 }
 
 func (s *NetworkService) FlushPendingPrompts() {
@@ -454,19 +436,11 @@ func (s *NetworkService) FlushPendingPrompts() {
 	toSend := make([]map[string]any, len(s.pendingPayloads))
 	copy(toSend, s.pendingPayloads)
 	s.pendingPayloads = s.pendingPayloads[:0]
-	ctx := s.appCtx
 	s.mu.Unlock()
-
-	if ctx == nil {
-		ctx = internal.AppCtx
-	}
-	if ctx == nil {
-		return
-	}
 
 	log.Printf("[Network] Delivering %d pending P2P prompt(s) to UI", len(toSend))
 	for _, payload := range toSend {
-		wailsRuntime.EventsEmit(ctx, "incoming_network_prompt", payload)
+		internal.EmitEvent("incoming_network_prompt", payload)
 	}
 }
 

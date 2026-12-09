@@ -9,8 +9,6 @@ import (
 	"runtime"
 	"sync"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -204,16 +202,13 @@ func (s *ProactiveService) emitProactiveMessage(msg string) {
 
 	s.mu.Lock()
 	emitFn := s.emitFn
-	ctx := s.ctx
 	s.mu.Unlock()
 
 	if emitFn != nil {
 		emitFn("proactive_message", payload)
 		return
 	}
-	if ctx != nil {
-		wailsRuntime.EventsEmit(ctx, "proactive_message", payload)
-	}
+	internal.EmitEvent("proactive_message", payload)
 }
 
 func (s *ProactiveService) runCycle() (string, string, time.Duration, error) {

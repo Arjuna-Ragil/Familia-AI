@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { EventsOn, EventsOff, EventsEmit } from '../../../wailsjs/runtime/runtime';
+import { onWailsEvent, emitWailsEvent } from '../../utils/wails';
 
 export function useNetworkQueue({ onProcessItem, canProcess = false } = {}) {
   const networkQueueRef = useRef([]);
@@ -15,31 +15,15 @@ export function useNetworkQueue({ onProcessItem, canProcess = false } = {}) {
       }
     };
 
-    let cancelNet;
-    if (typeof EventsOn === 'function') {
-      cancelNet = EventsOn('incoming_network_prompt', handleIncomingNetworkPrompt);
-    } else if (window.runtime?.EventsOn) {
-      cancelNet = window.runtime.EventsOn('incoming_network_prompt', handleIncomingNetworkPrompt);
-    }
-
-    if (typeof EventsEmit === 'function') {
-      EventsEmit('frontend_network_ready');
-    } else if (window.runtime?.EventsEmit) {
-      window.runtime.EventsEmit('frontend_network_ready');
-    }
+    const cancelNet = onWailsEvent('incoming_network_prompt', handleIncomingNetworkPrompt);
+    emitWailsEvent('frontend_network_ready');
 
     if (window.go?.handlers?.NetworkHandler?.FlushPendingPrompts) {
       window.go.handlers.NetworkHandler.FlushPendingPrompts().catch(() => {});
     }
 
     return () => {
-      if (typeof cancelNet === 'function') {
-        cancelNet();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('incoming_network_prompt');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('incoming_network_prompt');
-      }
+      if (typeof cancelNet === 'function') cancelNet();
     };
   }, []);
 

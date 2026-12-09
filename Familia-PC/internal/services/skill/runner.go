@@ -13,8 +13,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type ScriptStructuredOutput struct {
@@ -120,12 +118,10 @@ func RunPolyglotScript(scriptPath string, displayName string, timeoutSeconds int
 				if fileName == "" {
 					fileName = filepath.Base(structOut.File.FilePath)
 				}
-				if appCtx := internal.AppCtx; appCtx != nil {
-					wailsRuntime.EventsEmit(appCtx, "file_created", map[string]string{
-						"fileName": fileName,
-						"filePath": structOut.File.FilePath,
-					})
-				}
+				internal.EmitEvent("file_created", map[string]string{
+					"fileName": fileName,
+					"filePath": structOut.File.FilePath,
+				})
 				if structOut.Message != "" {
 					return structOut.Message, false
 				}

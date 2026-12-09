@@ -4,8 +4,6 @@ import (
 	"Familia/internal"
 	"Familia/internal/dto"
 	"Familia/internal/services"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type LlmRunnerHandler struct {
@@ -19,16 +17,7 @@ func NewLlmRunnerHandler(runnerService *services.LlmRunnerService) *LlmRunnerHan
 }
 
 func (h *LlmRunnerHandler) SelectLlamaFolder() (string, error) {
-	if internal.AppCtx == nil {
-		return "", nil
-	}
-	dir, err := wailsRuntime.OpenDirectoryDialog(internal.AppCtx, wailsRuntime.OpenDialogOptions{
-		Title: "Select llama.cpp Folder",
-	})
-	if err != nil {
-		return "", err
-	}
-	return dir, nil
+	return internal.OpenDirectoryDialog("Select llama.cpp Folder")
 }
 
 func (h *LlmRunnerHandler) VerifyLlamaPath(folderPath string) dto.LlamaVerifyResult {

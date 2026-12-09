@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
+import { onWailsEvent } from '../../utils/wails';
 import { getDefaultConfig } from './configDefaults';
 import { useVoiceAutoSave } from './useVoiceAutoSave';
 import { useSectionSavers } from './useSectionSavers';
@@ -282,31 +282,12 @@ export function useSettingsLogic({
       if (st) setMemoryStatus(st);
     };
 
-    let cancelFocus;
-    let cancelMemory;
-    if (typeof EventsOn === 'function') {
-      cancelFocus = EventsOn('focus_folder_changed', handleFocusChanged);
-      cancelMemory = EventsOn('memory_status_updated', handleMemoryStatus);
-    } else if (window.runtime?.EventsOn) {
-      cancelFocus = window.runtime.EventsOn('focus_folder_changed', handleFocusChanged);
-      cancelMemory = window.runtime.EventsOn('memory_status_updated', handleMemoryStatus);
-    }
+    const cancelFocus = onWailsEvent('focus_folder_changed', handleFocusChanged);
+    const cancelMemory = onWailsEvent('memory_status_updated', handleMemoryStatus);
 
     return () => {
-      if (typeof cancelFocus === 'function') {
-        cancelFocus();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('focus_folder_changed');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('focus_folder_changed');
-      }
-      if (typeof cancelMemory === 'function') {
-        cancelMemory();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('memory_status_updated');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('memory_status_updated');
-      }
+      if (typeof cancelFocus === 'function') cancelFocus();
+      if (typeof cancelMemory === 'function') cancelMemory();
     };
   }, []);
 

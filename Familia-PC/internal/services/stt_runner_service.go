@@ -16,8 +16,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 var defaultWhisperPresets = []dto.WhisperModelPreset{
@@ -666,9 +664,7 @@ func (s *SttRunnerService) GetSttRunnerStatus() dto.SttRunnerStatus {
 }
 
 func (s *SttRunnerService) emitStatus() {
-	if internal.AppCtx != nil {
-		wailsRuntime.EventsEmit(internal.AppCtx, "stt_status_change", s.GetSttRunnerStatus())
-	}
+	internal.EmitEvent("stt_status_change", s.GetSttRunnerStatus())
 }
 
 // GetWhisperEngineSetup returns OS-specific setup info: in-app download on macOS, upstream release guide on Windows/Linux.

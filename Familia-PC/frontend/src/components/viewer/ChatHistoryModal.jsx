@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import { X, FileText, ExternalLink, FolderOpen } from 'lucide-react';
+import { X, FileText, ExternalLink, FolderOpen, Move } from 'lucide-react';
 
 let lastScrollTop = null;
 let wasAtBottom = true;
@@ -17,7 +17,8 @@ export default function ChatHistoryModal({
   userName = 'You',
   onClose,
   onOpenFile,
-  onOpenFolder
+  onOpenFolder,
+  standaloneWindow = false
 }) {
   const scrollRef = useRef(null);
 
@@ -49,17 +50,36 @@ export default function ChatHistoryModal({
   };
 
   return (
-    <div className="absolute top-12 left-1/2 -translate-x-1/2 bottom-36 w-7/8 max-w-md bg-white/95 backdrop-blur-md border border-gray-200/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden z-30 pointer-events-auto">
-      <div className="p-3.5 bg-gray-100/90 border-b border-gray-200 font-bold text-gray-800 flex justify-between items-center text-sm">
-        <span>Chat History</span>
-        <button
-          onClick={onClose}
-          className="p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-black/5 transition-colors cursor-pointer"
-          title="Close History"
+    <div
+      className={
+        standaloneWindow
+          ? 'w-screen h-screen p-1.5 flex items-center justify-center bg-transparent pointer-events-auto'
+          : 'absolute top-12 left-1/2 -translate-x-1/2 bottom-36 w-7/8 max-w-md z-30 pointer-events-auto flex'
+      }
+    >
+      <div className="w-full h-full bg-white/95 backdrop-blur-md border border-gray-200/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-gray-800">
+        <div
+          style={{ '--wails-draggable': 'drag' }}
+          className="px-4 py-3 bg-gray-100/90 border-b border-gray-200 font-bold text-gray-800 flex justify-between items-center text-sm shrink-0 cursor-grab active:cursor-grabbing select-none"
         >
-          <X size={16} />
-        </button>
-      </div>
+          <span className="pointer-events-none">Chat History</span>
+          <div className="flex items-center gap-1" style={{ '--wails-draggable': 'no-drag' }}>
+            <div
+              style={{ '--wails-draggable': 'drag' }}
+              className="p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-black/5 cursor-grab active:cursor-grabbing"
+              title="Drag to move window"
+            >
+              <Move size={14} />
+            </div>
+            <button
+              onClick={onClose}
+              className="p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-black/5 transition-colors cursor-pointer"
+              title="Close History"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
 
       <div
         ref={scrollRef}
@@ -121,5 +141,6 @@ export default function ChatHistoryModal({
         )}
       </div>
     </div>
+  </div>
   );
 }

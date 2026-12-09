@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime';
+import { onWailsEvent } from '../../utils/wails';
 
 export function useNetworkSettings({ isOpen, characterName = 'Familia' }) {
   const [networkStatus, setNetworkStatus] = useState({
@@ -102,21 +102,9 @@ export function useNetworkSettings({ isOpen, characterName = 'Familia' }) {
       loadNetworkStatus(false);
     };
 
-    let cancel;
-    if (typeof EventsOn === 'function') {
-      cancel = EventsOn('network_peers_updated', handlePeersUpdated);
-    } else if (window.runtime?.EventsOn) {
-      cancel = window.runtime.EventsOn('network_peers_updated', handlePeersUpdated);
-    }
-
+    const cancel = onWailsEvent('network_peers_updated', handlePeersUpdated);
     return () => {
-      if (typeof cancel === 'function') {
-        cancel();
-      } else if (typeof EventsOff === 'function') {
-        EventsOff('network_peers_updated');
-      } else if (window.runtime?.EventsOff) {
-        window.runtime.EventsOff('network_peers_updated');
-      }
+      if (typeof cancel === 'function') cancel();
     };
   }, []);
 

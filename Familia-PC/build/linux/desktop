@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Familia
+Comment=Your personal AI companion right on your screen
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/Familia.exe %u
+Terminal=false
+Type=Application
+Icon=Familia.exe
+Categories=Utility;
+StartupWMClass=Familia.exe
+
+ 

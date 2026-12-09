@@ -14,8 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 var defaultPiperPresets = []dto.PiperModelPreset{
@@ -548,10 +546,7 @@ func (s *TtsRunnerService) GetTtsRunnerStatus() dto.TtsRunnerStatus {
 }
 
 func (s *TtsRunnerService) emitStatus() {
-	if internal.AppCtx == nil {
-		return
-	}
-	wailsRuntime.EventsEmit(internal.AppCtx, "tts_status_change", s.GetTtsRunnerStatus())
+	internal.EmitEvent("tts_status_change", s.GetTtsRunnerStatus())
 }
 
 // GetPiperEngineSetup returns setup info and prebuilt Piper TTS packages for the current OS/arch.

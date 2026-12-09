@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/kbinani/screenshot"
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func init() {
@@ -155,7 +154,7 @@ func ExecuteTool(toolCall dto.ToolCall) string {
 			webcamMu.Unlock()
 		}()
 
-		wailsRuntime.EventsEmit(ctx, "request_webcam_frame")
+		internal.EmitEvent("request_webcam_frame")
 
 		select {
 		case res := <-resChan:

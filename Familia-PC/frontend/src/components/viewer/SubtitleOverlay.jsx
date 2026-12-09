@@ -3,30 +3,30 @@ export default function SubtitleOverlay({
   isLoading = false,
   isRecording = false,
   isLooking = false,
-  characterName = 'Familia'
+  characterName = 'Familia',
+  hasInputBar = false
 }) {
   if (!displayedText && !isLoading && !isRecording && !isLooking) return null;
 
   return (
-    <div className="absolute bottom-30 left-1/2 -translate-x-1/2 w-7/8 max-w-3xl p-2 text-center z-10">
-      <p
-        className="leading-relaxed min-h-24 max-h-50 overflow-y-auto font-sans font-bold text-white tracking-wide"
-        style={{
-          textShadow:
-            '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0px 2px 0 #000, 2px 0px 0 #000, 0px -2px 0 #000, -2px 0px 0 #000'
-        }}
-      >
-        {isLooking ? (
-          <span className="animate-pulse opacity-85 text-emerald-300">{characterName} is looking...</span>
-        ) : isRecording ? (
-          <span className="animate-pulse opacity-70">{characterName} is listening...</span>
-        ) : isLoading ? (
-          <span className="animate-pulse opacity-70">{characterName} is thinking...</span>
-        ) : (
-          displayedText
-        )}
-      </p>
+    <div
+      className={`fixed left-1/2 -translate-x-1/2 ${
+        hasInputBar ? 'bottom-18' : 'bottom-6'
+      } w-max max-w-md px-3 py-1.5 text-center z-20 pointer-events-none transition-all duration-150`}
+    >
+      <div className="px-3.5 py-2 rounded-2xl bg-black/65 backdrop-blur-md border border-white/15 shadow-lg max-h-40 overflow-y-auto">
+        <p className="text-sm leading-relaxed font-sans font-medium text-white">
+          {isLooking ? (
+            <span className="animate-pulse opacity-85 text-emerald-300">{characterName} is looking...</span>
+          ) : isRecording ? (
+            <span className="animate-pulse opacity-80">{characterName} is listening...</span>
+          ) : isLoading ? (
+            <span className="animate-pulse opacity-80">{characterName} is thinking...</span>
+          ) : (
+            displayedText
+          )}
+        </p>
+      </div>
     </div>
   );
 }
-

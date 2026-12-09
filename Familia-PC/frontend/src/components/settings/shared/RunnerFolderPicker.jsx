@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FolderOpen, CheckCircle2, AlertCircle, Download, ExternalLink } from 'lucide-react';
-import { BrowserOpenURL } from '../../../../wailsjs/runtime/runtime';
+import { openExternalURL } from '../../../utils/wails';
 
 export default function RunnerFolderPicker({
   label,
@@ -42,13 +42,7 @@ export default function RunnerFolderPicker({
 
   const handleOpenReleases = () => {
     if (!releasesUrl) return;
-    if (typeof BrowserOpenURL === 'function') {
-      BrowserOpenURL(releasesUrl);
-    } else if (window.runtime?.BrowserOpenURL) {
-      window.runtime.BrowserOpenURL(releasesUrl);
-    } else {
-      window.open(releasesUrl, '_blank', 'noopener,noreferrer');
-    }
+    openExternalURL(releasesUrl);
   };
 
   const singleOption = engineOptions.length === 1 ? engineOptions[0] : null;
