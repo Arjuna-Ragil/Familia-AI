@@ -101,3 +101,7 @@ export function TestConnection(arg1) {
 export function ToggleSkill(arg1, arg2, arg3) {
   return window['go']['handlers']['SettingsHandler']['ToggleSkill'](arg1, arg2, arg3);
 }
+
+export function VerifyLlmConnection(arg1, arg2, arg3, arg4) {
+  return window['go']['handlers']['SettingsHandler']['VerifyLlmConnection'](arg1, arg2, arg3, arg4);
+}

@@ -34,6 +34,7 @@ export function getDefaultConfig() {
     memoryEnabled: true,
     autoDistillMemory: false,
     focusFolder: '',
+    onboardingCompleted: false,
     persona: {
       characterName: 'Familia',
       userName: 'User',

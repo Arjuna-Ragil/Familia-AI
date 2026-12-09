@@ -51,7 +51,8 @@ export default function SettingsOverlay({
   wakeWordEnabled,
   setWakeWordEnabled,
   isGhostMode,
-  onConfigSaved
+  onConfigSaved,
+  onOpenOnboarding
 }) {
   const {
     config,
@@ -275,6 +276,7 @@ export default function SettingsOverlay({
               onUpdateMemorySettings={handleUpdateMemorySettings}
               onOpenMemoryFolder={handleOpenMemoryFolder}
               onDistillMemoryNow={handleDistillMemoryNow}
+              onOpenOnboarding={onOpenOnboarding}
             />
           )}
 

@@ -8,7 +8,10 @@ import (
 	"Familia/internal/sense"
 	"Familia/internal/services"
 	"Familia/internal/services/skill"
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -125,6 +128,9 @@ func preserveBackendOwnedFields(cfg, current *internal.Config) {
 	if cfg.DisabledInternalSkills == nil && current.DisabledInternalSkills != nil {
 		cfg.DisabledInternalSkills = append([]string(nil), current.DisabledInternalSkills...)
 	}
+	if !cfg.OnboardingCompleted && current.OnboardingCompleted {
+		cfg.OnboardingCompleted = true
+	}
 }
 
 func (h *SettingsHandler) notifyConfigUpdated(cfg *internal.Config) {
@@ -148,7 +154,6 @@ func (h *SettingsHandler) SaveConfig(cfg *internal.Config) error {
 	return nil
 }
 
-// PatchConfig merges only provided fields onto live backend config so stale UI state cannot wipe runner paths.
 func (h *SettingsHandler) PatchConfig(patch map[string]any) (*internal.Config, error) {
 	merged, err := internal.PatchConfig(patch)
 	if err != nil {
@@ -222,4 +227,125 @@ func (h *SettingsHandler) TestConnection(rawURL string) (bool, string) {
 	}()
 
 	return true, fmt.Sprintf("Connected successfully (Status: %d %s)", resp.StatusCode, resp.Status)
+}
+
+type ConnectionCheckResult struct {
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+}
+
+func (h *SettingsHandler) VerifyLlmConnection(mode, endpointURL, apiKey, model string) ConnectionCheckResult {
+	return verifyLlmConnectionWithClient(nil, mode, endpointURL, apiKey, model)
+}
+
+func verifyLlmConnectionWithClient(client *http.Client, mode, endpointURL, apiKey, model string) ConnectionCheckResult {
+	normalizedMode := strings.ToLower(strings.TrimSpace(mode))
+	if normalizedMode == "" {
+		normalizedMode = "local"
+	}
+
+	cleanURL := strings.TrimSpace(endpointURL)
+	if normalizedMode == "local" {
+		if cleanURL == "" {
+			cleanURL = "http://localhost:8080/v1/chat/completions"
+		}
+		if !strings.HasPrefix(cleanURL, "http://") && !strings.HasPrefix(cleanURL, "https://") {
+			cleanURL = "http://" + cleanURL
+		}
+
+		base := cleanURL
+		for _, suffix := range []string{"/v1/chat/completions", "/chat/completions", "/v1"} {
+			if idx := strings.Index(strings.ToLower(base), suffix); idx > 0 {
+				base = base[:idx]
+				break
+			}
+		}
+		base = strings.TrimRight(base, "/")
+
+		if client == nil {
+			client = &http.Client{Timeout: 5 * time.Second}
+		}
+		resp, err := client.Get(base + "/health")
+		if err != nil {
+			return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Local server not reachable at %s (start llama-server first): %v", base, err)}
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			return ConnectionCheckResult{OK: true, Message: "Local llama-server connected & ready"}
+		}
+		if resp.StatusCode == http.StatusServiceUnavailable {
+			return ConnectionCheckResult{OK: false, Message: "Local llama-server is still loading the model (503). Wait a moment and verify again."}
+		}
+
+		modelsResp, mErr := client.Get(base + "/v1/models")
+		if mErr == nil {
+			_, _ = io.Copy(io.Discard, io.LimitReader(modelsResp.Body, 4096))
+			_ = modelsResp.Body.Close()
+			if modelsResp.StatusCode >= 200 && modelsResp.StatusCode < 300 {
+				return ConnectionCheckResult{OK: true, Message: "Local OpenAI-compatible server connected"}
+			}
+		}
+		return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Local LLM server returned status %d", resp.StatusCode)}
+	}
+
+	if cleanURL == "" {
+		return ConnectionCheckResult{OK: false, Message: "Endpoint URL cannot be empty"}
+	}
+	if !strings.HasPrefix(cleanURL, "http://") && !strings.HasPrefix(cleanURL, "https://") {
+		cleanURL = "https://" + cleanURL
+	}
+	if strings.TrimSpace(model) == "" {
+		return ConnectionCheckResult{OK: false, Message: "Model name cannot be empty"}
+	}
+	if strings.TrimSpace(apiKey) == "" && !strings.Contains(cleanURL, "localhost") && !strings.Contains(cleanURL, "127.0.0.1") {
+		return ConnectionCheckResult{OK: false, Message: "API key cannot be empty for Cloud providers"}
+	}
+
+	payloadBytes, err := json.Marshal(map[string]any{
+		"model":      strings.TrimSpace(model),
+		"messages":   []map[string]string{{"role": "user", "content": "hi"}},
+		"max_tokens": 1,
+	})
+	if err != nil {
+		return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Failed building verification payload: %v", err)}
+	}
+
+	req, err := http.NewRequest(http.MethodPost, cleanURL, bytes.NewReader(payloadBytes))
+	if err != nil {
+		return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Invalid Endpoint URL: %v", err)}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(apiKey) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(apiKey))
+	}
+
+	if client == nil {
+		client = &http.Client{Timeout: 12 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Failed connecting to Cloud API: %v", err)}
+	}
+	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	_ = resp.Body.Close()
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return ConnectionCheckResult{OK: true, Message: "Cloud API connected & verified"}
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Authentication failed (%d): check your API key", resp.StatusCode)}
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return ConnectionCheckResult{OK: false, Message: "Endpoint or model not found (404): verify Endpoint URL and Model name"}
+	}
+	snippet := strings.TrimSpace(string(bodyBytes))
+	if len(snippet) > 160 {
+		snippet = snippet[:160] + "..."
+	}
+	if snippet != "" {
+		return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Cloud API error (%d): %s", resp.StatusCode, snippet)}
+	}
+	return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Cloud API returned status %d", resp.StatusCode)}
 }

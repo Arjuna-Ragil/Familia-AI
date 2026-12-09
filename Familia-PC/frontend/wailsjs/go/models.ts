@@ -580,6 +580,25 @@ export namespace dto {
 
 }
 
+export namespace handlers {
+	
+	export class ConnectionCheckResult {
+	    ok: boolean;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnectionCheckResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ok = source["ok"];
+	        this.message = source["message"];
+	    }
+	}
+
+}
+
 export namespace internal {
 	
 	export class CloudModelConfig {
@@ -690,6 +709,7 @@ export namespace internal {
 	    autoDistillMemory: boolean;
 	    focusFolder: string;
 	    disabledInternalSkills?: string[];
+	    onboardingCompleted: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -736,6 +756,7 @@ export namespace internal {
 	        this.autoDistillMemory = source["autoDistillMemory"];
 	        this.focusFolder = source["focusFolder"];
 	        this.disabledInternalSkills = source["disabledInternalSkills"];
+	        this.onboardingCompleted = source["onboardingCompleted"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

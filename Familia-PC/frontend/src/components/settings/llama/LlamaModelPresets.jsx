@@ -129,7 +129,7 @@ export default function LlamaModelPresets({
                   <button
                     type="button"
                     onClick={() => onSelectActiveModel(m.alias)}
-                    className="px-2 py-0.5 rounded text-[11px] font-medium bg-white/70 border border-gray-400 hover:bg-white hover:border-gray-600 transition-colors cursor-pointer"
+                    className="px-2 py-0.5 rounded text-[11px] font-medium text-gray-800 bg-white/80 border border-gray-400 hover:bg-white hover:border-gray-600 transition-colors cursor-pointer"
                   >
                     Choose
                   </button>
