@@ -4,6 +4,7 @@ import {services} from '../models';
 import {internal} from '../models';
 import {skill} from '../models';
 import {sense} from '../models';
+import {handlers} from '../models';
 
 export function DeleteImage(arg1:string):Promise<void>;
 
@@ -54,3 +55,5 @@ export function SetStateTracker(arg1:sense.StateTracker):Promise<void>;
 export function TestConnection(arg1:string):Promise<boolean|string>;
 
 export function ToggleSkill(arg1:string,arg2:string,arg3:boolean):Promise<Array<skill.SkillMeta>>;
+
+export function VerifyLlmConnection(arg1:string,arg2:string,arg3:string,arg4:string):Promise<handlers.ConnectionCheckResult>;

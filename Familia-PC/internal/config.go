@@ -82,6 +82,7 @@ type Config struct {
 	AutoDistillMemory        bool                       `json:"autoDistillMemory"`
 	FocusFolder              string                     `json:"focusFolder"`
 	DisabledInternalSkills   []string                   `json:"disabledInternalSkills,omitempty"`
+	OnboardingCompleted      bool                       `json:"onboardingCompleted"`
 }
 
 func (c *Config) GetAgentName() string {
@@ -299,7 +300,14 @@ func LoadConfig() (*Config, error) {
 	}
 
 	cfgPath := ConfigFilePath()
+	hasExistingFile := false
+	hasOnboardingKey := false
 	if data, err := os.ReadFile(cfgPath); err == nil {
+		hasExistingFile = true
+		var raw map[string]any
+		if rawErr := json.Unmarshal(data, &raw); rawErr == nil {
+			_, hasOnboardingKey = raw["onboardingCompleted"]
+		}
 		if err := json.Unmarshal(data, cfg); err != nil {
 			log.Printf("[Config] Warning: failed to parse %s: %v, using default configuration.", cfgPath, err)
 		}
@@ -330,6 +338,20 @@ func LoadConfig() (*Config, error) {
 	}
 	if cfg.ProactiveIntervalMinutes <= 0 {
 		cfg.ProactiveIntervalMinutes = 30
+	}
+
+	// Migrate legacy existing configs silently so existing users are not forced through onboarding.
+	if hasExistingFile && !hasOnboardingKey {
+		hasLegacySetup := strings.TrimSpace(cfg.LlamaPath) != "" ||
+			len(cfg.CloudModels) > 0 ||
+			strings.TrimSpace(cfg.LlmApiKey) != "" ||
+			(strings.TrimSpace(cfg.Persona.UserName) != "" && cfg.Persona.UserName != "User")
+		if hasLegacySetup {
+			cfg.OnboardingCompleted = true
+			if savedData, err := json.MarshalIndent(cfg, "", "  "); err == nil {
+				_ = os.WriteFile(cfgPath, savedData, 0644)
+			}
+		}
 	}
 
 	AppConfig = cfg

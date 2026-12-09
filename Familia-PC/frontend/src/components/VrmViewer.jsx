@@ -1,6 +1,7 @@
 import VrmScene from './VrmScene';
 import PngTuberScene from './PngTuberScene';
 import SettingsOverlay from './SettingsOverlay';
+import OnboardingWizard from './onboarding/OnboardingWizard';
 import ChangingOverlay from './viewer/ChangingOverlay';
 import SubtitleOverlay from './viewer/SubtitleOverlay';
 import ChatHistoryModal from './viewer/ChatHistoryModal';
@@ -77,6 +78,12 @@ export default function VrmViewer() {
         wakeWordEnabled={logic.wakeWordEnabled}
         setWakeWordEnabled={logic.setWakeWordEnabled}
         isGhostMode={logic.isGhostMode}
+        onConfigSaved={logic.handleConfigSaved}
+        onOpenOnboarding={logic.handleOpenOnboarding}
+      />
+      <OnboardingWizard
+        isOpen={logic.isOnboardingOpen}
+        onClose={() => logic.setIsOnboardingOpen(false)}
         onConfigSaved={logic.handleConfigSaved}
       />
       {logic.avatarMode === '3d' && logic.activeModelBlobUrl && (

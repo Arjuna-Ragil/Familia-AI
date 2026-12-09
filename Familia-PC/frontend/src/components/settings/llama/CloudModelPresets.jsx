@@ -37,11 +37,12 @@ const PROVIDER_PRESETS = [
 export default function CloudModelPresets({
   models = [],
   activeModelId = '',
+  defaultOpen = false,
   onSelectCloudModel,
   onAddCloudModel,
   onDeleteCloudModel
 }) {
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(defaultOpen);
   const [selectedProvider, setSelectedProvider] = useState('Groq');
   const [endpointUrl, setEndpointUrl] = useState(PROVIDER_PRESETS[0].url);
   const [apiKey, setApiKey] = useState('');

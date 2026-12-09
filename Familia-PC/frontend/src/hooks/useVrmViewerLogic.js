@@ -37,6 +37,7 @@ export function useVrmViewerLogic() {
   const [loadingState, setLoadingState] = useState('entering');
   const [isGhostMode, setIsGhostMode] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
 
   const [avatarMode, setAvatarMode] = useState(() => {
     const saved = localStorage.getItem('familia_avatar_mode');
@@ -127,12 +128,20 @@ export function useVrmViewerLogic() {
               localStorage.setItem('familia_tts_sid', String(cfg.ttsSid));
             }
           }
+          if (cfg && cfg.onboardingCompleted === false) {
+            setIsOnboardingOpen(true);
+          }
         }
       } catch (err) {
         console.warn('[useVrmViewerLogic] Failed to load initial persona config:', err);
       }
     };
     loadInitialPersona();
+  }, []);
+
+  const handleOpenOnboarding = useCallback(() => {
+    setIsSettingsOpen(false);
+    setIsOnboardingOpen(true);
   }, []);
 
   const handleConfigSaved = (newConfig) => {
@@ -532,6 +541,9 @@ export function useVrmViewerLogic() {
     isGhostMode,
     isSettingsOpen,
     setIsSettingsOpen,
+    isOnboardingOpen,
+    setIsOnboardingOpen,
+    handleOpenOnboarding,
     avatarMode,
     handleAvatarModeChange,
     idleBrightness,

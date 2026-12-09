@@ -10,6 +10,14 @@ type EngineInstallOption struct {
 	AssetURLs   []string `json:"assetUrls,omitempty"`
 }
 
+type EngineSetupInfo struct {
+	Mode        string                `json:"mode"`                  // "download" or "manual"
+	ReleasesURL string                `json:"releasesUrl,omitempty"` // Upstream GitHub releases page for manual mode
+	Hint        string                `json:"hint,omitempty"`        // Short summary or OS/arch note
+	Steps       []string              `json:"steps,omitempty"`       // Bullet-point instructions for manual setup
+	Options     []EngineInstallOption `json:"options,omitempty"`     // Downloadable packages when mode == "download"
+}
+
 type EngineDownloadProgress struct {
 	Engine   string `json:"engine"`   // "llama", "whisper", "piper"
 	OptionID string `json:"optionId"`

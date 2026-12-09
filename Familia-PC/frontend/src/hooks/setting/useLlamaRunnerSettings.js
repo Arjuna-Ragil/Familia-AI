@@ -320,31 +320,14 @@ export function useLlamaRunnerSettings({ isOpen, onServerRunning, onModelChange,
     };
   }, []);
 
-  const fetchLlamaOptions = useCallback(
-    () => window.go?.handlers?.LlmRunnerHandler?.GetLlamaEngineOptions(),
-    []
-  );
-  const downloadLlamaEngine = useCallback(
-    (optionId) => window.go?.handlers?.LlmRunnerHandler?.DownloadLlamaEngine(optionId),
+  const fetchLlamaSetup = useCallback(
+    () => window.go?.handlers?.LlmRunnerHandler?.GetLlamaEngineSetup(),
     []
   );
   const llamaEngineInstaller = useEngineInstaller({
     engineName: 'llama',
     isOpen,
-    fetchOptionsFn: fetchLlamaOptions,
-    downloadFn: downloadLlamaEngine,
-    onInstalled: (cfg) => {
-      if (cfg) {
-        setLlamaConfig(cfg);
-        setLlamaDetected(true);
-        setLlamaPathError('');
-        if (cfg.llamaPath && onPathSync) onPathSync(cfg.llamaPath);
-        if (cfg.activeModel && onModelChange) onModelChange(cfg.activeModel);
-        setLlamaActionMsg('llama.cpp engine installed!');
-        setTimeout(() => setLlamaActionMsg(''), 4000);
-      }
-    },
-    onError: (msg) => setLlamaActionMsg('Engine download failed: ' + msg)
+    fetchSetupFn: fetchLlamaSetup
   });
 
   return {

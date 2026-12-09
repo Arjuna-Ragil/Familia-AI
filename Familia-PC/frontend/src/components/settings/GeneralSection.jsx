@@ -1,4 +1,4 @@
-import { Power, Camera, Sparkles, AlertTriangle, FolderOpen, RotateCcw, Ghost, Brain, Play } from 'lucide-react';
+import { Power, Camera, Sparkles, AlertTriangle, FolderOpen, RotateCcw, Ghost, Brain, Play, Compass } from 'lucide-react';
 
 const PROACTIVE_INTERVAL_OPTIONS = [5, 10, 15, 30, 45, 60];
 
@@ -19,7 +19,8 @@ export default function GeneralSection({
   memoryStatus = {},
   onUpdateMemorySettings,
   onOpenMemoryFolder,
-  onDistillMemoryNow
+  onDistillMemoryNow,
+  onOpenOnboarding
 }) {
   const {
     pendingSessions = 0,
@@ -230,6 +231,24 @@ export default function GeneralSection({
           </div>
         </div>
       )}
+
+      <div className="pt-2 border-t border-gray-100 flex items-center justify-between gap-3">
+        <div>
+          <div className="font-medium text-gray-800 flex items-center gap-1.5">
+            <Compass size={15} className="text-gray-600" />
+            <span>Setup Wizard</span>
+          </div>
+          <div className="text-xs text-gray-500">Re-run initial persona, AI brain, and voice setup</div>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenOnboarding}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 active:scale-95 transition-all cursor-pointer shrink-0"
+        >
+          <Compass size={13} />
+          <span>Run Wizard</span>
+        </button>
+      </div>
 
       <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
         <div>

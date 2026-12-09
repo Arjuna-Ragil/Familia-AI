@@ -28,7 +28,7 @@ jobs:
           - id: 'linux-amd64'
             os: 'ubuntu-22.04'
             archive_ext: 'tar.gz'
-            build_whisper: true
+            build_whisper: false
           - id: 'macos-arm64'
             os: 'macos-latest'
             archive_ext: 'tar.gz'
@@ -46,13 +46,13 @@ jobs:
         if: matrix.target.id == 'linux-amd64'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build patchelf libvulkan-dev glslc
+          sudo apt-get install -y build-essential cmake ninja-build patchelf
 
       - name: Prepare Output Directory
         shell: bash
         run: mkdir -p dist
 
-      # ---- whisper.cpp (Linux CPU & Vulkan + macOS arm64/amd64; Windows uses upstream releases) ----
+      # ---- whisper.cpp (macOS arm64/amd64 only; Windows & Linux use upstream releases) ----
       - name: Clone whisper.cpp
         if: matrix.target.build_whisper
         uses: actions/checkout@v7
@@ -60,25 +60,6 @@ jobs:
           repository: ggml-org/whisper.cpp
           ref: ${{ inputs.whisper_ref || 'master' }}
           path: whisper.cpp
-
-      - name: Build whisper-server (Linux CPU & Vulkan)
-        if: matrix.target.id == 'linux-amd64'
-        shell: bash
-        run: |
-          cd whisper.cpp
-          cmake -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_SERVER=ON -DBUILD_SHARED_LIBS=OFF
-          cmake --build build-cpu --target whisper-server -j
-          mkdir -p pkg-cpu
-          cp build-cpu/bin/whisper-server LICENSE pkg-cpu/
-          chmod +x pkg-cpu/whisper-server
-          tar -C pkg-cpu -czf ../dist/whisper-linux-amd64-cpu.tar.gz .
-
-          cmake -B build-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_SERVER=ON -DBUILD_SHARED_LIBS=OFF -DGGML_VULKAN=ON
-          cmake --build build-vulkan --target whisper-server -j
-          mkdir -p pkg-vulkan
-          cp build-vulkan/bin/whisper-server LICENSE pkg-vulkan/
-          chmod +x pkg-vulkan/whisper-server
-          tar -C pkg-vulkan -czf ../dist/whisper-linux-amd64-vulkan.tar.gz .
 
       - name: Build whisper-server (macOS)
         if: startsWith(matrix.target.id, 'macos-')
@@ -108,10 +89,14 @@ jobs:
         if: matrix.target.id == 'windows-amd64'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           cd piper1-gpl/libpiper
-          cmake -B build -G "Visual Studio 17 2022" -A x64
+          cmake -B build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release -j
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --install build --prefix ./install --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item ../LICENSE.md ./install/LICENSE.md -ErrorAction SilentlyContinue
           Copy-Item ../COPYING ./install/COPYING -ErrorAction SilentlyContinue
           "Built from https://github.com/OHF-Voice/piper1-gpl (GPL-3.0)" | Out-File -Encoding utf8 ./install/SOURCE.txt

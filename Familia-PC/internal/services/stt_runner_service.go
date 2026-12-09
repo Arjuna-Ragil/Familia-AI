@@ -671,24 +671,12 @@ func (s *SttRunnerService) emitStatus() {
 	}
 }
 
-// GetWhisperEngineOptions returns available whisper.cpp binary packages for the current OS/arch.
-func (s *SttRunnerService) GetWhisperEngineOptions() ([]dto.EngineInstallOption, error) {
-	var releasePtr *githubReleasePayload
-	if runtime.GOOS == "windows" {
-		release, err := fetchGitHubLatestRelease(s.httpClient, whisperReleasesAPIURL)
-		if err != nil {
-			return nil, fmt.Errorf("failed fetching whisper.cpp releases: %w", err)
-		}
-		releasePtr = &release
-	}
-	options := matchWhisperOptions(releasePtr, runtime.GOOS, runtime.GOARCH)
-	if len(options) == 0 {
-		return nil, fmt.Errorf("no prebuilt whisper.cpp binaries found for %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	return options, nil
+// GetWhisperEngineSetup returns OS-specific setup info: in-app download on macOS, upstream release guide on Windows/Linux.
+func (s *SttRunnerService) GetWhisperEngineSetup() dto.EngineSetupInfo {
+	return buildWhisperEngineSetup(runtime.GOOS, runtime.GOARCH)
 }
 
-// DownloadWhisperEngine downloads, extracts, and activates the chosen whisper.cpp engine package.
+// DownloadWhisperEngine downloads, extracts, and activates the prebuilt whisper.cpp engine package (macOS).
 func (s *SttRunnerService) DownloadWhisperEngine(optionID string) (dto.SttRunnerConfig, error) {
 	s.mu.Lock()
 	if s.downloading {
@@ -711,11 +699,11 @@ func (s *SttRunnerService) DownloadWhisperEngine(optionID string) (dto.SttRunner
 		s.emitStatus()
 	}()
 
-	options, err := s.GetWhisperEngineOptions()
-	if err != nil {
-		return dto.SttRunnerConfig{}, err
+	setup := s.GetWhisperEngineSetup()
+	if setup.Mode != "download" || len(setup.Options) == 0 {
+		return dto.SttRunnerConfig{}, fmt.Errorf("in-app whisper.cpp download is only used on macOS; use the upstream releases page for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	selected, ok := findEngineOptionByID(options, optionID)
+	selected, ok := findEngineOptionByID(setup.Options, optionID)
 	if !ok {
 		return dto.SttRunnerConfig{}, fmt.Errorf("unknown whisper.cpp engine option %q", optionID)
 	}
