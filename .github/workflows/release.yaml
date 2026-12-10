@@ -65,15 +65,15 @@ jobs:
       - name: Build Wails App (Windows)
         if: runner.os == 'Windows'
         run: |
-          wails3 build
+          wails3 package
           cd bin
-          mv Familia-PC-amd64-installer.exe Familia-PC-windows-amd64-installer.exe
+          mv Familia-amd64-installer.exe Familia-PC-windows-amd64-installer.exe
           mv Familia-PC.exe Familia-PC-windows-amd64-portable.exe
 
       - name: Build Wails App (MacOS)
         if: runner.os == 'macOS'
-        run: | 
-          wails3 build
+        run: |
+          wails3 task darwin:package:universal
           cd bin
           hdiutil create -volname "Familia-PC" -srcfolder Familia-PC.app -ov -format UDZO Familia-PC-macOS-universal.dmg
           rm -rf Familia-PC.app
@@ -91,6 +91,6 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            Familia-PC/build/bin/*
+            Familia-PC/bin/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
