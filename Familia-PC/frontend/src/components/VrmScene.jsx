@@ -116,7 +116,9 @@ export default function VrmScene({
     let nextIdleAnimTime = Math.random() * 5 + 5;
 
     // Desktop Mate roaming, dragging & vertical gravity state
+    let disposed = false;
     let isWalking = false;
+    let isEntering = false;
     let walkTargetX = -1.2;
     let walkWaitTimer = 8 + Math.random() * 10;
     let walkFadeWeight = 0;
@@ -186,6 +188,7 @@ export default function VrmScene({
       isFalling = false;
       fallVelocityY = 0;
       isWalking = false;
+      isEntering = false;
       if (walkAction) {
         walkAction.stop();
       }
@@ -243,26 +246,68 @@ export default function VrmScene({
     loader.load(
       modelUrl,
       (gltf) => {
+        if (disposed) return;
         const vrm = gltf.userData.vrm;
         VRMUtils.combineSkeletons(gltf.scene);
-
-        // Start neatly on the bottom-right side of the desktop (-X is screen-right).
-        const { maxRightX } = getHorizontalBounds();
-        vrm.scene.position.set(maxRightX * 0.65, 0, 0);
-        vrm.scene.rotation.y = Math.PI;
-        scene.add(vrm.scene);
-        currentVrm = vrm;
 
         if (vrm.lookAt) {
           vrm.lookAt.target = lookAtTarget;
         }
 
-        if (onModelLoadRef.current) onModelLoadRef.current();
+        const hips = vrm.humanoid?.getNormalizedBoneNode('hips');
+        if (hips) {
+          currentVrmRestHipsPos = hips.position.clone();
+          currentVrmRestHipsQuat = hips.quaternion.clone();
+        }
 
         const idleUrls = [
           idleAnimUrl1, idleAnimUrl2, idleAnimUrl3, idleAnimUrl4,
           idleAnimUrl5, idleAnimUrl6, idleAnimUrl7, idleAnimUrl8, idleAnimUrl9
         ];
+
+        const revealCharacter = () => {
+          if (disposed) return;
+          const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.abs(camera.position.z);
+          const halfWidth = halfHeight * camera.aspect;
+          const { maxLeftX, maxRightX } = getHorizontalBounds();
+
+          // 0.01% Easter Egg: drop from the sky!
+          if (fallAction && Math.random() < 0.0001) {
+            const dropX = maxRightX + Math.random() * (maxLeftX - maxRightX);
+            vrm.scene.position.set(dropX, halfHeight * 2 + 0.3, 0);
+            vrm.scene.rotation.y = Math.PI;
+            isFalling = true;
+            fallVelocityY = 0;
+            fallFadeWeight = 1.0;
+            fallAction.reset().play();
+            mixer.update(0);
+            vrm.update(0);
+          } else {
+            const fromLeft = Math.random() < 0.5;
+            const startX = fromLeft ? halfWidth + 0.85 : -halfWidth - 0.85;
+            const targetX = fromLeft ? maxLeftX * 0.72 : maxRightX * 0.65;
+
+            if (walkAction) {
+              vrm.scene.position.set(startX, 0, 0);
+              const dir = Math.sign(targetX - startX);
+              vrm.scene.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+              isWalking = true;
+              isEntering = true;
+              walkTargetX = targetX;
+              walkFadeWeight = 1.0;
+              walkAction.reset().play();
+              mixer.update(0);
+              vrm.update(0);
+            } else {
+              vrm.scene.position.set(targetX, 0, 0);
+              vrm.scene.rotation.y = Math.PI;
+            }
+          }
+
+          scene.add(vrm.scene);
+          currentVrm = vrm;
+          if (onModelLoadRef.current) onModelLoadRef.current();
+        };
 
         Promise.all([
           Promise.all(idleUrls.map((url) => loadMixamoAnimation(url, vrm))),
@@ -270,6 +315,7 @@ export default function VrmScene({
           loadMixamoAnimation(fallingIdleAnimUrl, vrm).catch(() => null)
         ])
           .then(([idleClips, walkClip, fallClip]) => {
+            if (disposed) return;
             mixer = new THREE.AnimationMixer(vrm.scene);
             idleActions = idleClips.map((clip) => mixer.clipAction(clip));
             if (walkClip) {
@@ -280,13 +326,17 @@ export default function VrmScene({
               fallAction = mixer.clipAction(fallClip);
               fallAction.setLoop(THREE.LoopRepeat);
             }
+            revealCharacter();
           })
-          .catch((err) => console.error('Error loading FBX animations:', err));
+          .catch((err) => {
+            console.error('Error loading FBX animations:', err);
+            revealCharacter();
+          });
       },
       undefined,
       (error) => {
         console.error('Error loading VRM:', error);
-        if (onModelLoadRef.current) onModelLoadRef.current();
+        if (!disposed && onModelLoadRef.current) onModelLoadRef.current();
       }
     );
 
@@ -391,8 +441,8 @@ export default function VrmScene({
           }
         }
 
-        // Autonomous Desktop Mate roaming when idle and not being dragged/falling/talking
-        if (walkAction && !isBusy && !isAirborne && fallFadeWeight === 0) {
+        // Autonomous Desktop Mate roaming (and walk-in entrance) when not dragged/falling
+        if (walkAction && (isEntering || !isBusy) && !isAirborne && fallFadeWeight === 0) {
           if (!isWalking) {
             walkWaitTimer -= deltaTime;
             if (walkWaitTimer <= 0 && !isPlayingIdleAnim) {
@@ -407,10 +457,12 @@ export default function VrmScene({
             }
           } else {
             const dx = walkTargetX - currentVrm.scene.position.x;
-            const step = 0.55 * deltaTime;
+            const walkSpeed = isEntering ? 0.85 : 0.55;
+            const step = walkSpeed * deltaTime;
             if (Math.abs(dx) <= step) {
               currentVrm.scene.position.x = walkTargetX;
               isWalking = false;
+              isEntering = false;
               walkWaitTimer = 10 + Math.random() * 14;
             } else {
               const dir = Math.sign(dx);
@@ -421,6 +473,7 @@ export default function VrmScene({
           }
         } else if (isWalking) {
           isWalking = false;
+          isEntering = false;
           walkWaitTimer = 6 + Math.random() * 8;
         }
 
@@ -582,6 +635,7 @@ export default function VrmScene({
     resizeObserver.observe(container);
 
     return () => {
+      disposed = true;
       if (registerHitTestRef.current) registerHitTestRef.current(null);
       window.removeEventListener('mousemove', onMouseMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);

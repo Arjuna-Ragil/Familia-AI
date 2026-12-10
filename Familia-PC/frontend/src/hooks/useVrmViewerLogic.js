@@ -34,16 +34,15 @@ export function useVrmViewerLogic() {
   const { isLooking } = useAutonomousWebcam();
   const [showChatLog, setShowChatLog] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
-  const [loadingState, setLoadingState] = useState('entering');
-  const [isGhostMode, setIsGhostMode] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
-  const [showTextInput, setShowTextInput] = useState(false);
-
   const [avatarMode, setAvatarMode] = useState(() => {
     const saved = localStorage.getItem('familia_avatar_mode');
     return saved === '2d' ? '2d' : '3d';
   });
+  const [loadingState, setLoadingState] = useState(() => (avatarMode === '2d' ? 'entering' : 'hidden'));
+  const [isGhostMode, setIsGhostMode] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [showTextInput, setShowTextInput] = useState(false);
 
   const [idleBrightness, setIdleBrightness] = useState(() => {
     const saved = parseFloat(localStorage.getItem('familia_pngtuber_dim'));
@@ -355,8 +354,6 @@ export function useVrmViewerLogic() {
           localStorage.setItem('familia_selected_model', list[newIndex].fileName || list[newIndex].name);
           lastLoadedModelRef.current = null;
           setModels(list);
-          setLoadingState('entering');
-          setTimeout(() => setLoadingState('loading'), 50);
           setCurrentModelIndex(newIndex);
         }
       }
@@ -469,10 +466,14 @@ export function useVrmViewerLogic() {
         const nextMode = prefs.avatarMode === '2d' ? '2d' : '3d';
         setAvatarMode((prev) => {
           if (prev !== nextMode) {
-            if (nextMode === '3d') lastLoadedModelRef.current = null;
-            else lastLoadedImageRef.current = null;
-            setLoadingState('entering');
-            setTimeout(() => setLoadingState('loading'), 50);
+            if (nextMode === '3d') {
+              lastLoadedModelRef.current = null;
+              setLoadingState('hidden');
+            } else {
+              lastLoadedImageRef.current = null;
+              setLoadingState('entering');
+              setTimeout(() => setLoadingState('loading'), 50);
+            }
           }
           return nextMode;
         });
@@ -490,8 +491,6 @@ export function useVrmViewerLogic() {
         setModels((prev) => {
           const idx = prev.findIndex((m) => m.fileName === prefs.selectedModel || m.name === prefs.selectedModel);
           if (idx >= 0) {
-            setLoadingState('entering');
-            setTimeout(() => setLoadingState('loading'), 50);
             setCurrentModelIndex(idx);
           }
           return prev;
@@ -527,6 +526,10 @@ export function useVrmViewerLogic() {
   useWakeWord(activeWakeWord, handleWakeWord, wakeWordSensitivity, wakeWordEnabled);
 
   useEffect(() => {
+    if (avatarMode !== '2d') {
+      setLoadingState('hidden');
+      return;
+    }
     const timer = setTimeout(() => {
       setLoadingState('loading');
     }, 50);
@@ -539,11 +542,12 @@ export function useVrmViewerLogic() {
     localStorage.setItem('familia_avatar_mode', normalized);
     if (normalized === '3d') {
       lastLoadedModelRef.current = null;
+      setLoadingState('hidden');
     } else {
       lastLoadedImageRef.current = null;
+      setLoadingState('entering');
+      setTimeout(() => setLoadingState('loading'), 50);
     }
-    setLoadingState('entering');
-    setTimeout(() => setLoadingState('loading'), 50);
     setAvatarMode(normalized);
   };
 
@@ -557,10 +561,6 @@ export function useVrmViewerLogic() {
     if (index === currentModelIndex || !models[index]) return;
     const model = models[index];
     localStorage.setItem('familia_selected_model', model.fileName || model.name);
-    setLoadingState('entering');
-    setTimeout(() => {
-      setLoadingState('loading');
-    }, 50);
     setCurrentModelIndex(index);
   };
 
@@ -577,12 +577,7 @@ export function useVrmViewerLogic() {
   };
 
   const handleModelLoad = useCallback(() => {
-    setTimeout(() => {
-      setLoadingState('exiting');
-      setTimeout(() => {
-        setLoadingState('hidden');
-      }, 700);
-    }, 2000);
+    setLoadingState('hidden');
   }, []);
 
   const handleImageLoad = useCallback(() => {

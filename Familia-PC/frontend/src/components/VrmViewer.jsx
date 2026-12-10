@@ -72,7 +72,9 @@ export default function VrmViewer() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-transparent select-none">
-      <ChangingOverlay loadingState={logic.loadingState} />
+      {logic.avatarMode === '2d' && (
+        <ChangingOverlay loadingState={logic.loadingState} />
+      )}
       <SubtitleOverlay
         displayedText={logic.state.displayedText}
         isLoading={logic.state.isLoading}
