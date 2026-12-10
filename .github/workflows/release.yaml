@@ -76,7 +76,7 @@ jobs:
           wails3 task darwin:package:universal
           cd bin
           hdiutil create -volname "Familia-PC" -srcfolder Familia-PC.app -ov -format UDZO Familia-PC-macOS-universal.dmg
-          rm -rf Familia-PC.app
+          rm -rf Familia-PC.app Familia-PC .wails-provider-checked
 
       - name: Build Wails App (Linux)
         if: runner.os == 'Linux'
@@ -91,6 +91,8 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            Familia-PC/bin/*
+            Familia-PC/bin/*.exe
+            Familia-PC/bin/*.dmg
+            Familia-PC/bin/*.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
