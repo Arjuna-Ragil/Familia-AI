@@ -66,7 +66,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           wails3 build
-          cd build/bin
+          cd bin
           mv Familia-PC-amd64-installer.exe Familia-PC-windows-amd64-installer.exe
           mv Familia-PC.exe Familia-PC-windows-amd64-portable.exe
 
@@ -74,7 +74,7 @@ jobs:
         if: runner.os == 'macOS'
         run: | 
           wails3 build
-          cd build/bin
+          cd bin
           hdiutil create -volname "Familia-PC" -srcfolder Familia-PC.app -ov -format UDZO Familia-PC-macOS-universal.dmg
           rm -rf Familia-PC.app
 
@@ -82,7 +82,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           wails3 build
-          cd build/bin
+          cd bin
           chmod +x Familia-PC
           tar -czvf Familia-PC-Linux-amd64.tar.gz Familia-PC
           rm Familia-PC
