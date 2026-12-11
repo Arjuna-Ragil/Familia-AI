@@ -21,6 +21,14 @@ function mapBackendAssets(backendList) {
   }));
 }
 
+const WAKE_WORD_PRESETS = [
+  'Yes?',
+  'What is it?',
+  'Hmm?',
+  "I'm listening.",
+  'Need something?'
+];
+
 function guessImageMime(fileName = '') {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.webp')) return 'image/webp';
@@ -445,6 +453,7 @@ export function useVrmViewerLogic() {
     });
 
     const cancelConfig = onWailsEvent('config_updated', (cfg) => {
+      actions.clearAudioCache?.();
       if (cfg) handleConfigSaved(cfg);
     });
 
@@ -462,6 +471,7 @@ export function useVrmViewerLogic() {
   useEffect(() => {
     const cancelPrefs = onWailsEvent('viewer_prefs_updated', (prefs) => {
       if (!prefs) return;
+      actions.clearAudioCache?.();
       if (prefs.avatarMode) {
         const nextMode = prefs.avatarMode === '2d' ? '2d' : '3d';
         setAvatarMode((prev) => {
@@ -518,8 +528,26 @@ export function useVrmViewerLogic() {
     };
   }, [loadAvailableModels, loadAvailableImages]);
 
-  const handleWakeWord = () => {
-    actions.startRecording();
+  const wakeHandlingRef = useRef(false);
+
+  const handleWakeWord = async () => {
+    if (wakeHandlingRef.current) return;
+    if (state.isRecording || state.isSpeaking || state.isLoading) return;
+    wakeHandlingRef.current = true;
+    try {
+      if (state.ttsEnabled && actions.playAudio) {
+        const phrase = WAKE_WORD_PRESETS[Math.floor(Math.random() * WAKE_WORD_PRESETS.length)];
+        actions.startTyping?.(phrase);
+        const res = await actions.playAudio(phrase, { waitForEnd: true, cache: true });
+        if (res?.interrupted) {
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      await actions.startRecording();
+    } finally {
+      wakeHandlingRef.current = false;
+    }
   };
 
   const activeWakeWord = (wakeWord.trim() || characterName.trim().split(/\s+/)[0] || 'familia').toLowerCase();

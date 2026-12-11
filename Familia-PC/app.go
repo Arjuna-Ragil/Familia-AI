@@ -24,6 +24,7 @@ type LifeCycleService struct {
 	llmRunnerService *services.LlmRunnerService
 	stateTracker     *sense.StateTracker
 	proactiveService *services.ProactiveService
+	timerService     *services.TimerService
 	memoryService    *services.MemoryService
 	sttRunnerService *services.SttRunnerService
 }
@@ -35,6 +36,7 @@ type LifeCycleDeps struct {
 	SttRunnerService *services.SttRunnerService
 	StateTracker     *sense.StateTracker
 	ProactiveService *services.ProactiveService
+	TimerService     *services.TimerService
 	MemoryService    *services.MemoryService
 }
 
@@ -47,6 +49,7 @@ func NewLifeCycleService(app *application.App, deps LifeCycleDeps) *LifeCycleSer
 		sttRunnerService: deps.SttRunnerService,
 		stateTracker:     deps.StateTracker,
 		proactiveService: deps.ProactiveService,
+		timerService:     deps.TimerService,
 		memoryService:    deps.MemoryService,
 	}
 }
@@ -72,6 +75,10 @@ func (s *LifeCycleService) ServiceStartup(ctx context.Context, _ application.Ser
 
 	if s.proactiveService != nil {
 		s.proactiveService.Start(ctx)
+	}
+
+	if s.timerService != nil {
+		s.timerService.Start(ctx)
 	}
 
 	if s.memoryService != nil {

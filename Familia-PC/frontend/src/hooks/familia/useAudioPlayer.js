@@ -9,6 +9,20 @@ export function useAudioPlayer() {
   const analyserRef = useRef(null);
   const audioSourceRef = useRef(null);
   const playbackSeqRef = useRef(0);
+  const bufferCacheRef = useRef(new Map());
+  const pendingEndResolveRef = useRef(null);
+
+  const settlePendingPlayback = (result) => {
+    const resolve = pendingEndResolveRef.current;
+    if (resolve) {
+      pendingEndResolveRef.current = null;
+      resolve(result);
+    }
+  };
+
+  const clearAudioCache = () => {
+    bufferCacheRef.current.clear();
+  };
 
   const ensureAudioContext = () => {
     if (!audioCtxRef.current) {
@@ -22,36 +36,51 @@ export function useAudioPlayer() {
     }
   };
 
-  const playAudio = async (text) => {
+  const playAudio = async (text, options = {}) => {
+    const { waitForEnd = false, cache = false } = options;
     ensureAudioContext();
-    if (!audioCtxRef.current) return;
+    if (!audioCtxRef.current) {
+      return { completed: false, interrupted: false };
+    }
+
+    settlePendingPlayback({ completed: false, interrupted: true });
     const seq = ++playbackSeqRef.current;
+
     try {
       setIsSpeaking(true);
       const savedSid = localStorage.getItem('familia_tts_sid');
-      const sid = savedSid !== null ? parseInt(savedSid, 10) : 0;
-
-      let base64Audio = null;
-      if (window.go?.handlers?.TtsHandler?.GenerateAudio) {
-        base64Audio = await window.go.handlers.TtsHandler.GenerateAudio(text, isNaN(sid) ? 0 : sid);
-      }
-
-      if (seq !== playbackSeqRef.current) {
-        return;
-      }
-
-      if (!base64Audio) {
-        console.error("[useAudioPlayer] No audio returned from backend");
-        setIsSpeaking(false);
-        return;
-      }
+      const parsedSid = savedSid !== null ? parseInt(savedSid, 10) : 0;
+      const sid = isNaN(parsedSid) ? 0 : parsedSid;
+      const cacheKey = `${sid}:${text}`;
 
       const audioCtx = audioCtxRef.current;
       const analyser = analyserRef.current;
-      const buffer = await audioCtx.decodeAudioData(decodeBase64ToArrayBuffer(base64Audio));
+      let buffer = cache ? bufferCacheRef.current.get(cacheKey) : null;
+
+      if (!buffer) {
+        let base64Audio = null;
+        if (window.go?.handlers?.TtsHandler?.GenerateAudio) {
+          base64Audio = await window.go.handlers.TtsHandler.GenerateAudio(text, sid);
+        }
+
+        if (seq !== playbackSeqRef.current) {
+          return { completed: false, interrupted: true };
+        }
+
+        if (!base64Audio) {
+          console.error("[useAudioPlayer] No audio returned from backend");
+          setIsSpeaking(false);
+          return { completed: false, interrupted: false };
+        }
+
+        buffer = await audioCtx.decodeAudioData(decodeBase64ToArrayBuffer(base64Audio));
+        if (cache) {
+          bufferCacheRef.current.set(cacheKey, buffer);
+        }
+      }
 
       if (seq !== playbackSeqRef.current) {
-        return;
+        return { completed: false, interrupted: true };
       }
 
       if (audioSourceRef.current) {
@@ -72,25 +101,42 @@ export function useAudioPlayer() {
       source.connect(gainNode);
       gainNode.connect(analyser);
 
+      const endPromise = waitForEnd
+        ? new Promise((resolve) => {
+            pendingEndResolveRef.current = resolve;
+          })
+        : null;
+
       source.onended = () => {
         if (audioSourceRef.current === source) {
           audioSourceRef.current = null;
           setIsSpeaking(false);
         }
+        if (seq === playbackSeqRef.current) {
+          settlePendingPlayback({ completed: true, interrupted: false });
+        }
       };
 
       audioSourceRef.current = source;
       source.start();
+
+      if (endPromise) {
+        return await endPromise;
+      }
+      return { completed: true, interrupted: false };
     } catch (e) {
       if (seq === playbackSeqRef.current) {
         console.error("[useAudioPlayer] Audio generation failed:", e);
         setIsSpeaking(false);
+        settlePendingPlayback({ completed: false, interrupted: false });
       }
+      return { completed: false, interrupted: seq !== playbackSeqRef.current };
     }
   };
 
   const stopAudio = () => {
     playbackSeqRef.current += 1;
+    settlePendingPlayback({ completed: false, interrupted: true });
     if (audioSourceRef.current) {
       try {
         audioSourceRef.current.stop();
@@ -111,6 +157,7 @@ export function useAudioPlayer() {
     setTtsEnabled,
     playAudio,
     stopAudio,
+    clearAudioCache,
     ensureAudioContext,
     analyserRef,
     audioCtxRef

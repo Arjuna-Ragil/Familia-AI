@@ -24,3 +24,4 @@ frontend/dist
 frontend/node_modules
 Familia.exe
 p2p_peers.json
+.gradle

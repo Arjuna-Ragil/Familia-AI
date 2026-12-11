@@ -164,10 +164,21 @@ export default function SettingsOverlay({
   });
 
   const scrollContainerRef = useRef(null);
+  const scrollSaveTimerRef = useRef(null);
 
   const handleScroll = (e) => {
-    sessionStorage.setItem(`familia_settings_scroll_${activeTab}`, String(e.currentTarget.scrollTop));
+    const top = String(e.currentTarget.scrollTop);
+    if (scrollSaveTimerRef.current) clearTimeout(scrollSaveTimerRef.current);
+    scrollSaveTimerRef.current = setTimeout(() => {
+      sessionStorage.setItem(`familia_settings_scroll_${activeTab}`, top);
+    }, 150);
   };
+
+  useEffect(() => {
+    return () => {
+      if (scrollSaveTimerRef.current) clearTimeout(scrollSaveTimerRef.current);
+    };
+  }, []);
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
@@ -208,7 +219,7 @@ export default function SettingsOverlay({
       <div
         className={`w-full h-full ${
           standaloneWindow ? '' : 'max-w-xl'
-        } bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-gray-200/80 flex flex-col overflow-hidden text-gray-800 animate-in fade-in zoom-in-95 duration-200`}
+        } bg-white rounded-2xl shadow-2xl border border-gray-200/80 flex flex-col overflow-hidden text-gray-800 animate-in fade-in zoom-in-95 duration-200`}
       >
 
         {/* Header */}
@@ -265,7 +276,8 @@ export default function SettingsOverlay({
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto p-4 space-y-4 text-sm"
+          style={{ transform: 'translateZ(0)', willChange: 'scroll-position' }}
+          className="flex-1 overflow-y-auto p-4 space-y-4 text-sm overscroll-contain"
         >
           {activeTab === 'general' && (
             <GeneralSection

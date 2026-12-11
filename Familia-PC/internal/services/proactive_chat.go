@@ -2,10 +2,13 @@ package services
 
 import (
 	"Familia/internal/dto"
+	"Familia/internal/helpers/timers"
 	"Familia/internal/sense"
+	"context"
 	"fmt"
 	"log"
 	"strings"
+	"time"
 )
 
 // All function only for proactive mode chat, normal chat function is in chat.go
@@ -153,4 +156,92 @@ You are running a quiet proactive check-in. You are NOT replying to a user promp
 		return "", false, nil
 	}
 	return SanitizeSpokenReply(rawReply), true, nil
+}
+
+// EvaluateTimerNotification asks the LLM to announce expired or missed timers in character,
+// falling back to a concise English alert if the LLM is unavailable or times out.
+func (s *ChatService) EvaluateTimerNotification(due []timers.Timer, isMissed bool, now time.Time) string {
+	if len(due) == 0 {
+		return ""
+	}
+
+	fallback := formatTimerFallbackEnglish(due, isMissed, now)
+	cfg := s.getConfig()
+	if cfg == nil {
+		return fallback
+	}
+
+	_, activeModel, _ := cfg.GetActiveLlmEndpoint()
+	if strings.TrimSpace(activeModel) == "" {
+		return fallback
+	}
+
+	var details strings.Builder
+	if isMissed {
+		details.WriteString("[TIMER NOTIFICATION - MISSED WHILE APP WAS CLOSED]\n")
+	} else {
+		details.WriteString("[TIMER NOTIFICATION - DUE NOW]\n")
+	}
+	for _, t := range due {
+		if isMissed {
+			ago := timers.FormatDurationHuman(now.Sub(t.TargetAt))
+			fmt.Fprintf(&details, "- Label: %q | Finished %s ago (target was %s)\n",
+				t.Label, ago, t.TargetAt.Format("15:04"))
+		} else {
+			dur := timers.FormatDurationHuman(t.TargetAt.Sub(t.StartedAt))
+			fmt.Fprintf(&details, "- Label: %q | Duration: %s\n", t.Label, dur)
+		}
+	}
+	details.WriteString("\nWrite a natural, brief spoken reminder (under 200 characters, no emojis or markdown) telling the user about this.")
+
+	systemPrompt := cfg.BuildSystemPrompt() + "\n--- TIMER ALERT INSTRUCTIONS ---\nDeliver the user's timer/reminder naturally in your persona. Output ONLY the spoken line (under 200 characters, no emojis, no asterisks or markdown)."
+	messages := []dto.Message{
+		{Role: "system", Content: systemPrompt},
+	}
+	if recent := s.GetRecentHistory(); len(recent) > 0 {
+		messages = append(messages, recent...)
+	}
+	messages = append(messages, dto.Message{
+		Role:    "user",
+		Content: details.String(),
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+
+	rawReply, _, err := s.runToolLoopWithContext(ctx, dto.LLMRequest{
+		Model:    activeModel,
+		Messages: messages,
+	}, 1, false)
+	if err != nil {
+		log.Printf("[Timer] LLM phrasing failed, using English fallback: %v", err)
+		return fallback
+	}
+
+	cleaned := SanitizeSpokenReply(rawReply)
+	if strings.TrimSpace(cleaned) == "" {
+		return fallback
+	}
+	return cleaned
+}
+
+func formatTimerFallbackEnglish(due []timers.Timer, isMissed bool, now time.Time) string {
+	if len(due) == 1 {
+		t := due[0]
+		if isMissed {
+			ago := timers.FormatDurationHuman(now.Sub(t.TargetAt))
+			return fmt.Sprintf("Welcome back! Your timer for %q finished %s ago while the app was closed.", t.Label, ago)
+		}
+		return fmt.Sprintf("Hey! Your timer for %q is up!", t.Label)
+	}
+
+	labels := make([]string, 0, len(due))
+	for _, t := range due {
+		labels = append(labels, fmt.Sprintf("%q", t.Label))
+	}
+	joined := strings.Join(labels, ", ")
+	if isMissed {
+		return fmt.Sprintf("Welcome back! These timers finished while the app was closed: %s.", joined)
+	}
+	return fmt.Sprintf("Hey! These timers are up: %s.", joined)
 }

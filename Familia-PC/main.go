@@ -82,6 +82,8 @@ func main() {
 	proactiveHandler.SetProactiveService(proactiveService)
 	settingsHandler.SetProactiveService(proactiveService)
 
+	timerService := services.NewTimerService(chatService)
+
 	ttsService, err := services.NewTtsService(cfg)
 	if err != nil {
 		println("Failed to initialize TTS Service:", err.Error())
@@ -179,6 +181,7 @@ func main() {
 		SttRunnerService: sttRunnerService,
 		StateTracker:     stateTracker,
 		ProactiveService: proactiveService,
+		TimerService:     timerService,
 		MemoryService:    memoryService,
 	})))
 

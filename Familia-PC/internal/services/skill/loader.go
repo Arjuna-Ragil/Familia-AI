@@ -4,6 +4,7 @@ import (
 	"Familia/internal"
 	"Familia/internal/helpers"
 	internalSkills "Familia/internal/skills"
+	_ "Familia/internal/skills/daily-assistant"
 	_ "Familia/internal/skills/document-creation"
 	_ "Familia/internal/skills/familia-network"
 	_ "Familia/internal/skills/memory-management"
