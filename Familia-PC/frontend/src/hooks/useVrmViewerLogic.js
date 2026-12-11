@@ -34,17 +34,37 @@ const INTERACTION_PRESETS = {
     'Hehe, that feels nice.',
     "Hey, my hair's gonna get messy.",
     'Hmm~ thank you.',
-    "You're spoiling me again."
+    "You're spoiling me again.",
+    'That actually feels pretty soothing.',
+    'Keep going, I do not mind at all.',
+    'Aw, are you trying to cheer me up?',
+    'Careful, or I might get sleepy.',
+    'Hehe, you really like doing that, huh?',
+    'Okay, okay, I appreciate the headpat.'
   ],
   head_tap: [
     'Hmm? Need something?',
     'Hey! Watch the head!',
-    'Yes?'
+    'Yes?',
+    'Ow, hey! What was that tap for?',
+    'Did you want my attention?',
+    'Boop! Right back at you.',
+    'Careful, my head is not a button!',
+    'Whoa, gentle please!',
+    'Are you checking if I am awake?',
+    'Wait, what did I do?'
   ],
   poke: [
     "Don't poke me like that!",
     'Hey! That tickles!',
-    'What was that for?'
+    'What was that for?',
+    'Whoa, stop poking me!',
+    'Are you bored or something?',
+    'Hey! Personal space, please!',
+    'If you keep poking, I am gonna complain.',
+    'Quit it! Use the chat if you want to talk.',
+    'Ack! You startled me!',
+    'Haha, okay, you got my attention.'
   ]
 };
 

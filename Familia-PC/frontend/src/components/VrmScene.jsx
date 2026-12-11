@@ -246,6 +246,12 @@ export default function VrmScene({
           return;
         }
         pendingDrag = false;
+        // Head is reserved for headpats (both hover-rub and click-rub); only body drags.
+        if (pointerDownZone === 'head') {
+          rubLastX = normX;
+          rubWindowStart = performance.now();
+          return;
+        }
         isDragging = true;
         isFalling = false;
         fallVelocityY = 0;
