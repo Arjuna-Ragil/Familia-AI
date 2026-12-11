@@ -57,7 +57,7 @@ export default function ChatHistoryModal({
           : 'absolute top-12 left-1/2 -translate-x-1/2 bottom-36 w-7/8 max-w-md z-30 pointer-events-auto flex'
       }
     >
-      <div className="w-full h-full bg-white/95 backdrop-blur-md border border-gray-200/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-gray-800">
+      <div className="w-full h-full bg-white border border-gray-200/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-gray-800">
         <div
           style={{ '--wails-draggable': 'drag' }}
           className="px-4 py-3 bg-gray-100/90 border-b border-gray-200 font-bold text-gray-800 flex justify-between items-center text-sm shrink-0 cursor-grab active:cursor-grabbing select-none"
@@ -84,7 +84,8 @@ export default function ChatHistoryModal({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto p-4 flex flex-col gap-3"
+        style={{ transform: 'translateZ(0)', willChange: 'scroll-position' }}
+        className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 overscroll-contain"
       >
         {chatHistory.length === 0 ? (
           <div className="text-gray-400 text-xs italic text-center py-6">No messages yet.</div>

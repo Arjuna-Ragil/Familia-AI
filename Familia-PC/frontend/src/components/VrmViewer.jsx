@@ -72,7 +72,9 @@ export default function VrmViewer() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-transparent select-none">
-      <ChangingOverlay loadingState={logic.loadingState} />
+      {logic.avatarMode === '2d' && (
+        <ChangingOverlay loadingState={logic.loadingState} />
+      )}
       <SubtitleOverlay
         displayedText={logic.state.displayedText}
         isLoading={logic.state.isLoading}
@@ -115,6 +117,7 @@ export default function VrmViewer() {
           isSpeaking={logic.state.isSpeaking}
           isLoading={logic.state.isLoading}
           onModelLoad={logic.handleModelLoad}
+          onInteraction={logic.handleCompanionInteraction}
           registerHitTest={(fn) => {
             raycastHitTestRef.current = fn;
           }}

@@ -21,6 +21,53 @@ function mapBackendAssets(backendList) {
   }));
 }
 
+const WAKE_WORD_PRESETS = [
+  'Yes?',
+  'What is it?',
+  'Hmm?',
+  "I'm listening.",
+  'Need something?'
+];
+
+const INTERACTION_PRESETS = {
+  headpat: [
+    'Hehe, that feels nice.',
+    "Hey, my hair's gonna get messy.",
+    'Hmm~ thank you.',
+    "You're spoiling me again.",
+    'That actually feels pretty soothing.',
+    'Keep going, I do not mind at all.',
+    'Aw, are you trying to cheer me up?',
+    'Careful, or I might get sleepy.',
+    'Hehe, you really like doing that, huh?',
+    'Okay, okay, I appreciate the headpat.'
+  ],
+  head_tap: [
+    'Hmm? Need something?',
+    'Hey! Watch the head!',
+    'Yes?',
+    'Ow, hey! What was that tap for?',
+    'Did you want my attention?',
+    'Boop! Right back at you.',
+    'Careful, my head is not a button!',
+    'Whoa, gentle please!',
+    'Are you checking if I am awake?',
+    'Wait, what did I do?'
+  ],
+  poke: [
+    "Don't poke me like that!",
+    'Hey! That tickles!',
+    'What was that for?',
+    'Whoa, stop poking me!',
+    'Are you bored or something?',
+    'Hey! Personal space, please!',
+    'If you keep poking, I am gonna complain.',
+    'Quit it! Use the chat if you want to talk.',
+    'Ack! You startled me!',
+    'Haha, okay, you got my attention.'
+  ]
+};
+
 function guessImageMime(fileName = '') {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.webp')) return 'image/webp';
@@ -34,16 +81,15 @@ export function useVrmViewerLogic() {
   const { isLooking } = useAutonomousWebcam();
   const [showChatLog, setShowChatLog] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
-  const [loadingState, setLoadingState] = useState('entering');
-  const [isGhostMode, setIsGhostMode] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
-  const [showTextInput, setShowTextInput] = useState(false);
-
   const [avatarMode, setAvatarMode] = useState(() => {
     const saved = localStorage.getItem('familia_avatar_mode');
     return saved === '2d' ? '2d' : '3d';
   });
+  const [loadingState, setLoadingState] = useState(() => (avatarMode === '2d' ? 'entering' : 'hidden'));
+  const [isGhostMode, setIsGhostMode] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [showTextInput, setShowTextInput] = useState(false);
 
   const [idleBrightness, setIdleBrightness] = useState(() => {
     const saved = parseFloat(localStorage.getItem('familia_pngtuber_dim'));
@@ -355,8 +401,6 @@ export function useVrmViewerLogic() {
           localStorage.setItem('familia_selected_model', list[newIndex].fileName || list[newIndex].name);
           lastLoadedModelRef.current = null;
           setModels(list);
-          setLoadingState('entering');
-          setTimeout(() => setLoadingState('loading'), 50);
           setCurrentModelIndex(newIndex);
         }
       }
@@ -448,6 +492,7 @@ export function useVrmViewerLogic() {
     });
 
     const cancelConfig = onWailsEvent('config_updated', (cfg) => {
+      actions.clearAudioCache?.();
       if (cfg) handleConfigSaved(cfg);
     });
 
@@ -465,14 +510,19 @@ export function useVrmViewerLogic() {
   useEffect(() => {
     const cancelPrefs = onWailsEvent('viewer_prefs_updated', (prefs) => {
       if (!prefs) return;
+      actions.clearAudioCache?.();
       if (prefs.avatarMode) {
         const nextMode = prefs.avatarMode === '2d' ? '2d' : '3d';
         setAvatarMode((prev) => {
           if (prev !== nextMode) {
-            if (nextMode === '3d') lastLoadedModelRef.current = null;
-            else lastLoadedImageRef.current = null;
-            setLoadingState('entering');
-            setTimeout(() => setLoadingState('loading'), 50);
+            if (nextMode === '3d') {
+              lastLoadedModelRef.current = null;
+              setLoadingState('hidden');
+            } else {
+              lastLoadedImageRef.current = null;
+              setLoadingState('entering');
+              setTimeout(() => setLoadingState('loading'), 50);
+            }
           }
           return nextMode;
         });
@@ -490,8 +540,6 @@ export function useVrmViewerLogic() {
         setModels((prev) => {
           const idx = prev.findIndex((m) => m.fileName === prefs.selectedModel || m.name === prefs.selectedModel);
           if (idx >= 0) {
-            setLoadingState('entering');
-            setTimeout(() => setLoadingState('loading'), 50);
             setCurrentModelIndex(idx);
           }
           return prev;
@@ -519,14 +567,36 @@ export function useVrmViewerLogic() {
     };
   }, [loadAvailableModels, loadAvailableImages]);
 
-  const handleWakeWord = () => {
-    actions.startRecording();
+  const wakeHandlingRef = useRef(false);
+
+  const handleWakeWord = async () => {
+    if (wakeHandlingRef.current) return;
+    if (state.isRecording || state.isSpeaking || state.isLoading) return;
+    wakeHandlingRef.current = true;
+    try {
+      if (state.ttsEnabled && actions.playAudio) {
+        const phrase = WAKE_WORD_PRESETS[Math.floor(Math.random() * WAKE_WORD_PRESETS.length)];
+        actions.startTyping?.(phrase);
+        const res = await actions.playAudio(phrase, { waitForEnd: true, cache: true });
+        if (res?.interrupted) {
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      await actions.startRecording();
+    } finally {
+      wakeHandlingRef.current = false;
+    }
   };
 
   const activeWakeWord = (wakeWord.trim() || characterName.trim().split(/\s+/)[0] || 'familia').toLowerCase();
   useWakeWord(activeWakeWord, handleWakeWord, wakeWordSensitivity, wakeWordEnabled);
 
   useEffect(() => {
+    if (avatarMode !== '2d') {
+      setLoadingState('hidden');
+      return;
+    }
     const timer = setTimeout(() => {
       setLoadingState('loading');
     }, 50);
@@ -539,11 +609,12 @@ export function useVrmViewerLogic() {
     localStorage.setItem('familia_avatar_mode', normalized);
     if (normalized === '3d') {
       lastLoadedModelRef.current = null;
+      setLoadingState('hidden');
     } else {
       lastLoadedImageRef.current = null;
+      setLoadingState('entering');
+      setTimeout(() => setLoadingState('loading'), 50);
     }
-    setLoadingState('entering');
-    setTimeout(() => setLoadingState('loading'), 50);
     setAvatarMode(normalized);
   };
 
@@ -557,10 +628,6 @@ export function useVrmViewerLogic() {
     if (index === currentModelIndex || !models[index]) return;
     const model = models[index];
     localStorage.setItem('familia_selected_model', model.fileName || model.name);
-    setLoadingState('entering');
-    setTimeout(() => {
-      setLoadingState('loading');
-    }, 50);
     setCurrentModelIndex(index);
   };
 
@@ -577,12 +644,7 @@ export function useVrmViewerLogic() {
   };
 
   const handleModelLoad = useCallback(() => {
-    setTimeout(() => {
-      setLoadingState('exiting');
-      setTimeout(() => {
-        setLoadingState('hidden');
-      }, 700);
-    }, 2000);
+    setLoadingState('hidden');
   }, []);
 
   const handleImageLoad = useCallback(() => {
@@ -593,6 +655,24 @@ export function useVrmViewerLogic() {
       }, 500);
     }, 250);
   }, []);
+
+  const lastInteractionSpeechRef = useRef(0);
+
+  const handleCompanionInteraction = useCallback((type) => {
+    const pool = INTERACTION_PRESETS[type];
+    if (!pool || pool.length === 0) return;
+
+    const now = Date.now();
+    if (now - lastInteractionSpeechRef.current < 5000) return;
+    if (state.isRecording || state.isSpeaking || state.isLoading) return;
+
+    lastInteractionSpeechRef.current = now;
+    const phrase = pool[Math.floor(Math.random() * pool.length)];
+    actions.startTyping?.(phrase);
+    if (state.ttsEnabled && actions.playAudio) {
+      actions.playAudio(phrase, { cache: true }).catch(() => {});
+    }
+  }, [state.isRecording, state.isSpeaking, state.isLoading, state.ttsEnabled, actions]);
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -665,6 +745,7 @@ export function useVrmViewerLogic() {
     handleDeleteImage,
     handleImageChange,
     handleImageLoad,
+    handleCompanionInteraction,
     handleFileChange,
     isLooking
   };

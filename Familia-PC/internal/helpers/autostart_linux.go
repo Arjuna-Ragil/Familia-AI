@@ -50,7 +50,7 @@ func SetAutoStart(enable bool) error {
 	entry := fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=Familia
-Exec=%q
+Exec="%s"
 X-GNOME-Autostart-enabled=true
 `, exePath)
 	return os.WriteFile(p, []byte(entry), 0644)

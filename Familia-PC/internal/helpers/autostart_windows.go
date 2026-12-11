@@ -39,7 +39,7 @@ func SetAutoStart(enable bool) error {
 		}
 		defer k.Close()
 
-		return k.SetStringValue(runRegistryKey, fmt.Sprintf("%q", exePath))
+		return k.SetStringValue(runRegistryKey, `"`+exePath+`"`)
 	}
 
 	k, err := registry.OpenKey(registry.CURRENT_USER, runRegistryPath, registry.SET_VALUE)

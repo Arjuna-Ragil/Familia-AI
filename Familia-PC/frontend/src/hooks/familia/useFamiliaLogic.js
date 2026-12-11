@@ -227,13 +227,18 @@ export function useFamiliaLogic() {
       if (!msg || typeof msg !== 'string') return;
 
       const deps = proactiveDepsRef.current;
-      if (deps.isLoading || deps.isRecording || deps.isSpeaking || deps.isTyping || deps.hasDraft) {
+      const isForced = Boolean(data?.force);
+      const isBusy = deps.isLoading || deps.isRecording || deps.isSpeaking || deps.isTyping;
+
+      if (!isForced && (isBusy || deps.hasDraft)) {
         return;
       }
 
       activeTurnRef.current += 1;
       const assistantMsgId = `proactive-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      activeAssistantMsgIdRef.current = assistantMsgId;
+      if (!isBusy) {
+        activeAssistantMsgIdRef.current = assistantMsgId;
+      }
 
       setChatHistory(prev => [...prev, {
         id: assistantMsgId,
@@ -241,6 +246,10 @@ export function useFamiliaLogic() {
         content: msg,
         timestamp: data?.timestamp || Date.now()
       }]);
+
+      if (isBusy) {
+        return;
+      }
 
       if (deps.audio?.ttsEnabled) {
         deps.audio.playAudio(msg).catch(() => {});
@@ -322,6 +331,9 @@ export function useFamiliaLogic() {
       sendMessage,
       stopGeneration,
       playAudio: audio.playAudio,
+      clearAudioCache: audio.clearAudioCache,
+      startTyping: typewriter.startTyping,
+      clearText: typewriter.clearText,
       startRecording: recorder.startRecording,
       stopRecording: recorder.stopRecording,
       toggleRecording: recorder.toggleRecording,
