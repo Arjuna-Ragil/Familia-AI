@@ -117,6 +117,7 @@ export default function VrmViewer() {
           isSpeaking={logic.state.isSpeaking}
           isLoading={logic.state.isLoading}
           onModelLoad={logic.handleModelLoad}
+          onInteraction={logic.handleCompanionInteraction}
           registerHitTest={(fn) => {
             raycastHitTestRef.current = fn;
           }}

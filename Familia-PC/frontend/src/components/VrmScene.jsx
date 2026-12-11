@@ -28,17 +28,20 @@ export default function VrmScene({
   isSpeaking = false,
   isLoading = false,
   onModelLoad,
+  onInteraction,
   registerHitTest
 }) {
   const containerRef = useRef(null);
   const onModelLoadRef = useRef(onModelLoad);
   const onLookStatusChangeRef = useRef(onLookStatusChange);
+  const onInteractionRef = useRef(onInteraction);
   const registerHitTestRef = useRef(registerHitTest);
   const busyStateRef = useRef({ isSpeaking, isLoading });
 
   useEffect(() => {
     onModelLoadRef.current = onModelLoad;
     onLookStatusChangeRef.current = onLookStatusChange;
+    onInteractionRef.current = onInteraction;
     registerHitTestRef.current = registerHitTest;
   });
 
@@ -115,7 +118,7 @@ export default function VrmScene({
     let isPlayingIdleAnim = false;
     let nextIdleAnimTime = Math.random() * 5 + 5;
 
-    // Desktop Mate roaming, dragging & vertical gravity state
+    // Desktop Mate roaming, dragging, headpat/poke & vertical gravity state
     let disposed = false;
     let isWalking = false;
     let isEntering = false;
@@ -123,6 +126,25 @@ export default function VrmScene({
     let walkWaitTimer = 8 + Math.random() * 10;
     let walkFadeWeight = 0;
     let isDragging = false;
+    let pendingDrag = false;
+    let pointerDownX = 0;
+    let pointerDownY = 0;
+    let pointerDownTime = 0;
+    let pointerDownZone = 'body';
+    let headpatTimer = 0;
+    let headpatTilt = 0;
+    let pokeTimer = 0;
+    let pokeZone = 'body';
+    let exprHappy = 0;
+    let exprSurprised = 0;
+    let rubLastX = null;
+    let rubDir = 0;
+    let rubReversals = 0;
+    let rubWindowStart = 0;
+    let lastHeadpatEmit = 0;
+    const headWorldPos = new THREE.Vector3();
+    const headTiltQuat = new THREE.Quaternion();
+    const headTiltEuler = new THREE.Euler();
     let isFalling = false;
     let fallVelocityY = 0;
     let fallFadeWeight = 0;
@@ -173,6 +195,17 @@ export default function VrmScene({
       registerHitTestRef.current(checkBoundingBoxHit);
     }
 
+    const isRayOverHead = (normX, normY) => {
+      if (!currentVrm || !currentVrm.scene.visible) return false;
+      const headNode = currentVrm.humanoid?.getNormalizedBoneNode('head');
+      if (!headNode) return false;
+      headNode.getWorldPosition(headWorldPos);
+      headWorldPos.y += 0.1;
+      rayPointer.set(normX * 2 - 1, -(normY * 2 - 1));
+      raycaster.setFromCamera(rayPointer, camera);
+      return raycaster.ray.distanceToPoint(headWorldPos) <= 0.22;
+    };
+
     const onPointerDown = (e) => {
       if (e.button !== 0 || !currentVrm) return;
       const normX = e.clientX / window.innerWidth;
@@ -184,43 +217,115 @@ export default function VrmScene({
       const meshHits = raycaster.intersectObject(currentVrm.scene, true);
       if (meshHits.length === 0) return;
 
-      isDragging = true;
-      isFalling = false;
-      fallVelocityY = 0;
-      isWalking = false;
-      isEntering = false;
-      if (walkAction) {
-        walkAction.stop();
+      pointerDownZone = 'body';
+      const headNode = currentVrm.humanoid?.getNormalizedBoneNode('head');
+      if (headNode) {
+        headNode.getWorldPosition(headWorldPos);
+        if (meshHits[0].point.y >= headWorldPos.y - 0.04) {
+          pointerDownZone = 'head';
+        }
       }
-      walkFadeWeight = 0;
-      if (currentIdleAction) {
-        currentIdleAction.stop();
-        currentIdleAction = null;
-        isPlayingIdleAnim = false;
-      }
+
+      pendingDrag = true;
+      pointerDownX = e.clientX;
+      pointerDownY = e.clientY;
+      pointerDownTime = performance.now();
 
       if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
         dragOffset.copy(currentVrm.scene.position).sub(dragHitPoint);
       }
-      container.style.cursor = 'grabbing';
     };
 
     const onPointerMoveDrag = (e) => {
-      if (!isDragging || !currentVrm) return;
+      if (!currentVrm) return;
       const normX = e.clientX / window.innerWidth;
       const normY = e.clientY / window.innerHeight;
-      rayPointer.set(normX * 2 - 1, -(normY * 2 - 1));
-      raycaster.setFromCamera(rayPointer, camera);
-      if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
-        const { maxLeftX, maxRightX } = getHorizontalBounds();
-        const { minY, maxTopY } = getVerticalBounds();
-        const nextX = THREE.MathUtils.clamp(dragHitPoint.x + dragOffset.x, maxRightX, maxLeftX);
-        const nextY = THREE.MathUtils.clamp(dragHitPoint.y + dragOffset.y, minY, maxTopY);
-        currentVrm.scene.position.set(nextX, nextY, 0);
+
+      if (pendingDrag && !isDragging) {
+        if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) <= 6) {
+          return;
+        }
+        pendingDrag = false;
+        isDragging = true;
+        isFalling = false;
+        fallVelocityY = 0;
+        isWalking = false;
+        isEntering = false;
+        headpatTimer = 0;
+        pokeTimer = 0;
+        if (walkAction) {
+          walkAction.stop();
+        }
+        walkFadeWeight = 0;
+        if (currentIdleAction) {
+          currentIdleAction.stop();
+          currentIdleAction = null;
+          isPlayingIdleAnim = false;
+        }
+        container.style.cursor = 'grabbing';
+      }
+
+      if (isDragging) {
+        rayPointer.set(normX * 2 - 1, -(normY * 2 - 1));
+        raycaster.setFromCamera(rayPointer, camera);
+        if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
+          const { maxLeftX, maxRightX } = getHorizontalBounds();
+          const { minY, maxTopY } = getVerticalBounds();
+          const nextX = THREE.MathUtils.clamp(dragHitPoint.x + dragOffset.x, maxRightX, maxLeftX);
+          const nextY = THREE.MathUtils.clamp(dragHitPoint.y + dragOffset.y, minY, maxTopY);
+          currentVrm.scene.position.set(nextX, nextY, 0);
+        }
+        return;
+      }
+
+      // Hover-rub headpat detector (no click required)
+      if (!pendingDrag && !isFalling && isRayOverHead(normX, normY)) {
+        const now = performance.now();
+        if (rubLastX === null) {
+          rubLastX = normX;
+          rubWindowStart = now;
+          return;
+        }
+        const dx = normX - rubLastX;
+        if (Math.abs(dx) >= 0.008) {
+          const dir = Math.sign(dx);
+          if (rubDir !== 0 && dir !== rubDir) {
+            if (now - rubWindowStart > 1400) {
+              rubReversals = 1;
+              rubWindowStart = now;
+            } else {
+              rubReversals += 1;
+            }
+          }
+          rubDir = dir;
+          rubLastX = normX;
+          if (rubReversals >= 3) {
+            headpatTimer = 1.4;
+            headpatTilt = THREE.MathUtils.clamp(-dx * 12, -0.18, 0.18);
+            if (now - lastHeadpatEmit > 5000) {
+              lastHeadpatEmit = now;
+              onInteractionRef.current?.('headpat');
+            }
+          }
+        }
+      } else {
+        rubLastX = null;
+        rubDir = 0;
+        rubReversals = 0;
       }
     };
 
     const onPointerUp = () => {
+      if (pendingDrag && !isDragging) {
+        pendingDrag = false;
+        if (performance.now() - pointerDownTime < 280) {
+          pokeTimer = 1.6;
+          pokeZone = pointerDownZone;
+          onInteractionRef.current?.(pointerDownZone === 'head' ? 'head_tap' : 'poke');
+        }
+        return;
+      }
+      pendingDrag = false;
       if (!isDragging) return;
       isDragging = false;
       container.style.cursor = '';
@@ -384,6 +489,8 @@ export default function VrmScene({
         lookAtTarget.position.copy(currentLookPos);
 
         const procTargets = {
+          head: new THREE.Quaternion(),
+          neck: new THREE.Quaternion(),
           chest: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(time * 2.0) * 0.02, 0, 0)),
           spine: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(time * 1.5) * 0.01, Math.sin(time * 0.8) * 0.01, 0)),
           leftUpperArm: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, -0.2, -1.4 - Math.sin(time * 1.5) * 0.01)),
@@ -580,12 +687,33 @@ export default function VrmScene({
           if (chestNode) chestNode.quaternion.slerp(procTargets.chest, fallFadeWeight * 0.65);
         }
 
+        if (headpatTimer > 0) headpatTimer = Math.max(0, headpatTimer - deltaTime);
+        if (pokeTimer > 0) pokeTimer = Math.max(0, pokeTimer - deltaTime);
+
+        let targetHappy = 0;
+        let targetSurprised = 0;
+        if (headpatTimer > 0 || (pokeTimer > 0 && pokeZone === 'head')) {
+          targetHappy = 0.85;
+        } else if (pokeTimer > 0 && pokeZone === 'body') {
+          if (pokeTimer > 0.9) {
+            targetSurprised = 0.85;
+          } else {
+            targetHappy = 0.45;
+          }
+        }
+
+        const exprStep = Math.min(1, deltaTime * 8);
+        exprHappy = THREE.MathUtils.lerp(exprHappy, targetHappy, exprStep);
+        exprSurprised = THREE.MathUtils.lerp(exprSurprised, targetSurprised, exprStep);
+        currentVrm.expressionManager?.setValue('happy', exprHappy);
+        currentVrm.expressionManager?.setValue('surprised', exprSurprised);
+
         const blinkPhase = time % 4;
         let blinkValue = 0;
         if (blinkPhase < 0.15) {
           blinkValue = Math.sin((blinkPhase / 0.15) * Math.PI);
         }
-        currentVrm.expressionManager?.setValue('blink', blinkValue);
+        currentVrm.expressionManager?.setValue('blink', blinkValue * Math.max(0, 1 - exprHappy * 1.3));
 
         if (analyserRef?.current) {
           const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
@@ -606,6 +734,12 @@ export default function VrmScene({
         const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
         if (head && mixerQuats['head']) {
           head.quaternion.slerpQuaternions(mixerQuats['head'], head.quaternion, procW);
+        }
+        if (head && headpatTimer > 0) {
+          const tiltWeight = Math.min(1, headpatTimer);
+          headTiltEuler.set(0.05 * tiltWeight, 0, (Math.sin(time * 6) * 0.05 + headpatTilt * 0.35) * tiltWeight);
+          headTiltQuat.setFromEuler(headTiltEuler);
+          head.quaternion.multiply(headTiltQuat);
         }
 
         const neck = currentVrm.humanoid?.getNormalizedBoneNode('neck');

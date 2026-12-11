@@ -29,6 +29,25 @@ const WAKE_WORD_PRESETS = [
   'Need something?'
 ];
 
+const INTERACTION_PRESETS = {
+  headpat: [
+    'Hehe, that feels nice.',
+    "Hey, my hair's gonna get messy.",
+    'Hmm~ thank you.',
+    "You're spoiling me again."
+  ],
+  head_tap: [
+    'Hmm? Need something?',
+    'Hey! Watch the head!',
+    'Yes?'
+  ],
+  poke: [
+    "Don't poke me like that!",
+    'Hey! That tickles!',
+    'What was that for?'
+  ]
+};
+
 function guessImageMime(fileName = '') {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.webp')) return 'image/webp';
@@ -617,6 +636,24 @@ export function useVrmViewerLogic() {
     }, 250);
   }, []);
 
+  const lastInteractionSpeechRef = useRef(0);
+
+  const handleCompanionInteraction = useCallback((type) => {
+    const pool = INTERACTION_PRESETS[type];
+    if (!pool || pool.length === 0) return;
+
+    const now = Date.now();
+    if (now - lastInteractionSpeechRef.current < 5000) return;
+    if (state.isRecording || state.isSpeaking || state.isLoading) return;
+
+    lastInteractionSpeechRef.current = now;
+    const phrase = pool[Math.floor(Math.random() * pool.length)];
+    actions.startTyping?.(phrase);
+    if (state.ttsEnabled && actions.playAudio) {
+      actions.playAudio(phrase, { cache: true }).catch(() => {});
+    }
+  }, [state.isRecording, state.isSpeaking, state.isLoading, state.ttsEnabled, actions]);
+
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -688,6 +725,7 @@ export function useVrmViewerLogic() {
     handleDeleteImage,
     handleImageChange,
     handleImageLoad,
+    handleCompanionInteraction,
     handleFileChange,
     isLooking
   };

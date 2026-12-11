@@ -20,8 +20,14 @@ Timers and reminders are persisted locally in `Documents/Familia/timers.json` an
 - `list_timers` — list all active timers/reminders with their ID, label, start time, target time, elapsed time, and remaining time.
 - `cancel_timer` — cancel an active timer by `query` (timer ID, label keyword, or `"all"`).
 
+### Media & Volume Control
+- `media_control` — controls active OS media playback (Spotify, YouTube/browsers, VLC, etc.) or system volume via OS media keys.
+  - `action` (required string): `"play_pause"`, `"next"`, `"previous"`, `"stop"`, `"volume_up"`, `"volume_down"`, or `"mute"`.
+  - `steps` (optional integer, `1`–`10`, default `3`): step count for `volume_up` / `volume_down`.
+
 ## Operational Rules
 1. When the user asks about current weather, temperature, or whether it will rain later without naming a city, call `get_weather` with `location: ""`. When they specify a city, pass it in `location`.
 2. When the user asks to set a timer or reminder (e.g. "10 minutes for noodles" or "remind me at 21:00"), call `set_timer` immediately.
 3. When the user asks how much time is left on a timer, call `list_timers` first to read the exact remaining duration.
 4. When the user asks to stop or delete a timer, call `cancel_timer` with the timer ID or label.
+5. When the user asks to pause/play/skip music or adjust/mute volume, call `media_control` with the matching `action`.
