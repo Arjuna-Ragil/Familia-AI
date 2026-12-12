@@ -166,6 +166,10 @@ func (s *ChatService) EvaluateTimerNotification(due []timers.Timer, isMissed boo
 	}
 
 	fallback := formatTimerFallbackEnglish(due, isMissed, now)
+	if s.IsChatBusy() {
+		log.Println("[Timer] Chat is busy, using English fallback without competing for LLM slot")
+		return fallback
+	}
 	cfg := s.getConfig()
 	if cfg == nil {
 		return fallback

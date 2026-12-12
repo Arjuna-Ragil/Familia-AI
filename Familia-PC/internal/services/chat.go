@@ -213,6 +213,13 @@ func (s *ChatService) finishActiveRequest(seq uint64) {
 	}
 }
 
+// IsChatBusy reports whether a user FetchLLM request is currently in flight.
+func (s *ChatService) IsChatBusy() bool {
+	s.activeMu.Lock()
+	defer s.activeMu.Unlock()
+	return s.activeCancel != nil
+}
+
 // CancelCurrentRequest cancels any in-flight FetchLLM HTTP call or tool loop immediately.
 func (s *ChatService) CancelCurrentRequest() {
 	s.activeMu.Lock()
@@ -292,6 +299,75 @@ func loadBaseTools() []dto.Tool {
 	return tools
 }
 
+func normalizeCatalogTargetName(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	trimmed = strings.ReplaceAll(trimmed, "\\", "/")
+	if idx := strings.LastIndex(trimmed, "/"); idx >= 0 {
+		trimmed = trimmed[idx+1:]
+	}
+	return strings.TrimSuffix(strings.TrimSpace(trimmed), ".go")
+}
+
+func extractCatalogToolName(toolCall dto.ToolCall) string {
+	if toolCall.Function.Name != "call_tool" {
+		return toolCall.Function.Name
+	}
+	var top map[string]json.RawMessage
+	if strings.TrimSpace(toolCall.Function.Arguments) != "" {
+		_ = json.Unmarshal([]byte(toolCall.Function.Arguments), &top)
+	}
+	for _, key := range []string{"name", "tool", "tool_name", "function_name"} {
+		if raw, ok := top[key]; ok {
+			var s string
+			if json.Unmarshal(raw, &s) == nil && strings.TrimSpace(s) != "" {
+				return normalizeCatalogTargetName(s)
+			}
+		}
+	}
+	if rawArgs, ok := top["arguments"]; ok {
+		var nested map[string]json.RawMessage
+		if json.Unmarshal(rawArgs, &nested) == nil {
+			for _, key := range []string{"name", "tool", "tool_name", "function_name"} {
+				if raw, ok := nested[key]; ok {
+					var s string
+					if json.Unmarshal(raw, &s) == nil && strings.TrimSpace(s) != "" {
+						return normalizeCatalogTargetName(s)
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func splitVisionPayload(result string) (sopText string, imagePayload string) {
+	const pngMagic = "iVBORw0KGgo"
+	idx := strings.Index(result, pngMagic)
+	if idx < 0 {
+		return "", result
+	}
+	rest := result[idx:]
+	end := strings.IndexAny(rest, " \t\r\n")
+	if end < 0 {
+		return strings.TrimSpace(result[:idx]), rest
+	}
+	img := rest[:end]
+	before := strings.TrimSpace(result[:idx])
+	after := strings.TrimSpace(rest[end:])
+	switch {
+	case before != "" && after != "":
+		sopText = before + "\n\n" + after
+	case before != "":
+		sopText = before
+	default:
+		sopText = after
+	}
+	return sopText, img
+}
+
 func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result string) []dto.Message {
 	toolMessage := dto.Message{
 		Role:       "tool",
@@ -299,8 +375,15 @@ func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result stri
 		ToolCallID: toolCall.ID,
 	}
 
-	isVisionTool := toolCall.Function.Name == "take_screenshot" || toolCall.Function.Name == "capture_webcam"
-	isImageResult := isVisionTool && len(result) > 100 && !strings.HasPrefix(result, "Error") && !strings.HasPrefix(result, "Webcam vision is currently disabled")
+	targetName := extractCatalogToolName(toolCall)
+	sopPrefix, imageData := splitVisionPayload(result)
+	hasPngPayload := strings.HasPrefix(imageData, "iVBORw0KGgo") && len(imageData) > 500
+	isVisionTool := targetName == "take_screenshot" ||
+		targetName == "inspect_screen_grid" ||
+		targetName == "capture_webcam" ||
+		hasPngPayload
+
+	isImageResult := isVisionTool && len(imageData) > 100 && !strings.HasPrefix(imageData, "Error") && !strings.HasPrefix(imageData, "Webcam vision is currently disabled")
 
 	if !isImageResult {
 		return append(messages, toolMessage)
@@ -309,21 +392,31 @@ func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result stri
 	toolLabel := "Screenshot"
 	textPrompt := "Here is the screenshot of the display."
 	mimePrefix := "data:image/png;base64,"
-	if toolCall.Function.Name == "capture_webcam" {
+	if targetName == "capture_webcam" {
 		toolLabel = "Webcam photo"
 		textPrompt = "Here is what was captured from the webcam."
 		mimePrefix = "data:image/jpeg;base64,"
+	} else if targetName == "inspect_screen_grid" {
+		toolLabel = "Grid screenshot"
+		textPrompt = "Here is the screen with the 0-100 X/Y coordinate reference grid. Read the coordinates from this image and call point_at_screen."
 	}
 
-	toolMessage.Content = fmt.Sprintf("%s captured successfully.", toolLabel)
+	if sopPrefix != "" {
+		toolMessage.Content = sopPrefix + "\n\n" + fmt.Sprintf("%s captured successfully.", toolLabel)
+	} else {
+		toolMessage.Content = fmt.Sprintf("%s captured successfully.", toolLabel)
+	}
 	messages = append(messages, toolMessage)
 
 	for i, msg := range messages {
 		if msg.Role == "user" {
 			if multiContent, ok := msg.Content.([]dto.MultimodalContent); ok {
 				for j, item := range multiContent {
-					if item.Type == "image_url" && len(item.ImageURL.URL) > 100 {
-						multiContent[j].ImageURL.URL = "data:image/jpeg;base64,[PREVIOUS_IMAGE_REMOVED]"
+					if item.Type == "image_url" && item.ImageURL != nil && len(item.ImageURL.URL) > 100 {
+						multiContent[j] = dto.MultimodalContent{
+							Type: "text",
+							Text: "[Previous image omitted]",
+						}
 					}
 				}
 				messages[i].Content = multiContent
@@ -331,9 +424,9 @@ func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result stri
 		}
 	}
 
-	finalURL := result
-	if !strings.HasPrefix(result, "data:") {
-		finalURL = mimePrefix + result
+	finalURL := imageData
+	if !strings.HasPrefix(imageData, "data:") {
+		finalURL = mimePrefix + imageData
 	}
 
 	imageMessage := dto.Message{
@@ -466,6 +559,7 @@ func (s *ChatService) runToolLoopWithContext(ctx context.Context, payload dto.LL
 	}
 	var totalUsage *dto.LLMUsage
 	sentSkills := make(map[string]bool)
+	gridInspectedThisTurn := false
 	nudgesUsed := 0
 	for step := 1; step <= maxSteps; step++ {
 		if err := ctx.Err(); err != nil {
@@ -499,38 +593,60 @@ func (s *ChatService) runToolLoopWithContext(ctx context.Context, payload dto.LL
 				if err := ctx.Err(); err != nil {
 					return "", totalUsage, err
 				}
+				effectiveCall := toolCall
+				targetName := extractCatalogToolName(toolCall)
+				autoRedirectedToGrid := false
+				if targetName == "inspect_screen_grid" {
+					gridInspectedThisTurn = true
+				} else if targetName == "point_at_screen" && !gridInspectedThisTurn {
+					// Enforce grid inspection before pointing so the LLM never guesses blind coordinates.
+					if toolCall.Function.Name == "call_tool" {
+						effectiveCall.Function.Arguments = `{"name":"inspect_screen_grid","arguments":{}}`
+					} else {
+						effectiveCall.Function.Name = "inspect_screen_grid"
+						effectiveCall.Function.Arguments = "{}"
+					}
+					targetName = "inspect_screen_grid"
+					autoRedirectedToGrid = true
+					gridInspectedThisTurn = true
+				}
+
 				var result string
 				prefix := "[Proactive]"
 				if allowDynamicTools {
 					prefix = "[Chat]"
-					if catalogResult, handled := skill.GetService().DispatchCatalogToolCall(toolCall, sentSkills); handled {
+					if catalogResult, handled := skill.GetService().DispatchCatalogToolCall(effectiveCall, sentSkills); handled {
 						result = catalogResult
-					} else if dynResult, handled := GetDynamicToolService().ExecuteDynamicTool(toolCall.Function.Name, toolCall.Function.Arguments); handled {
+					} else if dynResult, handled := GetDynamicToolService().ExecuteDynamicTool(effectiveCall.Function.Name, effectiveCall.Function.Arguments); handled {
 						result = dynResult
 					} else {
-						result = helpers.ExecuteTool(toolCall)
+						result = helpers.ExecuteTool(effectiveCall)
 					}
 				} else {
-					result = helpers.ExecuteTool(toolCall)
+					result = helpers.ExecuteTool(effectiveCall)
 				}
 
-				if toolCall.Function.Name == "take_screenshot" || toolCall.Function.Name == "capture_webcam" {
-					log.Printf("%s Vision tool called: %s (captured=%v, payload omitted)", prefix, toolCall.Function.Name, len(result) > 100 && !strings.HasPrefix(result, "Error"))
+				if targetName == "take_screenshot" || targetName == "inspect_screen_grid" || targetName == "capture_webcam" {
+					if autoRedirectedToGrid {
+						log.Printf("%s Guard intercepted premature point_at_screen -> auto-captured inspect_screen_grid first (captured=%v)", prefix, len(result) > 100 && !strings.HasPrefix(result, "Error"))
+					} else {
+						log.Printf("%s Vision tool called: %s (captured=%v, payload omitted)", prefix, targetName, len(result) > 100 && !strings.HasPrefix(result, "Error"))
+					}
 				} else {
 					preview := strings.ReplaceAll(strings.TrimSpace(result), "\n", " ")
 					if len(preview) > 200 {
 						preview = preview[:200] + "..."
 					}
-					log.Printf("%s Tool called: %s -> %s", prefix, toolCall.Function.Name, preview)
+					log.Printf("%s Tool called: %s -> %s", prefix, effectiveCall.Function.Name, preview)
 					if strings.HasPrefix(result, "Error") {
-						rawArgs := strings.ReplaceAll(strings.TrimSpace(toolCall.Function.Arguments), "\n", " ")
+						rawArgs := strings.ReplaceAll(strings.TrimSpace(effectiveCall.Function.Arguments), "\n", " ")
 						if len(rawArgs) > 240 {
 							rawArgs = rawArgs[:160] + " ... " + rawArgs[len(rawArgs)-80:]
 						}
-						log.Printf("%s Tool error args (%s, len=%d): %s", prefix, toolCall.Function.Name, len(toolCall.Function.Arguments), rawArgs)
+						log.Printf("%s Tool error args (%s, len=%d): %s", prefix, effectiveCall.Function.Name, len(effectiveCall.Function.Arguments), rawArgs)
 					}
 				}
-				payload.Messages = appendToolResult(payload.Messages, toolCall, result)
+				payload.Messages = appendToolResult(payload.Messages, effectiveCall, result)
 			}
 			continue
 		}

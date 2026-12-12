@@ -6,6 +6,7 @@ import ChangingOverlay from './viewer/ChangingOverlay';
 import SubtitleOverlay from './viewer/SubtitleOverlay';
 import ChatControls from './viewer/ChatControls';
 import HiddenControls from './viewer/HiddenControls';
+import VirtualPointerOverlay from './viewer/VirtualPointerOverlay';
 import { useVrmViewerLogic } from '../hooks/useVrmViewerLogic';
 import { WindowService, onWailsEvent } from '../utils/wails';
 
@@ -109,6 +110,7 @@ export default function VrmViewer() {
         onClose={() => logic.setIsOnboardingOpen(false)}
         onConfigSaved={logic.handleConfigSaved}
       />
+      {logic.avatarMode === '3d' && <VirtualPointerOverlay />}
       {logic.avatarMode === '3d' && logic.activeModelBlobUrl && (
         <VrmScene
           key={logic.activeModelBlobUrl}
