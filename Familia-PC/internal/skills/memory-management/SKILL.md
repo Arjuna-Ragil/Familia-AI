@@ -1,6 +1,7 @@
 ---
 name: memory-management
 description: Save, update, or remove local markdown notes in persistent memory (core read_memory handles file-tree inspection and searching).
+keywords: remember, ingat, catat, save memory, simpan memory, update memory, hapus memory, lupa, forget, note, profile
 enabled: true
 ---
 # Local Markdown Memory SOP

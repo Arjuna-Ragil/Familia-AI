@@ -533,20 +533,79 @@ var deferredPromiseMarkers = []string{
 	"i'll process",
 	"checking now",
 	"looking into",
+	"i am calling",
+	"i'm calling",
+	"i am executing",
+	"i'm executing",
+	"i am running",
+	"i'm running",
+	"i am pointing",
+	"i'm pointing",
+	"i am inspecting",
+	"i'm inspecting",
+	"i will call",
+	"i'll call",
+	"i will execute",
+	"i'll execute",
+	"i will run",
+	"i'll run",
+	"i will point",
+	"i'll point",
+	"i will inspect",
+	"i'll inspect",
+	"calling the tool",
+	"executing the tool",
+	"running the tool",
+	"calling the grid",
+	"running the grid",
+	"executing the grid",
+	"as soon as i have",
+	"once i have",
+	"next i will",
+	"next, i will",
 }
 
-func looksLikeDeferredToolPromise(reply string) bool {
+var unverifiedToolClaimMarkers = []string{
+	"i have called",
+	"i've called",
+	"i have executed",
+	"i've executed",
+	"i have pointed",
+	"i've pointed",
+	"i have successfully pointed",
+	"the pointer is now",
+	"pointer is now",
+	"marker is now",
+	"accurately positioned",
+	"precisely positioned",
+	"i have set the timer",
+	"i've set the timer",
+	"i have created the",
+	"i've created the",
+	"i have saved the",
+	"i've saved the",
+}
+
+func containsAnyMarker(reply string, markers []string, maxLen int) bool {
 	trimmed := strings.TrimSpace(reply)
-	if trimmed == "" || len(trimmed) > 280 || strings.Count(trimmed, "\n") > 2 {
+	if trimmed == "" || len(trimmed) > maxLen || strings.Count(trimmed, "\n") > 3 {
 		return false
 	}
 	lower := strings.ToLower(trimmed)
-	for _, marker := range deferredPromiseMarkers {
+	for _, marker := range markers {
 		if strings.Contains(lower, marker) {
 			return true
 		}
 	}
 	return false
+}
+
+func looksLikeDeferredToolPromise(reply string) bool {
+	return containsAnyMarker(reply, deferredPromiseMarkers, 360)
+}
+
+func looksLikeUnverifiedToolClaim(reply string) bool {
+	return containsAnyMarker(reply, unverifiedToolClaimMarkers, 360)
 }
 
 func (s *ChatService) runToolLoopWithUsage(payload dto.LLMRequest, maxSteps int, allowDynamicTools bool) (string, *dto.LLMUsage, error) {
@@ -560,7 +619,9 @@ func (s *ChatService) runToolLoopWithContext(ctx context.Context, payload dto.LL
 	var totalUsage *dto.LLMUsage
 	sentSkills := make(map[string]bool)
 	gridInspectedThisTurn := false
+	toolsCalledThisTurn := 0
 	nudgesUsed := 0
+	const maxNudges = 2
 	for step := 1; step <= maxSteps; step++ {
 		if err := ctx.Err(); err != nil {
 			return "", totalUsage, err
@@ -587,6 +648,7 @@ func (s *ChatService) runToolLoopWithContext(ctx context.Context, payload dto.LL
 
 		responseMsg := resp.Choices[0].Message
 		if len(responseMsg.ToolCalls) > 0 {
+			toolsCalledThisTurn += len(responseMsg.ToolCalls)
 			payload.Messages = append(payload.Messages, responseMsg)
 
 			for _, toolCall := range responseMsg.ToolCalls {
@@ -652,17 +714,31 @@ func (s *ChatService) runToolLoopWithContext(ctx context.Context, payload dto.LL
 		}
 
 		if str, ok := responseMsg.Content.(string); ok {
-			if allowDynamicTools && nudgesUsed == 0 && step < maxSteps && looksLikeDeferredToolPromise(str) {
-				nudgesUsed++
-				log.Printf("[Chat] Detected deferred-action promise without tool call at step=%d; sending 1x auto-nudge", step)
-				if responseMsg.Role == "" {
-					responseMsg.Role = "assistant"
+			if allowDynamicTools && nudgesUsed < maxNudges && step < maxSteps {
+				if looksLikeDeferredToolPromise(str) {
+					nudgesUsed++
+					log.Printf("[Chat] Detected progress narration/deferred promise without tool call at step=%d; sending nudge (%d/%d)", step, nudgesUsed, maxNudges)
+					if responseMsg.Role == "" {
+						responseMsg.Role = "assistant"
+					}
+					payload.Messages = append(payload.Messages, responseMsg, dto.Message{
+						Role:    "user",
+						Content: "[System Note: Do NOT narrate progress, ask the user to wait, or announce what tool you are calling/going to call. Execute the tool call silently right now, or return the final verified answer after tools finish.]",
+					})
+					continue
 				}
-				payload.Messages = append(payload.Messages, responseMsg, dto.Message{
-					Role:    "user",
-					Content: "[System Note: Do not ask the user to wait or announce future actions. Invoke the required tool call immediately right now, or provide the direct final answer.]",
-				})
-				continue
+				if toolsCalledThisTurn == 0 && looksLikeUnverifiedToolClaim(str) {
+					nudgesUsed++
+					log.Printf("[Chat] Detected unverified tool claim with 0 tool calls at step=%d; sending nudge (%d/%d)", step, nudgesUsed, maxNudges)
+					if responseMsg.Role == "" {
+						responseMsg.Role = "assistant"
+					}
+					payload.Messages = append(payload.Messages, responseMsg, dto.Message{
+						Role:    "user",
+						Content: "[System Note: You did NOT call any tool in this turn, so nothing was executed. Never claim you called a tool, pointed, created, or saved anything without an actual tool_calls invocation. Call the required tool right now.]",
+					})
+					continue
+				}
 			}
 			return str, totalUsage, nil
 		}
@@ -722,12 +798,16 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 	messages = append(messages, dto.Message{Role: "user", Content: userContent})
 
 	tools := baseTools
+	skillTools := skill.GetService().MatchToolSchemasForPrompt(prompt)
+	if len(skillTools) > 0 {
+		tools = append(tools, skillTools...)
+	}
 	dynamicTools := GetDynamicToolService().MatchToolsForPrompt(prompt)
 	if len(dynamicTools) > 0 {
 		tools = append(tools, dynamicTools...)
 	}
 
-	log.Printf("[Chat] CoreBaseTools=%d | DynamicMCPTools=%d", len(baseTools), len(dynamicTools))
+	log.Printf("[Chat] CoreBaseTools=%d | SkillDirectTools=%d | DynamicMCPTools=%d", len(baseTools), len(skillTools), len(dynamicTools))
 
 	_, activeModel, _ := cfg.GetActiveLlmEndpoint()
 	payload := dto.LLMRequest{

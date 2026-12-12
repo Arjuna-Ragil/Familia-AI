@@ -1,6 +1,7 @@
 ---
 name: workspace-management
 description: Browse, search, read, create, edit, move, and delete files in the active workspace or user-selected focus folder.
+keywords: workspace, folder, file, directory, direktori, list files, baca file, read file, tulis file, write file, edit file, search file, cari file, hapus file, delete, rename, pindah, move
 enabled: true
 ---
 # Workspace & Coding Workflow SOP

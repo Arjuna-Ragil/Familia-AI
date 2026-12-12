@@ -1,10 +1,12 @@
 package skill
 
 import (
+	"Familia/internal/dto"
 	"Familia/internal/helpers"
 	internalSkills "Familia/internal/skills"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -240,4 +242,58 @@ func (s *Service) GetSkillBody(folderName string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// MatchToolSchemasForPrompt inspects enabled skills' frontmatter keywords and returns
+// direct tool schemas for any matching compiled tools so the LLM can invoke them without
+// going through list_catalog -> read_catalog -> call_tool.
+func (s *Service) MatchToolSchemasForPrompt(userPrompt string) []dto.Tool {
+	const maxInjectedSkillTools = 16
+	lowerPrompt := strings.ToLower(strings.TrimSpace(userPrompt))
+	if lowerPrompt == "" {
+		return nil
+	}
+	_ = s.Reload()
+
+	enabled := s.getEnabledSkills()
+	var matched []dto.Tool
+	seenTools := make(map[string]struct{})
+
+	for _, sk := range enabled {
+		if len(sk.Keywords) == 0 {
+			continue
+		}
+		matchedKw := ""
+		for _, kw := range sk.Keywords {
+			if kw != "" && strings.Contains(lowerPrompt, kw) {
+				matchedKw = kw
+				break
+			}
+		}
+		if matchedKw == "" {
+			continue
+		}
+
+		addedForSkill := 0
+		for _, toolName := range s.listRunnableTools(sk) {
+			if _, exists := seenTools[toolName]; exists {
+				continue
+			}
+			schema, ok := GetCompiledToolSchema(toolName)
+			if !ok {
+				continue
+			}
+			seenTools[toolName] = struct{}{}
+			matched = append(matched, schema)
+			addedForSkill++
+			if len(matched) >= maxInjectedSkillTools {
+				log.Printf("[SkillService] Keyword %q matched skill '%s' -> injected %d direct tool(s) (cap reached)", matchedKw, sk.FolderName, addedForSkill)
+				return matched
+			}
+		}
+		if addedForSkill > 0 {
+			log.Printf("[SkillService] Keyword %q matched skill '%s' -> injected %d direct tool(s)", matchedKw, sk.FolderName, addedForSkill)
+		}
+	}
+	return matched
 }

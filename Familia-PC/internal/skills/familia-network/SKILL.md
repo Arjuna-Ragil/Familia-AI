@@ -1,6 +1,7 @@
 ---
 name: familia-network
 description: Launch local desktop applications registered in apps.json, check peer agent online/offline status over Tailscale P2P, and send direct messages to paired peer agents.
+keywords: open app, buka aplikasi, launch, jalankan, chrome, steam, peer, agent, kirim pesan, send message, status agent, online, offline
 enabled: true
 ---
 # Desktop Apps & Peer Messaging SOP

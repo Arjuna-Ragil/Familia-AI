@@ -1,6 +1,7 @@
 ---
 name: screen-pointer
 description: Visually guide the user on screen with a virtual pointer using a 0-100 coordinate grid.
+keywords: point, tunjuk, arahkan, cursor, pointer, kursor, where is, sebelah mana, di mana, letak, highlight, mark
 enabled: true
 ---
 # Screen Pointer & Grid SOP
