@@ -1,6 +1,7 @@
 ---
 name: daily-assistant
 description: Everyday utility tools including live weather & rain forecasts and persistent timers & reminders.
+keywords: weather, cuaca, hujan, rain, forecast, suhu, temperature, timer, alarm, reminder, ingatkan, remind, music, musik, lagu, song, spotify, youtube, video, play, pause, resume, skip, next song, previous, volume, mute, unmute
 enabled: true
 ---
 # Daily Assistant Utilities SOP

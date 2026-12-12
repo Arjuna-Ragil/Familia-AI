@@ -5,6 +5,7 @@ export interface SkillMeta {
     "folderName": string;
     "name": string;
     "description": string;
+    "keywords"?: string[] | null;
 
     /**
      * "internal" or "external"

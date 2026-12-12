@@ -8,6 +8,7 @@ import (
 	_ "Familia/internal/skills/document-creation"
 	_ "Familia/internal/skills/familia-network"
 	_ "Familia/internal/skills/memory-management"
+	_ "Familia/internal/skills/screen-pointer"
 	_ "Familia/internal/skills/workspace-management"
 	"fmt"
 	"io/fs"

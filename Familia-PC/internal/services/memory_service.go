@@ -59,10 +59,31 @@ type distillTopicUpdate struct {
 	Content string `json:"content"`
 }
 
+type flexibleString string
+
+func (f *flexibleString) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" || trimmed == "null" {
+		*f = ""
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		*f = flexibleString(s)
+		return nil
+	}
+	var arr []string
+	if err := json.Unmarshal(data, &arr); err == nil {
+		*f = flexibleString(strings.Join(arr, "\n"))
+		return nil
+	}
+	return fmt.Errorf("expected string or string array, got %s", trimmed)
+}
+
 type distillLLMOutput struct {
-	DailyNote      string               `json:"daily_note"`
+	DailyNote      flexibleString       `json:"daily_note"`
 	TopicUpdates   []distillTopicUpdate `json:"topic_updates"`
-	ProfileContent string               `json:"profile_content"`
+	ProfileContent flexibleString       `json:"profile_content"`
 }
 
 type MemoryService struct {
@@ -553,8 +574,8 @@ func (s *MemoryService) applyDistilledOutput(root string, sess *pendingSessionDa
 	if out == nil {
 		return nil
 	}
-	if strings.TrimSpace(out.DailyNote) != "" {
-		if err := memory.AppendDailyNote(root, sess.StartedAt, sess.LastMessageAt, out.DailyNote); err != nil {
+	if strings.TrimSpace(string(out.DailyNote)) != "" {
+		if err := memory.AppendDailyNote(root, sess.StartedAt, sess.LastMessageAt, string(out.DailyNote)); err != nil {
 			return err
 		}
 	}
@@ -566,8 +587,8 @@ func (s *MemoryService) applyDistilledOutput(root string, sess *pendingSessionDa
 			return err
 		}
 	}
-	if strings.TrimSpace(out.ProfileContent) != "" {
-		if err := memory.WriteProfile(root, out.ProfileContent); err != nil {
+	if strings.TrimSpace(string(out.ProfileContent)) != "" {
+		if err := memory.WriteProfile(root, string(out.ProfileContent)); err != nil {
 			return err
 		}
 	}

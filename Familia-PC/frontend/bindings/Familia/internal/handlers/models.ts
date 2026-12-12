@@ -5,3 +5,9 @@ export interface ConnectionCheckResult {
     "ok": boolean;
     "message": string;
 }
+
+export interface PointerConfigState {
+    "pointerMode": string;
+    "pointerColor": string;
+    "pointerCustomImageUrl": string;
+}

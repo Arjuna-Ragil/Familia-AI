@@ -37,6 +37,27 @@ func EmitEvent(name string, data ...any) {
 	}
 }
 
+// GetMainWindowPhysicalBounds returns the physical pixel bounds of the "main" window if available.
+func GetMainWindowPhysicalBounds() (int, int, int, int, bool) {
+	app := getWailsApp()
+	if app == nil {
+		return 0, 0, 0, 0, false
+	}
+	win, ok := app.Window.GetByName("main")
+	if !ok || win == nil {
+		return 0, 0, 0, 0, false
+	}
+	wv, ok := win.(*application.WebviewWindow)
+	if !ok || wv == nil {
+		return 0, 0, 0, 0, false
+	}
+	pb := wv.PhysicalBounds()
+	if pb.Width <= 0 || pb.Height <= 0 {
+		return 0, 0, 0, 0, false
+	}
+	return pb.X, pb.Y, pb.Width, pb.Height, true
+}
+
 // OnEvent registers a Wails v3 custom event listener on the active application instance.
 func OnEvent(name string, fn func()) {
 	if app := getWailsApp(); app != nil {

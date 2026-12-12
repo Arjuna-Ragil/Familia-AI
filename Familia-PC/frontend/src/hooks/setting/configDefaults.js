@@ -34,6 +34,9 @@ export function getDefaultConfig() {
     memoryEnabled: true,
     autoDistillMemory: false,
     focusFolder: '',
+    pointerMode: 'default',
+    pointerColor: '#ec4899',
+    pointerCustomImage: '',
     onboardingCompleted: false,
     persona: {
       characterName: 'Familia',

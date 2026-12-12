@@ -23,5 +23,6 @@ export {
 };
 
 export type {
-    ConnectionCheckResult
+    ConnectionCheckResult,
+    PointerConfigState
 } from "./models.js";

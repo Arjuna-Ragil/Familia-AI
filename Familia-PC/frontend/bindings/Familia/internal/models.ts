@@ -50,6 +50,9 @@ export interface Config {
     "autoDistillMemory": boolean;
     "focusFolder": string;
     "disabledInternalSkills"?: string[] | null;
+    "pointerMode"?: string;
+    "pointerColor"?: string;
+    "pointerCustomImage"?: string;
     "onboardingCompleted": boolean;
 }
 

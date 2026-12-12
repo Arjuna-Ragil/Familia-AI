@@ -15,6 +15,7 @@ type SkillMeta struct {
 	FolderName     string   `json:"folderName"`
 	Name           string   `json:"name"`
 	Description    string   `json:"description"`
+	Keywords       []string `json:"keywords,omitempty"`
 	Origin         string   `json:"origin"` // "internal" or "external"
 	Enabled        bool     `json:"enabled"`
 	Kind           string   `json:"kind"` // "built-in", "script", "mixed", "guide", or "conflict"

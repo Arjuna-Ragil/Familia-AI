@@ -5,6 +5,7 @@ import { useSettingsLogic } from '../hooks/setting/useSettingsLogic';
 import GeneralSection from './settings/GeneralSection';
 import PersonaSection from './settings/PersonaSection';
 import ModelsSection from './settings/ModelsSection';
+import PointerSection from './settings/PointerSection';
 import EndpointsSection from './settings/EndpointsSection';
 import NetworkSection from './settings/NetworkSection';
 import VoiceSection from './settings/VoiceSection';
@@ -144,7 +145,8 @@ export default function SettingsOverlay({
     quickStarting,
     quickActionMsg,
     handleQuickStartAll,
-    handleQuickStopAll
+    handleQuickStopAll,
+    saveConfigPatch
   } = useSettingsLogic({
     isOpen,
     voiceVolume,
@@ -326,6 +328,11 @@ export default function SettingsOverlay({
                 onReloadImages={onReloadImages}
                 triggerImportImage={triggerImportImage}
                 isImporting={isImporting}
+              />
+              <PointerSection
+                pointerMode={config.pointerMode || 'default'}
+                pointerColor={config.pointerColor || '#ec4899'}
+                onSavePointerPatch={(patch) => saveConfigPatch(patch, 'pointer')}
               />
               <VoiceSection
                 wakeWordEnabled={wakeWordEnabled}

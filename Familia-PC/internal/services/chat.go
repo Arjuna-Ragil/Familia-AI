@@ -213,6 +213,13 @@ func (s *ChatService) finishActiveRequest(seq uint64) {
 	}
 }
 
+// IsChatBusy reports whether a user FetchLLM request is currently in flight.
+func (s *ChatService) IsChatBusy() bool {
+	s.activeMu.Lock()
+	defer s.activeMu.Unlock()
+	return s.activeCancel != nil
+}
+
 // CancelCurrentRequest cancels any in-flight FetchLLM HTTP call or tool loop immediately.
 func (s *ChatService) CancelCurrentRequest() {
 	s.activeMu.Lock()
@@ -292,6 +299,75 @@ func loadBaseTools() []dto.Tool {
 	return tools
 }
 
+func normalizeCatalogTargetName(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	trimmed = strings.ReplaceAll(trimmed, "\\", "/")
+	if idx := strings.LastIndex(trimmed, "/"); idx >= 0 {
+		trimmed = trimmed[idx+1:]
+	}
+	return strings.TrimSuffix(strings.TrimSpace(trimmed), ".go")
+}
+
+func extractCatalogToolName(toolCall dto.ToolCall) string {
+	if toolCall.Function.Name != "call_tool" {
+		return toolCall.Function.Name
+	}
+	var top map[string]json.RawMessage
+	if strings.TrimSpace(toolCall.Function.Arguments) != "" {
+		_ = json.Unmarshal([]byte(toolCall.Function.Arguments), &top)
+	}
+	for _, key := range []string{"name", "tool", "tool_name", "function_name"} {
+		if raw, ok := top[key]; ok {
+			var s string
+			if json.Unmarshal(raw, &s) == nil && strings.TrimSpace(s) != "" {
+				return normalizeCatalogTargetName(s)
+			}
+		}
+	}
+	if rawArgs, ok := top["arguments"]; ok {
+		var nested map[string]json.RawMessage
+		if json.Unmarshal(rawArgs, &nested) == nil {
+			for _, key := range []string{"name", "tool", "tool_name", "function_name"} {
+				if raw, ok := nested[key]; ok {
+					var s string
+					if json.Unmarshal(raw, &s) == nil && strings.TrimSpace(s) != "" {
+						return normalizeCatalogTargetName(s)
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func splitVisionPayload(result string) (sopText string, imagePayload string) {
+	const pngMagic = "iVBORw0KGgo"
+	idx := strings.Index(result, pngMagic)
+	if idx < 0 {
+		return "", result
+	}
+	rest := result[idx:]
+	end := strings.IndexAny(rest, " \t\r\n")
+	if end < 0 {
+		return strings.TrimSpace(result[:idx]), rest
+	}
+	img := rest[:end]
+	before := strings.TrimSpace(result[:idx])
+	after := strings.TrimSpace(rest[end:])
+	switch {
+	case before != "" && after != "":
+		sopText = before + "\n\n" + after
+	case before != "":
+		sopText = before
+	default:
+		sopText = after
+	}
+	return sopText, img
+}
+
 func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result string) []dto.Message {
 	toolMessage := dto.Message{
 		Role:       "tool",
@@ -299,8 +375,15 @@ func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result stri
 		ToolCallID: toolCall.ID,
 	}
 
-	isVisionTool := toolCall.Function.Name == "take_screenshot" || toolCall.Function.Name == "capture_webcam"
-	isImageResult := isVisionTool && len(result) > 100 && !strings.HasPrefix(result, "Error") && !strings.HasPrefix(result, "Webcam vision is currently disabled")
+	targetName := extractCatalogToolName(toolCall)
+	sopPrefix, imageData := splitVisionPayload(result)
+	hasPngPayload := strings.HasPrefix(imageData, "iVBORw0KGgo") && len(imageData) > 500
+	isVisionTool := targetName == "take_screenshot" ||
+		targetName == "inspect_screen_grid" ||
+		targetName == "capture_webcam" ||
+		hasPngPayload
+
+	isImageResult := isVisionTool && len(imageData) > 100 && !strings.HasPrefix(imageData, "Error") && !strings.HasPrefix(imageData, "Webcam vision is currently disabled")
 
 	if !isImageResult {
 		return append(messages, toolMessage)
@@ -309,21 +392,31 @@ func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result stri
 	toolLabel := "Screenshot"
 	textPrompt := "Here is the screenshot of the display."
 	mimePrefix := "data:image/png;base64,"
-	if toolCall.Function.Name == "capture_webcam" {
+	if targetName == "capture_webcam" {
 		toolLabel = "Webcam photo"
 		textPrompt = "Here is what was captured from the webcam."
 		mimePrefix = "data:image/jpeg;base64,"
+	} else if targetName == "inspect_screen_grid" {
+		toolLabel = "Grid screenshot"
+		textPrompt = "Here is the screen with the 0-100 X/Y coordinate reference grid. Read the coordinates from this image and call point_at_screen."
 	}
 
-	toolMessage.Content = fmt.Sprintf("%s captured successfully.", toolLabel)
+	if sopPrefix != "" {
+		toolMessage.Content = sopPrefix + "\n\n" + fmt.Sprintf("%s captured successfully.", toolLabel)
+	} else {
+		toolMessage.Content = fmt.Sprintf("%s captured successfully.", toolLabel)
+	}
 	messages = append(messages, toolMessage)
 
 	for i, msg := range messages {
 		if msg.Role == "user" {
 			if multiContent, ok := msg.Content.([]dto.MultimodalContent); ok {
 				for j, item := range multiContent {
-					if item.Type == "image_url" && len(item.ImageURL.URL) > 100 {
-						multiContent[j].ImageURL.URL = "data:image/jpeg;base64,[PREVIOUS_IMAGE_REMOVED]"
+					if item.Type == "image_url" && item.ImageURL != nil && len(item.ImageURL.URL) > 100 {
+						multiContent[j] = dto.MultimodalContent{
+							Type: "text",
+							Text: "[Previous image omitted]",
+						}
 					}
 				}
 				messages[i].Content = multiContent
@@ -331,9 +424,9 @@ func appendToolResult(messages []dto.Message, toolCall dto.ToolCall, result stri
 		}
 	}
 
-	finalURL := result
-	if !strings.HasPrefix(result, "data:") {
-		finalURL = mimePrefix + result
+	finalURL := imageData
+	if !strings.HasPrefix(imageData, "data:") {
+		finalURL = mimePrefix + imageData
 	}
 
 	imageMessage := dto.Message{
@@ -440,20 +533,79 @@ var deferredPromiseMarkers = []string{
 	"i'll process",
 	"checking now",
 	"looking into",
+	"i am calling",
+	"i'm calling",
+	"i am executing",
+	"i'm executing",
+	"i am running",
+	"i'm running",
+	"i am pointing",
+	"i'm pointing",
+	"i am inspecting",
+	"i'm inspecting",
+	"i will call",
+	"i'll call",
+	"i will execute",
+	"i'll execute",
+	"i will run",
+	"i'll run",
+	"i will point",
+	"i'll point",
+	"i will inspect",
+	"i'll inspect",
+	"calling the tool",
+	"executing the tool",
+	"running the tool",
+	"calling the grid",
+	"running the grid",
+	"executing the grid",
+	"as soon as i have",
+	"once i have",
+	"next i will",
+	"next, i will",
 }
 
-func looksLikeDeferredToolPromise(reply string) bool {
+var unverifiedToolClaimMarkers = []string{
+	"i have called",
+	"i've called",
+	"i have executed",
+	"i've executed",
+	"i have pointed",
+	"i've pointed",
+	"i have successfully pointed",
+	"the pointer is now",
+	"pointer is now",
+	"marker is now",
+	"accurately positioned",
+	"precisely positioned",
+	"i have set the timer",
+	"i've set the timer",
+	"i have created the",
+	"i've created the",
+	"i have saved the",
+	"i've saved the",
+}
+
+func containsAnyMarker(reply string, markers []string, maxLen int) bool {
 	trimmed := strings.TrimSpace(reply)
-	if trimmed == "" || len(trimmed) > 280 || strings.Count(trimmed, "\n") > 2 {
+	if trimmed == "" || len(trimmed) > maxLen || strings.Count(trimmed, "\n") > 3 {
 		return false
 	}
 	lower := strings.ToLower(trimmed)
-	for _, marker := range deferredPromiseMarkers {
+	for _, marker := range markers {
 		if strings.Contains(lower, marker) {
 			return true
 		}
 	}
 	return false
+}
+
+func looksLikeDeferredToolPromise(reply string) bool {
+	return containsAnyMarker(reply, deferredPromiseMarkers, 360)
+}
+
+func looksLikeUnverifiedToolClaim(reply string) bool {
+	return containsAnyMarker(reply, unverifiedToolClaimMarkers, 360)
 }
 
 func (s *ChatService) runToolLoopWithUsage(payload dto.LLMRequest, maxSteps int, allowDynamicTools bool) (string, *dto.LLMUsage, error) {
@@ -466,7 +618,10 @@ func (s *ChatService) runToolLoopWithContext(ctx context.Context, payload dto.LL
 	}
 	var totalUsage *dto.LLMUsage
 	sentSkills := make(map[string]bool)
+	gridInspectedThisTurn := false
+	toolsCalledThisTurn := 0
 	nudgesUsed := 0
+	const maxNudges = 2
 	for step := 1; step <= maxSteps; step++ {
 		if err := ctx.Err(); err != nil {
 			return "", totalUsage, err
@@ -493,60 +648,97 @@ func (s *ChatService) runToolLoopWithContext(ctx context.Context, payload dto.LL
 
 		responseMsg := resp.Choices[0].Message
 		if len(responseMsg.ToolCalls) > 0 {
+			toolsCalledThisTurn += len(responseMsg.ToolCalls)
 			payload.Messages = append(payload.Messages, responseMsg)
 
 			for _, toolCall := range responseMsg.ToolCalls {
 				if err := ctx.Err(); err != nil {
 					return "", totalUsage, err
 				}
+				effectiveCall := toolCall
+				targetName := extractCatalogToolName(toolCall)
+				autoRedirectedToGrid := false
+				if targetName == "inspect_screen_grid" {
+					gridInspectedThisTurn = true
+				} else if targetName == "point_at_screen" && !gridInspectedThisTurn {
+					// Enforce grid inspection before pointing so the LLM never guesses blind coordinates.
+					if toolCall.Function.Name == "call_tool" {
+						effectiveCall.Function.Arguments = `{"name":"inspect_screen_grid","arguments":{}}`
+					} else {
+						effectiveCall.Function.Name = "inspect_screen_grid"
+						effectiveCall.Function.Arguments = "{}"
+					}
+					targetName = "inspect_screen_grid"
+					autoRedirectedToGrid = true
+					gridInspectedThisTurn = true
+				}
+
 				var result string
 				prefix := "[Proactive]"
 				if allowDynamicTools {
 					prefix = "[Chat]"
-					if catalogResult, handled := skill.GetService().DispatchCatalogToolCall(toolCall, sentSkills); handled {
+					if catalogResult, handled := skill.GetService().DispatchCatalogToolCall(effectiveCall, sentSkills); handled {
 						result = catalogResult
-					} else if dynResult, handled := GetDynamicToolService().ExecuteDynamicTool(toolCall.Function.Name, toolCall.Function.Arguments); handled {
+					} else if dynResult, handled := GetDynamicToolService().ExecuteDynamicTool(effectiveCall.Function.Name, effectiveCall.Function.Arguments); handled {
 						result = dynResult
 					} else {
-						result = helpers.ExecuteTool(toolCall)
+						result = helpers.ExecuteTool(effectiveCall)
 					}
 				} else {
-					result = helpers.ExecuteTool(toolCall)
+					result = helpers.ExecuteTool(effectiveCall)
 				}
 
-				if toolCall.Function.Name == "take_screenshot" || toolCall.Function.Name == "capture_webcam" {
-					log.Printf("%s Vision tool called: %s (captured=%v, payload omitted)", prefix, toolCall.Function.Name, len(result) > 100 && !strings.HasPrefix(result, "Error"))
+				if targetName == "take_screenshot" || targetName == "inspect_screen_grid" || targetName == "capture_webcam" {
+					if autoRedirectedToGrid {
+						log.Printf("%s Guard intercepted premature point_at_screen -> auto-captured inspect_screen_grid first (captured=%v)", prefix, len(result) > 100 && !strings.HasPrefix(result, "Error"))
+					} else {
+						log.Printf("%s Vision tool called: %s (captured=%v, payload omitted)", prefix, targetName, len(result) > 100 && !strings.HasPrefix(result, "Error"))
+					}
 				} else {
 					preview := strings.ReplaceAll(strings.TrimSpace(result), "\n", " ")
 					if len(preview) > 200 {
 						preview = preview[:200] + "..."
 					}
-					log.Printf("%s Tool called: %s -> %s", prefix, toolCall.Function.Name, preview)
+					log.Printf("%s Tool called: %s -> %s", prefix, effectiveCall.Function.Name, preview)
 					if strings.HasPrefix(result, "Error") {
-						rawArgs := strings.ReplaceAll(strings.TrimSpace(toolCall.Function.Arguments), "\n", " ")
+						rawArgs := strings.ReplaceAll(strings.TrimSpace(effectiveCall.Function.Arguments), "\n", " ")
 						if len(rawArgs) > 240 {
 							rawArgs = rawArgs[:160] + " ... " + rawArgs[len(rawArgs)-80:]
 						}
-						log.Printf("%s Tool error args (%s, len=%d): %s", prefix, toolCall.Function.Name, len(toolCall.Function.Arguments), rawArgs)
+						log.Printf("%s Tool error args (%s, len=%d): %s", prefix, effectiveCall.Function.Name, len(effectiveCall.Function.Arguments), rawArgs)
 					}
 				}
-				payload.Messages = appendToolResult(payload.Messages, toolCall, result)
+				payload.Messages = appendToolResult(payload.Messages, effectiveCall, result)
 			}
 			continue
 		}
 
 		if str, ok := responseMsg.Content.(string); ok {
-			if allowDynamicTools && nudgesUsed == 0 && step < maxSteps && looksLikeDeferredToolPromise(str) {
-				nudgesUsed++
-				log.Printf("[Chat] Detected deferred-action promise without tool call at step=%d; sending 1x auto-nudge", step)
-				if responseMsg.Role == "" {
-					responseMsg.Role = "assistant"
+			if allowDynamicTools && nudgesUsed < maxNudges && step < maxSteps {
+				if looksLikeDeferredToolPromise(str) {
+					nudgesUsed++
+					log.Printf("[Chat] Detected progress narration/deferred promise without tool call at step=%d; sending nudge (%d/%d)", step, nudgesUsed, maxNudges)
+					if responseMsg.Role == "" {
+						responseMsg.Role = "assistant"
+					}
+					payload.Messages = append(payload.Messages, responseMsg, dto.Message{
+						Role:    "user",
+						Content: "[System Note: Do NOT narrate progress, ask the user to wait, or announce what tool you are calling/going to call. Execute the tool call silently right now, or return the final verified answer after tools finish.]",
+					})
+					continue
 				}
-				payload.Messages = append(payload.Messages, responseMsg, dto.Message{
-					Role:    "user",
-					Content: "[System Note: Do not ask the user to wait or announce future actions. Invoke the required tool call immediately right now, or provide the direct final answer.]",
-				})
-				continue
+				if toolsCalledThisTurn == 0 && looksLikeUnverifiedToolClaim(str) {
+					nudgesUsed++
+					log.Printf("[Chat] Detected unverified tool claim with 0 tool calls at step=%d; sending nudge (%d/%d)", step, nudgesUsed, maxNudges)
+					if responseMsg.Role == "" {
+						responseMsg.Role = "assistant"
+					}
+					payload.Messages = append(payload.Messages, responseMsg, dto.Message{
+						Role:    "user",
+						Content: "[System Note: You did NOT call any tool in this turn, so nothing was executed. Never claim you called a tool, pointed, created, or saved anything without an actual tool_calls invocation. Call the required tool right now.]",
+					})
+					continue
+				}
 			}
 			return str, totalUsage, nil
 		}
@@ -606,12 +798,16 @@ func (s *ChatService) FetchLLM(prompt string, imageBase64 string, documentBase64
 	messages = append(messages, dto.Message{Role: "user", Content: userContent})
 
 	tools := baseTools
+	skillTools := skill.GetService().MatchToolSchemasForPrompt(prompt)
+	if len(skillTools) > 0 {
+		tools = append(tools, skillTools...)
+	}
 	dynamicTools := GetDynamicToolService().MatchToolsForPrompt(prompt)
 	if len(dynamicTools) > 0 {
 		tools = append(tools, dynamicTools...)
 	}
 
-	log.Printf("[Chat] CoreBaseTools=%d | DynamicMCPTools=%d", len(baseTools), len(dynamicTools))
+	log.Printf("[Chat] CoreBaseTools=%d | SkillDirectTools=%d | DynamicMCPTools=%d", len(baseTools), len(skillTools), len(dynamicTools))
 
 	_, activeModel, _ := cfg.GetActiveLlmEndpoint()
 	payload := dto.LLMRequest{

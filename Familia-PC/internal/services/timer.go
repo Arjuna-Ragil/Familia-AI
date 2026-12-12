@@ -45,7 +45,7 @@ func (s *TimerService) Start(ctx context.Context) {
 		case <-time.After(3 * time.Second):
 		}
 
-		s.checkTimers(true)
+		s.checkTimers(ctx, true)
 
 		ticker := time.NewTicker(timerPollInterval)
 		defer ticker.Stop()
@@ -55,13 +55,13 @@ func (s *TimerService) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				s.checkTimers(false)
+				s.checkTimers(ctx, false)
 			}
 		}
 	}()
 }
 
-func (s *TimerService) checkTimers(isStartup bool) {
+func (s *TimerService) checkTimers(ctx context.Context, isStartup bool) {
 	now := time.Now()
 	expired, err := timers.PopExpiredTimers(now)
 	if err != nil {
@@ -72,12 +72,26 @@ func (s *TimerService) checkTimers(isStartup bool) {
 		return
 	}
 
+	// Wait until any active user chat finishes so timer alerts never collide with in-flight chat/TTS.
+	if s.chatService != nil && s.chatService.IsChatBusy() {
+		pollTicker := time.NewTicker(1 * time.Second)
+		for s.chatService.IsChatBusy() {
+			select {
+			case <-ctx.Done():
+				pollTicker.Stop()
+				return
+			case <-pollTicker.C:
+			}
+		}
+		pollTicker.Stop()
+	}
+
 	var msg string
 	if s.chatService != nil {
-		msg = s.chatService.EvaluateTimerNotification(expired, isStartup, now)
+		msg = s.chatService.EvaluateTimerNotification(expired, isStartup, time.Now())
 		s.chatService.AppendProactiveReply(msg)
 	} else {
-		msg = formatTimerFallbackEnglish(expired, isStartup, now)
+		msg = formatTimerFallbackEnglish(expired, isStartup, time.Now())
 	}
 
 	if msg == "" {

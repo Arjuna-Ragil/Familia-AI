@@ -1,6 +1,7 @@
 ---
 name: document-creation
 description: Create formatted Microsoft Word (.docx) documents and multi-sheet Excel (.xlsx) spreadsheets locally in Documents/Familia.
+keywords: word, docx, excel, xlsx, spreadsheet, document, dokumen, laporan, report, budget, tabel, table, buat file
 enabled: true
 ---
 # Local Word & Excel Document Creation SOP

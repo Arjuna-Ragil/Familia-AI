@@ -57,6 +57,8 @@ func parseSkillMarkdown(folderName, pathStr, raw string) SkillMeta {
 			}
 		case "description":
 			meta.Description = val
+		case "keywords":
+			meta.Keywords = parseKeywordList(val)
 		case "enabled":
 			if strings.EqualFold(val, "false") || val == "0" || strings.EqualFold(val, "no") {
 				meta.Enabled = false
@@ -71,6 +73,30 @@ func parseSkillMarkdown(folderName, pathStr, raw string) SkillMeta {
 	}
 
 	return meta
+}
+
+func parseKeywordList(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	trimmed = strings.TrimPrefix(trimmed, "[")
+	trimmed = strings.TrimSuffix(trimmed, "]")
+	if trimmed == "" {
+		return nil
+	}
+	parts := strings.Split(trimmed, ",")
+	out := make([]string, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+	for _, p := range parts {
+		kw := strings.ToLower(strings.TrimSpace(strings.Trim(p, `"'`)))
+		if kw == "" {
+			continue
+		}
+		if _, dup := seen[kw]; dup {
+			continue
+		}
+		seen[kw] = struct{}{}
+		out = append(out, kw)
+	}
+	return out
 }
 
 func setFrontmatterEnabled(folderName, raw string, enabled bool) string {
