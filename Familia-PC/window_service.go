@@ -4,6 +4,9 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 type CursorPosPayload struct {
@@ -16,6 +19,7 @@ type CursorPosPayload struct {
 // dynamic Raycaster click-through, and the Ghost Mode (ignore-all-clicks) lock.
 type WindowService struct {
 	mu           sync.Mutex
+	winInitMu    sync.Mutex
 	appState     *App
 	platform     platformState
 	avatarMode   string
@@ -37,12 +41,105 @@ func (w *WindowService) ServiceShutdown() error {
 	return nil
 }
 
+func (w *WindowService) ensureSettingsWindow() *application.WebviewWindow {
+	if w.appState == nil || w.appState.app == nil {
+		return nil
+	}
+	w.winInitMu.Lock()
+	defer w.winInitMu.Unlock()
+
+	if w.appState.settingWindow != nil {
+		return w.appState.settingWindow
+	}
+
+	win := w.appState.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:               "setting",
+		Title:              "Familia-Setting",
+		URL:                "/#/settings",
+		Width:              540,
+		Height:             660,
+		MinWidth:           440,
+		MinHeight:          480,
+		MaxWidth:           960,
+		MaxHeight:          1000,
+		Hidden:             true,
+		Frameless:          true,
+		AlwaysOnTop:        false,
+		BackgroundColour:   application.NewRGBA(0, 0, 0, 0),
+		BackgroundType:     application.BackgroundTypeTransparent,
+		ZoomControlEnabled: false,
+		Windows: application.WindowsWindow{
+			DisableFramelessWindowDecorations: true,
+			EnableSwipeGestures:               false,
+		},
+		Mac: application.MacWindow{
+			DisableShadow: true,
+		},
+		Linux: application.LinuxWindow{
+			WindowIsTranslucent: true,
+		},
+	})
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		win.Hide()
+		e.Cancel()
+	})
+	w.appState.settingWindow = win
+	return win
+}
+
+func (w *WindowService) ensureHistoryWindow() *application.WebviewWindow {
+	if w.appState == nil || w.appState.app == nil {
+		return nil
+	}
+	w.winInitMu.Lock()
+	defer w.winInitMu.Unlock()
+
+	if w.appState.historyWindow != nil {
+		return w.appState.historyWindow
+	}
+
+	win := w.appState.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:               "history",
+		Title:              "Familia-History",
+		URL:                "/#/history",
+		Width:              460,
+		Height:             620,
+		MinWidth:           360,
+		MinHeight:          420,
+		MaxWidth:           900,
+		MaxHeight:          1000,
+		Hidden:             true,
+		Frameless:          true,
+		AlwaysOnTop:        false,
+		BackgroundColour:   application.NewRGBA(0, 0, 0, 0),
+		BackgroundType:     application.BackgroundTypeTransparent,
+		ZoomControlEnabled: false,
+		Windows: application.WindowsWindow{
+			DisableFramelessWindowDecorations: true,
+			EnableSwipeGestures:               false,
+		},
+		Mac: application.MacWindow{
+			DisableShadow: true,
+		},
+		Linux: application.LinuxWindow{
+			WindowIsTranslucent: true,
+		},
+	})
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		win.Hide()
+		e.Cancel()
+	})
+	w.appState.historyWindow = win
+	return win
+}
+
 func (w *WindowService) ShowSettingsWindow() {
-	if w.appState == nil || w.appState.settingWindow == nil {
+	win := w.ensureSettingsWindow()
+	if win == nil {
 		return
 	}
-	w.appState.settingWindow.Show()
-	w.appState.settingWindow.Focus()
+	win.Show()
+	win.Focus()
 }
 
 func (w *WindowService) HideSettingsWindow() {
@@ -53,11 +150,12 @@ func (w *WindowService) HideSettingsWindow() {
 }
 
 func (w *WindowService) ShowHistoryWindow() {
-	if w.appState == nil || w.appState.historyWindow == nil {
+	win := w.ensureHistoryWindow()
+	if win == nil {
 		return
 	}
-	w.appState.historyWindow.Show()
-	w.appState.historyWindow.Focus()
+	win.Show()
+	win.Focus()
 }
 
 func (w *WindowService) HideHistoryWindow() {

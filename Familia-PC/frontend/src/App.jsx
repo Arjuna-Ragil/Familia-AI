@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
-import VrmViewer from './components/VrmViewer';
-import SettingsPage from './pages/SettingsPage';
-import HistoryPage from './pages/HistoryPage';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import './style.css';
+
+const VrmViewer = lazy(() => import('./components/VrmViewer'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 
 function resolveRoute(hash) {
   const clean = (hash || '').toLowerCase();
@@ -20,9 +21,11 @@ function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  if (route === 'settings') return <SettingsPage />;
-  if (route === 'history') return <HistoryPage />;
-  return <VrmViewer />;
+  return (
+    <Suspense fallback={null}>
+      {route === 'settings' ? <SettingsPage /> : route === 'history' ? <HistoryPage /> : <VrmViewer />}
+    </Suspense>
+  );
 }
 
 export default App;
