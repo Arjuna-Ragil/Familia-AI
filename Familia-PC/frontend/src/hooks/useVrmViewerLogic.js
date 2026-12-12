@@ -233,7 +233,7 @@ export function useVrmViewerLogic() {
       return;
     }
 
-    if (selectedItem.isDefault) {
+    if (selectedItem.isDefault || selectedItem.url) {
       if (!isCancelledFn()) {
         lastKeyRef.current = assetKey;
         if (blobUrlRef.current) {
