@@ -1,13 +1,14 @@
-import { useEffect, useRef } from 'react';
-import VrmScene from './VrmScene';
-import PngTuberScene from './PngTuberScene';
-import OnboardingWizard from './onboarding/OnboardingWizard';
+import { useEffect, useRef, lazy, Suspense } from 'react';
 import ChangingOverlay from './viewer/ChangingOverlay';
 import SubtitleOverlay from './viewer/SubtitleOverlay';
 import ChatControls from './viewer/ChatControls';
 import HiddenControls from './viewer/HiddenControls';
 import { useVrmViewerLogic } from '../hooks/useVrmViewerLogic';
 import { WindowService, onWailsEvent } from '../utils/wails';
+
+const VrmScene = lazy(() => import('./VrmScene'));
+const PngTuberScene = lazy(() => import('./PngTuberScene'));
+const OnboardingWizard = lazy(() => import('./onboarding/OnboardingWizard'));
 
 export default function VrmViewer() {
   const logic = useVrmViewerLogic();
@@ -104,35 +105,37 @@ export default function VrmViewer() {
           onUnhide={() => logic.setUiHidden(false)}
         />
       )}
-      <OnboardingWizard
-        isOpen={logic.isOnboardingOpen}
-        onClose={() => logic.setIsOnboardingOpen(false)}
-        onConfigSaved={logic.handleConfigSaved}
-      />
-      {logic.avatarMode === '3d' && logic.activeModelBlobUrl && (
-        <VrmScene
-          key={logic.activeModelBlobUrl}
-          analyserRef={logic.refs.analyserRef}
-          modelUrl={logic.activeModelBlobUrl}
-          isSpeaking={logic.state.isSpeaking}
-          isLoading={logic.state.isLoading}
-          onModelLoad={logic.handleModelLoad}
-          onInteraction={logic.handleCompanionInteraction}
-          registerHitTest={(fn) => {
-            raycastHitTestRef.current = fn;
-          }}
+      <Suspense fallback={null}>
+        <OnboardingWizard
+          isOpen={logic.isOnboardingOpen}
+          onClose={() => logic.setIsOnboardingOpen(false)}
+          onConfigSaved={logic.handleConfigSaved}
         />
-      )}
-      {logic.avatarMode === '2d' && (
-        <PngTuberScene
-          key={logic.activeImageUrl || 'empty-2d'}
-          imageUrl={logic.activeImageUrl}
-          isSpeaking={logic.state.isSpeaking}
-          analyserRef={logic.refs.analyserRef}
-          idleBrightness={logic.idleBrightness}
-          onImageLoad={logic.handleImageLoad}
-        />
-      )}
+        {logic.avatarMode === '3d' && logic.activeModelBlobUrl && (
+          <VrmScene
+            key={logic.activeModelBlobUrl}
+            analyserRef={logic.refs.analyserRef}
+            modelUrl={logic.activeModelBlobUrl}
+            isSpeaking={logic.state.isSpeaking}
+            isLoading={logic.state.isLoading}
+            onModelLoad={logic.handleModelLoad}
+            onInteraction={logic.handleCompanionInteraction}
+            registerHitTest={(fn) => {
+              raycastHitTestRef.current = fn;
+            }}
+          />
+        )}
+        {logic.avatarMode === '2d' && (
+          <PngTuberScene
+            key={logic.activeImageUrl || 'empty-2d'}
+            imageUrl={logic.activeImageUrl}
+            isSpeaking={logic.state.isSpeaking}
+            analyserRef={logic.refs.analyserRef}
+            idleBrightness={logic.idleBrightness}
+            onImageLoad={logic.handleImageLoad}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

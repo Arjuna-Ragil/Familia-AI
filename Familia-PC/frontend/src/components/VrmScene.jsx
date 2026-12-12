@@ -112,6 +112,7 @@ export default function VrmScene({
     let currentVrmRestHipsQuat = null;
     let mixer = null;
     let idleActions = [];
+    let isLoadingIdleClip = false;
     let walkAction = null;
     let fallAction = null;
     let currentIdleAction = null;
@@ -354,10 +355,18 @@ export default function VrmScene({
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
 
+    const idleUrls = [
+      idleAnimUrl1, idleAnimUrl2, idleAnimUrl3, idleAnimUrl4,
+      idleAnimUrl5, idleAnimUrl6, idleAnimUrl7, idleAnimUrl8, idleAnimUrl9
+    ];
+
     loader.load(
       modelUrl,
       (gltf) => {
-        if (disposed) return;
+        if (disposed) {
+          VRMUtils.deepDispose(gltf.scene);
+          return;
+        }
         const vrm = gltf.userData.vrm;
         VRMUtils.combineSkeletons(gltf.scene);
 
@@ -371,13 +380,11 @@ export default function VrmScene({
           currentVrmRestHipsQuat = hips.quaternion.clone();
         }
 
-        const idleUrls = [
-          idleAnimUrl1, idleAnimUrl2, idleAnimUrl3, idleAnimUrl4,
-          idleAnimUrl5, idleAnimUrl6, idleAnimUrl7, idleAnimUrl8, idleAnimUrl9
-        ];
-
         const revealCharacter = () => {
-          if (disposed) return;
+          if (disposed) {
+            VRMUtils.deepDispose(vrm.scene);
+            return;
+          }
           const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.abs(camera.position.z);
           const halfWidth = halfHeight * camera.aspect;
           const { maxLeftX, maxRightX } = getHorizontalBounds();
@@ -420,15 +427,22 @@ export default function VrmScene({
           if (onModelLoadRef.current) onModelLoadRef.current();
         };
 
+        // Load only 2 initial idle clips + walk + fall upfront; remaining idles load lazily on demand.
         Promise.all([
-          Promise.all(idleUrls.map((url) => loadMixamoAnimation(url, vrm))),
+          Promise.all(idleUrls.slice(0, 2).map((url) => loadMixamoAnimation(url, vrm).catch(() => null))),
           loadMixamoAnimation(walkingAnimUrl, vrm).catch(() => null),
           loadMixamoAnimation(fallingIdleAnimUrl, vrm).catch(() => null)
         ])
-          .then(([idleClips, walkClip, fallClip]) => {
-            if (disposed) return;
+          .then(([initialIdleClips, walkClip, fallClip]) => {
+            if (disposed) {
+              VRMUtils.deepDispose(vrm.scene);
+              return;
+            }
             mixer = new THREE.AnimationMixer(vrm.scene);
-            idleActions = idleClips.map((clip) => mixer.clipAction(clip));
+            idleActions = new Array(idleUrls.length).fill(null);
+            initialIdleClips.forEach((clip, idx) => {
+              if (clip) idleActions[idx] = mixer.clipAction(clip);
+            });
             if (walkClip) {
               walkAction = mixer.clipAction(walkClip);
               walkAction.setLoop(THREE.LoopRepeat);
@@ -607,12 +621,37 @@ export default function VrmScene({
         if (mixer && idleActions.length > 0 && !isWalking && walkFadeWeight === 0 && !isAirborne && fallFadeWeight === 0) {
           nextIdleAnimTime -= deltaTime;
 
-          if (!isPlayingIdleAnim && nextIdleAnimTime <= 0) {
-            isPlayingIdleAnim = true;
-            currentIdleAction = idleActions[Math.floor(Math.random() * idleActions.length)];
-            currentIdleAction.setLoop(THREE.LoopOnce);
-            currentIdleAction.clampWhenFinished = true;
-            currentIdleAction.reset().play();
+          if (!isPlayingIdleAnim && !isLoadingIdleClip && nextIdleAnimTime <= 0) {
+            const pickIdx = Math.floor(Math.random() * idleUrls.length);
+            const cachedAction = idleActions[pickIdx];
+            if (cachedAction) {
+              isPlayingIdleAnim = true;
+              currentIdleAction = cachedAction;
+              currentIdleAction.setLoop(THREE.LoopOnce);
+              currentIdleAction.clampWhenFinished = true;
+              currentIdleAction.reset().play();
+            } else {
+              isLoadingIdleClip = true;
+              const targetVrm = currentVrm;
+              loadMixamoAnimation(idleUrls[pickIdx], targetVrm)
+                .then((clip) => {
+                  isLoadingIdleClip = false;
+                  if (disposed || currentVrm !== targetVrm || !mixer || !clip) return;
+                  const action = mixer.clipAction(clip);
+                  idleActions[pickIdx] = action;
+                  if (!isWalking && !isDragging && !isFalling && !isPlayingIdleAnim) {
+                    isPlayingIdleAnim = true;
+                    currentIdleAction = action;
+                    currentIdleAction.setLoop(THREE.LoopOnce);
+                    currentIdleAction.clampWhenFinished = true;
+                    currentIdleAction.reset().play();
+                  }
+                })
+                .catch(() => {
+                  isLoadingIdleClip = false;
+                  nextIdleAnimTime = 5;
+                });
+            }
           }
 
           if (isPlayingIdleAnim && currentIdleAction) {
@@ -785,6 +824,22 @@ export default function VrmScene({
       window.removeEventListener('blur', onPointerUp);
       resizeObserver.disconnect();
       cancelAnimationFrame(animationFrameId);
+      if (mixer) {
+        mixer.stopAllAction();
+        if (currentVrm?.scene) {
+          mixer.uncacheRoot(currentVrm.scene);
+        }
+        mixer = null;
+      }
+      idleActions = [];
+      walkAction = null;
+      fallAction = null;
+      currentIdleAction = null;
+      if (currentVrm?.scene) {
+        scene.remove(currentVrm.scene);
+        VRMUtils.deepDispose(currentVrm.scene);
+        currentVrm = undefined;
+      }
       if (container && renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }

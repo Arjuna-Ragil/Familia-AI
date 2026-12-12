@@ -14,7 +14,6 @@ import (
 	"Familia/internal/services"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/dist
@@ -207,70 +206,6 @@ func main() {
 		Linux: application.LinuxWindow{
 			WindowIsTranslucent: true,
 		},
-	})
-
-	app.settingWindow = app.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:               "setting",
-		Title:              "Familia-Setting",
-		URL:                "/#/settings",
-		Width:              540,
-		Height:             660,
-		MinWidth:           440,
-		MinHeight:          480,
-		MaxWidth:           960,
-		MaxHeight:          1000,
-		Hidden:             true,
-		Frameless:          true,
-		AlwaysOnTop:        false,
-		BackgroundColour:   application.NewRGBA(0, 0, 0, 0),
-		BackgroundType:     application.BackgroundTypeTransparent,
-		ZoomControlEnabled: false,
-		Windows: application.WindowsWindow{
-			DisableFramelessWindowDecorations: true,
-			EnableSwipeGestures: false,
-		},
-		Mac: application.MacWindow{
-			DisableShadow: true,
-		},
-		Linux: application.LinuxWindow{
-			WindowIsTranslucent: true,
-		},
-	})
-	app.settingWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		app.settingWindow.Hide()
-		e.Cancel()
-	})
-
-	app.historyWindow = app.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:               "history",
-		Title:              "Familia-History",
-		URL:                "/#/history",
-		Width:              460,
-		Height:             620,
-		MinWidth:           360,
-		MinHeight:          420,
-		MaxWidth:           900,
-		MaxHeight:          1000,
-		Hidden:             true,
-		Frameless:          true,
-		AlwaysOnTop:        false,
-		BackgroundColour:   application.NewRGBA(0, 0, 0, 0),
-		BackgroundType:     application.BackgroundTypeTransparent,
-		ZoomControlEnabled: false,
-		Windows: application.WindowsWindow{
-			DisableFramelessWindowDecorations: true,
-			EnableSwipeGestures: false,
-		},
-		Mac: application.MacWindow{
-			DisableShadow: true,
-		},
-		Linux: application.LinuxWindow{
-			WindowIsTranslucent: true,
-		},
-	})
-	app.historyWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		app.historyWindow.Hide()
-		e.Cancel()
 	})
 
 	setupSystemTray(app.app, TrayDeps{
