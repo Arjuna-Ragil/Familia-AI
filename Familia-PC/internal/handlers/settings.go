@@ -9,10 +9,13 @@ import (
 	"Familia/internal/services"
 	"Familia/internal/services/skill"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -131,6 +134,15 @@ func preserveBackendOwnedFields(cfg, current *internal.Config) {
 	if !cfg.OnboardingCompleted && current.OnboardingCompleted {
 		cfg.OnboardingCompleted = true
 	}
+	if strings.TrimSpace(cfg.PointerMode) == "" && strings.TrimSpace(current.PointerMode) != "" {
+		cfg.PointerMode = current.PointerMode
+	}
+	if strings.TrimSpace(cfg.PointerColor) == "" && strings.TrimSpace(current.PointerColor) != "" {
+		cfg.PointerColor = current.PointerColor
+	}
+	if strings.TrimSpace(cfg.PointerCustomImage) == "" && strings.TrimSpace(current.PointerCustomImage) != "" {
+		cfg.PointerCustomImage = current.PointerCustomImage
+	}
 }
 
 func (h *SettingsHandler) notifyConfigUpdated(cfg *internal.Config) {
@@ -142,6 +154,9 @@ func (h *SettingsHandler) notifyConfigUpdated(cfg *internal.Config) {
 	}
 	if h.memoryService != nil && cfg != nil {
 		h.memoryService.NotifyConfigChanged()
+	}
+	if cfg != nil {
+		internal.EmitEvent("pointer_config_updated", buildPointerConfigState(cfg))
 	}
 }
 
@@ -348,4 +363,111 @@ func verifyLlmConnectionWithClient(client *http.Client, mode, endpointURL, apiKe
 		return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Cloud API error (%d): %s", resp.StatusCode, snippet)}
 	}
 	return ConnectionCheckResult{OK: false, Message: fmt.Sprintf("Cloud API returned status %d", resp.StatusCode)}
+}
+
+type PointerConfigState struct {
+	Mode           string `json:"pointerMode"`
+	Color          string `json:"pointerColor"`
+	CustomImageURL string `json:"pointerCustomImageUrl"`
+}
+
+func pointerImageMime(ext string) (string, bool) {
+	switch strings.ToLower(ext) {
+	case ".png":
+		return "image/png", true
+	case ".webp":
+		return "image/webp", true
+	case ".gif":
+		return "image/gif", true
+	case ".svg":
+		return "image/svg+xml", true
+	case ".jpg", ".jpeg":
+		return "image/jpeg", true
+	default:
+		return "", false
+	}
+}
+
+func buildPointerConfigState(cfg *internal.Config) PointerConfigState {
+	mode := "default"
+	color := "#ec4899"
+	customURL := ""
+
+	if cfg != nil {
+		if strings.EqualFold(strings.TrimSpace(cfg.PointerMode), "custom") {
+			mode = "custom"
+		}
+		if c := strings.TrimSpace(cfg.PointerColor); c != "" {
+			color = c
+		}
+		if imgName := strings.TrimSpace(cfg.PointerCustomImage); imgName != "" {
+			cleanName := filepath.Base(imgName)
+			if mime, ok := pointerImageMime(filepath.Ext(cleanName)); ok {
+				if data, err := os.ReadFile(internal.ResolveAppDataFile(cleanName)); err == nil && len(data) > 0 {
+					customURL = fmt.Sprintf("data:%s;base64,%s", mime, base64.StdEncoding.EncodeToString(data))
+				}
+			}
+		}
+	}
+
+	return PointerConfigState{
+		Mode:           mode,
+		Color:          color,
+		CustomImageURL: customURL,
+	}
+}
+
+func (h *SettingsHandler) GetPointerConfig() PointerConfigState {
+	return buildPointerConfigState(internal.GetConfig())
+}
+
+func (h *SettingsHandler) ImportPointerImage() (PointerConfigState, error) {
+	selectedPath, err := internal.OpenFileDialog(
+		"Select Custom Cursor Image",
+		"Cursor Images (*.png;*.webp;*.gif;*.svg;*.jpg)",
+		"*.png;*.webp;*.gif;*.svg;*.jpg;*.jpeg",
+	)
+	if err != nil {
+		return h.GetPointerConfig(), fmt.Errorf("error opening file dialog: %w", err)
+	}
+	if strings.TrimSpace(selectedPath) == "" {
+		return h.GetPointerConfig(), nil
+	}
+
+	ext := strings.ToLower(filepath.Ext(selectedPath))
+	if _, ok := pointerImageMime(ext); !ok {
+		return h.GetPointerConfig(), fmt.Errorf("unsupported cursor image format %q (use PNG, WebP, GIF, SVG, or JPG)", ext)
+	}
+
+	const maxCursorImageBytes = 2 * 1024 * 1024
+	data, err := os.ReadFile(selectedPath)
+	if err != nil {
+		return h.GetPointerConfig(), fmt.Errorf("failed reading image file: %w", err)
+	}
+	if len(data) == 0 || len(data) > maxCursorImageBytes {
+		return h.GetPointerConfig(), fmt.Errorf("cursor image must be non-empty and under 2 MB")
+	}
+
+	for _, oldExt := range []string{".png", ".webp", ".gif", ".svg", ".jpg", ".jpeg"} {
+		oldPath := internal.ResolveAppDataFile("pointer_custom" + oldExt)
+		if oldExt != ext {
+			_ = os.Remove(oldPath)
+		}
+	}
+
+	fileName := "pointer_custom" + ext
+	destPath := internal.ResolveAppDataFile(fileName)
+	if err := os.WriteFile(destPath, data, 0644); err != nil {
+		return h.GetPointerConfig(), fmt.Errorf("failed saving custom cursor image: %w", err)
+	}
+
+	merged, err := internal.PatchConfig(map[string]any{
+		"pointerMode":        "custom",
+		"pointerCustomImage": fileName,
+	})
+	if err != nil {
+		return h.GetPointerConfig(), err
+	}
+	h.notifyConfigUpdated(merged)
+	return buildPointerConfigState(merged), nil
 }

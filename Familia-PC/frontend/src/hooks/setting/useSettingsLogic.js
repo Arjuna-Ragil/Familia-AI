@@ -368,6 +368,7 @@ export function useSettingsLogic({
     handleQuickStartAll,
     handleQuickStopAll,
     handleResetFocusFolder,
+    saveConfigPatch: sectionSavers.saveConfigPatch,
     memoryStatus,
     handleOpenMemoryFolder,
     handleDistillMemoryNow,

@@ -82,6 +82,9 @@ type Config struct {
 	AutoDistillMemory        bool                       `json:"autoDistillMemory"`
 	FocusFolder              string                     `json:"focusFolder"`
 	DisabledInternalSkills   []string                   `json:"disabledInternalSkills,omitempty"`
+	PointerMode              string                     `json:"pointerMode,omitempty"`
+	PointerColor             string                     `json:"pointerColor,omitempty"`
+	PointerCustomImage       string                     `json:"pointerCustomImage,omitempty"`
 	OnboardingCompleted      bool                       `json:"onboardingCompleted"`
 }
 
@@ -297,6 +300,8 @@ func LoadConfig() (*Config, error) {
 		ProactiveIntervalMinutes: 30,
 		MemoryEnabled:            true,
 		AutoDistillMemory:        false,
+		PointerMode:              "default",
+		PointerColor:             "#ec4899",
 	}
 
 	cfgPath := ConfigFilePath()

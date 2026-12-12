@@ -62,6 +62,10 @@ export function GetModels(): $CancellablePromise<services$0.ModelInfo[] | null> 
     return $Call.ByID(398393709);
 }
 
+export function GetPointerConfig(): $CancellablePromise<$models.PointerConfigState> {
+    return $Call.ByID(3670128874);
+}
+
 export function GetSkills(): $CancellablePromise<skill$0.SkillMeta[] | null> {
     return $Call.ByID(1618553845);
 }
@@ -72,6 +76,10 @@ export function ImportImage(): $CancellablePromise<services$0.ModelInfo[] | null
 
 export function ImportModel(): $CancellablePromise<services$0.ModelInfo[] | null> {
     return $Call.ByID(385104761);
+}
+
+export function ImportPointerImage(): $CancellablePromise<$models.PointerConfigState> {
+    return $Call.ByID(2946897866);
 }
 
 export function OpenMemoryFolder(): $CancellablePromise<void> {
