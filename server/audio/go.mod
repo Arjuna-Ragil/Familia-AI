@@ -4,7 +4,7 @@ go 1.25.4
 
 require (
 	github.com/gin-gonic/gin v1.12.0
-	github.com/k2-fsa/sherpa-onnx-go-linux v1.13.5
+	github.com/k2-fsa/sherpa-onnx-go-linux v1.13.8
 )
 
 require (
